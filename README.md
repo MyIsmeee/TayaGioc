@@ -102,9 +102,41 @@ dotnet .\TayaGioc.dll --series .\metrics.csv .\snapshot.json .\summary.json .\ru
 - **SMU 槽位**　只对已核对的 PM 表版本 `0x00620105` 解析核心槽位。禁用位图与时钟槽位一致时，再按 AMD Core ID 顺序推导。槽位从 0 起，不能当作 BIOS 编号。
 - **功耗与供电**　9600X B0 核对 PM 表与六个槽位后，在处理器页单击「查看供电候选」，可跳到本次查询的对照表。表格并列显示 PPT、TDC、EDC 的上限与当前量候选，以及 SVI3 的 VDD、SOC、MISC 三条供电轨。悬停查看索引、原码、映射来源和缺测原因。「未映射」表示该参考项目没有对应字段，横线表示该项缺测。切页和定位不会重新采样这张表。
 
-  19 个候选字段来自同一份 PM 表，含义与单位[尚待独立核验](#开发与验证)。两列 TDC 当前量引用同一个字段。程序不计算占用率，不判断是否触发限制，也不将供电轨电压分配给单个核心。
+  19 个候选字段来自同一份 PM 表，含义与单位[尚待独立核验](#离线核对供电)。两列 TDC 当前量引用同一个字段。程序不计算占用率，不判断是否触发限制，也不将供电轨电压分配给单个核心。
 - **内存通道**　两个 UMC 分列显示查询时的 P-state、启用片选、MCLK 和最多 25 项时序。片选不能直接对应 SMBIOS 插槽。三项有效读数相同才显示「一致」，任意两项有效读数不同则显示「差异」，其余显示「缺测」。差异本身不能证明内存不稳定。
 - **导出通道**　分别保存该 UMC 的 MCLK 和有效时序，文件名包含控制器编号及 P-state。可以在「内存时序」中重新导入 A、B 比较纳秒值。固件卡的「导出时序」只保存固件数据。
+
+### 离线核对供电
+
+在发布目录运行以下命令。只读取指定文件，不启动本机监测，不覆盖已有文件。成功返回 0，文件或校验错误返回 1，命令用法错误返回 2。
+
+**对照外部读回**　使用同一次[平台验收](#开发与验证)中保存的 `verification.json` 和 `snapshot.json`。先生成空白模板，再按已有的外部记录填写。没有同期读回时请保留空白模板。
+
+```powershell
+dotnet .\TayaGioc.dll --power-template verification.json snapshot.json reference.json
+dotnet .\TayaGioc.dll --power-reference verification.json snapshot.json reference.json comparison.json
+```
+
+| 模板字段 | 填写方式 |
+|---|---|
+| `sourceKind` | `documentedReadback` 表示有资料可核查的直接读回。`externalInstrument` 只对照供电轨的测量电压、电流和 VRM 温度 |
+| `source`、`basis` | 分别写明来源与版本，以及可核查的底层路径、物理量定义与采样依据。各 1–512 个可见字符 |
+| `start`、`end` | 单次读回的实际起止时间，带时区，秒后最多 7 位小数。时长须为正且完整落在报告的 `SmuQueryStart` 至 `SmuQueryEnd` 内。不能用邻近帧或跨时段均值补齐 |
+| `readings` | 删除未测项，保留 1–18 个不同物理量。沿用模板中的 `quantity` 和 `unit`，填写读数 `value` 与同单位的正绝对误差 `uncertainty`。按 W、A、V、°C 填写，勿用仪表百分比或封装功耗代替 PPT |
+
+保留其余字段，使用 UTF-8 JSON，最多 32 KiB。程序核对原文件 SHA-256、平台信息和原码。新报告必须带有与所选快照匹配的摘要。缺少摘要字段的旧报告仅按配置字段与时段筛查，要求快照采集时间在 SMU 查询前 120 秒内，标为 `legacyTimeAndFields`。模板含主板与 BIOS，分享前请检查。
+
+同一个 `pptCurrent` 读数同时对照 d[3] 与 d[7]。结果给出候选值减读回值的差及是否落在声明误差范围内。文件声明无法证明底层来源独立或固件实际采样时刻。重复解码同一张 PM 表、使用不同工具名称或数值接近，都不能确认映射。
+
+**检查外部 PM 表**　接受 [gnr-smu 的 9600X 样本格式](https://github.com/stuffandnothing/gnr-smu/tree/f14fbc4ecab882a480edaf2eb1aa69959c310429/tests/fixtures/granite_ridge/9600x)。按顺序指定元数据和两份 1828 字节的原始文件，保留文件名。程序只解析前 1336 字节，按时钟推断活动槽位。
+
+```powershell
+dotnet .\TayaGioc.dll --power-dump meta.json pm_table_idle.bin pm_table_load.bin dump.json
+```
+
+报告将 d[3]、d[7] 与 d[26]、d[277] 及 d[20] 至 d[25] 的合计分别对照，并列出三轨候选电压乘以电流的推算值及镜像字段原码比较。合计缺项时不计算对应差值。此检查只描述同表数值关系，不会把外部样本当成本机测量。
+
+复核上述两份公开样本时，d[3] 随工况变化，d[7] 两次均为零，d[26] 最接近合计。当前优先核验 d[3]，不将 d[7] 用作通用实时 PPT。多个字段会随负载一起变化，判断字段含义仍需同机独立读回。
 
 ## 核对内存配置
 

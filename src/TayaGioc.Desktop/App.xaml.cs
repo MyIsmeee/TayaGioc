@@ -33,6 +33,11 @@ public partial class App : Application
             Shutdown(await ExportSeriesAsync(e.Args));
             return;
         }
+        if (e.Args.Any(arg => arg.StartsWith("--power", StringComparison.OrdinalIgnoreCase)))
+        {
+            Shutdown(await PowerCommands.RunAsync(e.Args));
+            return;
+        }
         var comparer = StringComparer.OrdinalIgnoreCase;
         var verify = e.Args.Contains("--verify", comparer);
         try
@@ -148,11 +153,20 @@ public partial class App : Application
             machine.Dimms.Count == 0 || !window.HasLoad)
             throw new InvalidDataException("Live topology, DIMMs or load metrics unavailable. " +
                 string.Join(", ", machine.Warnings));
-        var roundtrip = SnapshotCodec.Parse(SnapshotCodec.Serialize(machine));
+        string captured = SnapshotCodec.Serialize(machine);
+        var roundtrip = SnapshotCodec.Parse(captured);
         if (roundtrip.CpuName != machine.CpuName || roundtrip.Dimms.Count != machine.Dimms.Count)
             throw new InvalidDataException("Snapshot round trip failed.");
+        string? snapshotSha256 = null;
         if (saveSnapshot && folder != null)
-            await MetricLog.ExportTextAsync(Path.Combine(folder, "snapshot.json"), () => SnapshotCodec.Serialize(machine));
+        {
+            var path = Path.Combine(folder, "snapshot.json");
+            await MetricLog.ExportTextAsync(path, () => captured);
+            var saved = await Task.Run(() => SnapshotCodec.Open(path));
+            if (SnapshotCodec.Serialize(saved.Configuration) != captured)
+                throw new InvalidDataException("配置快照与本次采集不符。");
+            snapshotSha256 = saved.Sha256;
+        }
         if (platform)
         {
             var path = folder == null ? null : Path.Combine(folder, "platform.json");
@@ -256,7 +270,7 @@ public partial class App : Application
         var report = JsonSerializer.Serialize(new
         {
             machine.CpuName, machine.PhysicalCores, machine.LogicalCount,
-            Dimms = machine.Dimms.Count, machine.PowerPlans,
+            Dimms = machine.Dimms.Count, machine.PowerPlans, SnapshotSha256 = snapshotSha256,
             PagesRendered = rendered, LiveMetrics = loadOk, machine.Warnings, monitoring,
             Replay = new { replay.Count, replay.LoadPeakPosition, replay.TemperaturePeakPosition, Baseline = baseline, Workloads = workloads }
         });
