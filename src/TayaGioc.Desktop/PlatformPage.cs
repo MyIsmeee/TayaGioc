@@ -29,6 +29,7 @@ public partial class MainWindow
         if (_platformPending) return Caption("正在读取平台数据…");
         var button = SmallButton("读取 SMU 与 UMC");
         button.ToolTip = "本次会话读取一次 SMU 表、核心位图和两个 DDR5 通道。\n" +
+            "处理器页可核对同一份表中的 PPT、TDC、EDC 和 SVI3 候选字段。\n" +
             "同时查询 CPPC CAP1 核心能力及支持的 CAP2 逐线程受限最高等级。\n" +
             "通过 PawnIO 选择 PCI 地址并请求遥测副本，不修改调校参数。";
         button.Click += async (_, _) => await QueryPlatformAsync();
@@ -37,18 +38,31 @@ public partial class MainWindow
         return Line((button, 0), (tip, 1));
     }
 
-    internal async Task QueryPlatformAsync()
+    internal async Task WaitForPlatformAsync()
     {
-        if (!SupportsPlatform || _platformPending || _platformFailed || _platform != null || _sensors == null) return;
+        if (!_verifying || !IsLive) throw new InvalidOperationException();
+        // The CPU worker starts only after memory initialization. Wait for
+        // session state, never retry a platform request.
+        long deadline = Environment.TickCount64 + 15000;
+        while (IsLive && (_cpuDetails == null || _modules == null) && Environment.TickCount64 < deadline)
+            await Task.Delay(100);
+        if (!SupportsPlatform || _sensors == null)
+            throw new InvalidOperationException("9600X 平台或采集进程未就绪，未发起平台查询。");
+    }
+
+    internal async Task<PlatformSnapshot?> QueryPlatformAsync()
+    {
+        if (!SupportsPlatform || _platformPending || _platformFailed || _platform != null || _sensors == null) return null;
         int generation = _generation;
         _platformPending = true;
         RedrawPlatform();
         var result = await _sensors.QueryPlatformAsync();
-        if (generation != _generation || !IsLive) return;
+        if (generation != _generation || !IsLive) return null;
         _platformPending = false;
         _platformFailed = result == null;
         _platform = result;
-        RedrawPlatform();
+        if (!_verifying) RedrawPlatform();
+        return result;
     }
 
     private void RedrawPlatform()
@@ -101,17 +115,36 @@ public partial class MainWindow
         }
     }
 
-    internal void ScrollToPlatform()
+    internal void ScrollToPlatform(bool power = false)
     {
         var panel = _page == 2 ? ChannelPanel : Body.Children.OfType<FrameworkElement>()
-            .FirstOrDefault(item => item.Name == "CpuPlatform");
+            .FirstOrDefault(item => item.Name == (power ? "CpuPower" : "CpuPlatform"));
         if (panel != null) Scroll.ScrollToVerticalOffset(panel.TranslatePoint(new Point(), Body).Y);
+        else if (power && _verifying)
+            throw new InvalidOperationException("Missing power candidate card.");
     }
+
+    private static SmuPower? PowerFor(PlatformSnapshot? snapshot, int? stepping, int slots) =>
+        stepping == 0 && slots == 6 &&
+        snapshot is { TableVersion: SmuLayout.TableVersion, Layout.PowerCandidates: { } power } &&
+        power.IsComplete() ? power : null;
 
     private void CpuPlatformPage(CpuDetails details)
     {
         if (!SupportsPlatform) return;
-        Section(PlatformCard(details, _platform, PlatformQuery(), SmuSlots, Cppc, CppcMaxima));
+        var slots = SmuSlots;
+        var status = PlatformQuery();
+        Border? power = null;
+        if (_platform is { } snapshot && PowerFor(snapshot, details.Signature?.Stepping, slots.Count) is { } fields)
+        {
+            var jump = SmallButton("查看供电候选");
+            jump.ToolTip = "定位到本次查询的功耗与供电对照表，不重新读取硬件。";
+            jump.Click += (_, _) => ScrollToPlatform(power: true);
+            status = Line((status, 1), (jump, 0));
+            power = PowerCard(fields, $"查询于 {snapshot.SmuQueryEnd ?? snapshot.Time:HH:mm:ss}    ·    PM 表 0x{snapshot.TableVersion:X8}");
+        }
+        Section(PlatformCard(details, _platform, status, slots, Cppc, CppcMaxima));
+        if (power != null) Section(power);
     }
 
     private Border PlatformCard(CpuDetails details, PlatformSnapshot? snapshot, FrameworkElement status,
@@ -174,7 +207,12 @@ public partial class MainWindow
                 panel.Children.Add(Note("槽位从 0 起，按启用位与 AMD Core ID 顺序推导，不能用作 BIOS 编号。"));
             }
         }
-        panel.Children.Add(Note("PPT 与 TDC 的当前值和上限尚未独立核验。"));
+        if (snapshot == null)
+            panel.Children.Add(Note("9600X B0 可在查询后核对 PPT、TDC、EDC 与 SVI3 供电候选。"));
+        else if (details.Signature?.Stepping != 0)
+            panel.Children.Add(Note("当前步进尚未核验功耗与供电映射。"));
+        else if (PowerFor(snapshot, details.Signature.Stepping, slots.Count) == null)
+            panel.Children.Add(Note("未能核对 PM 表、槽位或候选字段，已跳过供电对照。"));
         var card = Card(panel);
         card.Name = "CpuPlatform";
         return card;

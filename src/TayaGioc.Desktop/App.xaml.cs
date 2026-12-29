@@ -104,6 +104,7 @@ public partial class App : Application
     {
         if (folder != null) Directory.CreateDirectory(folder);
         int rendered = 0;
+        bool hasPower = false;
         window.LoadSample();
         for (int page = 0; page < Desktop.MainWindow.PageCount; page++) Page(page, $"sample-{page}");
         window.LoadTimingText("MCLK=2400\nUCLK 2400\nFCLK: 2000\ntCL=40\ntRFC=500");
@@ -117,12 +118,17 @@ public partial class App : Application
         Page(2, "timings");
         window.CompareSnapshot(Sample() with { Bios = "模拟版本 B", ActivePowerPlan = "模拟节能计划" }, "模拟对照.json");
         Page(6, "comparison");
-        window.VerifyCppcCards((card, name) =>
+        void SampleCard(FrameworkElement card, string name)
         {
             Draw(card, new Size(650, 430), folder, name);
             rendered++;
-        });
+        }
+        window.VerifyCppcCards(SampleCard);
         window.VerifyPowerSerialization();
+        window.VerifyPowerCards(SampleCard);
+        window.PreviewAppearance("light", true);
+        window.VerifyPowerCards((card, name) => SampleCard(card, name + "-light"));
+        window.PreviewAppearance("dark", false);
         if (!window.NoLiveData) throw new InvalidOperationException("Sample mode started live monitoring.");
         if (sampleOnly)
         {
@@ -137,12 +143,6 @@ public partial class App : Application
             window.SampleNow();
         }
         await window.VerifyLogAsync(samples + 1);
-        if (platform)
-        {
-            Page(1, "query-platform", compact: true, focus: true);
-            Page(2, "query-channels", compact: true, focus: true);
-            await window.QueryPlatformAsync().WaitAsync(TimeSpan.FromSeconds(20));
-        }
         var machine = window.Current ?? throw new InvalidOperationException("No live snapshot.");
         if (machine.PhysicalCores == 0 || machine.Cores.Count != machine.PhysicalCores ||
             machine.Dimms.Count == 0 || !window.HasLoad)
@@ -153,6 +153,20 @@ public partial class App : Application
             throw new InvalidDataException("Snapshot round trip failed.");
         if (saveSnapshot && folder != null)
             await MetricLog.ExportTextAsync(Path.Combine(folder, "snapshot.json"), () => SnapshotCodec.Serialize(machine));
+        if (platform)
+        {
+            var path = folder == null ? null : Path.Combine(folder, "platform.json");
+            if (File.Exists(path) || Directory.Exists(path))
+                throw new IOException("平台结果文件已存在，请使用新目录。未发起平台查询。");
+            await window.WaitForPlatformAsync();
+            Page(1, "query-platform", compact: true, focus: true);
+            Page(2, "query-channels", compact: true, focus: true);
+            var snapshot = await window.QueryPlatformAsync().WaitAsync(TimeSpan.FromSeconds(20))
+                ?? throw new InvalidDataException("未收到平台查询结果。");
+            // Preserve the single response before UI and replay validation.
+            if (path != null) await MetricLog.ExportTextAsync(path, () => JsonSerializer.Serialize(snapshot));
+            hasPower = snapshot.Layout?.PowerCandidates != null;
+        }
         await window.ReadEvents(1);
         await window.ReadEvents(30);
         await window.ReadEvents(7);
@@ -162,8 +176,10 @@ public partial class App : Application
         if (platform)
         {
             Page(1, "cpu-platform", focus: true);
+            Page(1, "cpu-power", power: true);
             Page(2, "ddr-channels", focus: true);
             Page(1, "compact-platform", compact: true, focus: true);
+            Page(1, "compact-power", compact: true, power: true);
             Page(2, "compact-channels", compact: true, focus: true);
         }
         if (window.FirmwareText() is { } text && folder != null)
@@ -182,6 +198,8 @@ public partial class App : Application
         if (platform)
         {
             Page(1, "light-platform", focus: true);
+            Page(1, "light-power", power: true);
+            Page(1, "compact-light-power", compact: true, power: true);
             Page(2, "light-channels", focus: true);
         }
         Page(0, "light-overview");
@@ -245,8 +263,9 @@ public partial class App : Application
         if (folder != null) File.WriteAllText(Path.Combine(folder, "verification.json"), report);
         Console.WriteLine(report);
 
-        void Page(int page, string name, bool bottom = false, bool compact = false, bool focus = false)
+        void Page(int page, string name, bool bottom = false, bool compact = false, bool focus = false, bool power = false)
         {
+            if (power && !hasPower) return;
             window.Navigate(page);
             var root = window.FrameRoot;
             var size = compact ? new Size(910, 600) : new Size(1210, 808);
@@ -255,9 +274,9 @@ public partial class App : Application
             root.UpdateLayout();
             window.Scroll.ScrollToVerticalOffset(bottom ? window.Scroll.ScrollableHeight : 0);
             root.UpdateLayout();
-            if (focus)
+            if (focus || power)
             {
-                window.ScrollToPlatform();
+                window.ScrollToPlatform(power);
                 root.UpdateLayout();
             }
             Draw(root, size, folder, name);
