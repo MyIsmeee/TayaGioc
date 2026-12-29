@@ -3,6 +3,7 @@
     <TargetFramework>net11.0-windows</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App" />
     <ProjectReference Include="../TayaGioc.Core/TayaGioc.Core.csproj" />
     <Compile Include="../../tools/CpuTopology.cs" Link="Probes/CpuTopology.cs" />
   </ItemGroup>

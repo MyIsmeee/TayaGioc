@@ -15,4 +15,5 @@ artifacts/
 /samples/*
 !/samples/demo.json
 /TayaGioc-*.json
+/TayaGioc-*.csv
 /snapshots/

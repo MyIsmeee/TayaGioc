@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using TayaGioc.Core;
+using TayaGioc.Windows;
 
 namespace TayaGioc.Desktop;
 
@@ -126,12 +127,12 @@ public partial class MainWindow
     {
         var container = Column(Heading(title, tag));
         foreach (var (field, value) in fields)
-            container.Children.Add(Row(Line((Text(field, 13, Muted), -98), (Text(value, 13), 1)), 44));
+            container.Children.Add(Row(Line((Text(field, 13, Muted), -100), (Text(value, 13), 1)), 35));
         return Card(container);
     }
 
     private Border Metric(string name, string detail, string caption, string offlineValue,
-                          TextBlock reading, LoadTrace trace, Brush tint)
+                          TextBlock reading, LoadTrace trace, Brush tint, TextBlock? dynamicDetail = null)
     {
         bool live = _mode == DataMode.Live;
         var top = Line((Text(name, 14, tint, true), 1), (Text(live ? "最近 60 秒" : "硬件快照", 12, Muted), 0));
@@ -141,7 +142,7 @@ public partial class MainWindow
         numbers.Margin = new Thickness(0, 5, 0, 0);
         var container = Column(top, numbers);
         if (live) container.Children.Add(trace);
-        var label = Text(detail, 13);
+        var label = dynamicDetail ?? Text(detail, 13);
         label.Margin = new Thickness(0, 7, 0, 0);
         container.Children.Add(label);
         var card = Card(container);
@@ -160,6 +161,9 @@ public partial class MainWindow
         var ram = Metric(live ? "内存使用率" : "物理内存", $"{MemoryKind(data)}    /    {data.Dimms.Count} 条{rate}",
             live ? $"已安装 {Total(data)}" : MemoryKind(data), Total(data), _memoryValue, _memoryChart, Blue);
         Section(Pair(cpu, ram));
+        if (live) Section(Strip(("CPU 温度", () => Temp(_cpu.Temperature)),
+            ("封装功耗", () => Power(_cpu.Watts)), ("平均有效频率", () => Clock(_cpu.Effective)),
+            ("GPU 温度", () => Temp(_gpu?.TemperatureC)), ("显卡功耗", () => Power(_gpu?.PowerW))));
         Section(Pair(CoreTable(data, true), Facts("平台信息", "只读",
             ("主板", data.Board), ("BIOS", data.Bios), ("显卡", data.Gpu), ("电源计划", Plans(data)),
             ("WHEA 提供方", State(data.WheaAvailable)), ("AMD_ACPI", State(data.AmdAcpiActive)),
@@ -188,7 +192,7 @@ public partial class MainWindow
             var logical = string.Join("   /   ", core.LogicalProcessors);
             if (compact && core.Group != 0) logical = $"G{core.Group}   {logical}";
             rows.Children.Add(Row(TableLine(Text($"Core  {++order:00}", 14, Mint, true),
-                Text(core.WindowsCore.ToString()), Text(logical), Text(core.Group.ToString()), Text(core.CacheIndex.ToString())), 45));
+                Text(core.WindowsCore.ToString()), Text(logical), Text(core.Group.ToString()), Text(core.CacheIndex.ToString())), 36));
         }
         if (compact && data.Cores.Count > 8)
             rows.Children.Add(Note("更多核心请在「处理器核心」中查看。"));
@@ -197,29 +201,56 @@ public partial class MainWindow
 
     private void CpuPage(Snapshot data)
     {
-        Section(Facts("处理器", ProcessorInfo(data), ("型号", data.CpuName), ("插槽", data.Socket)));
-        Section(CoreTable(data, false));
-        Section(Note("显示序号仅用于阅读。系统核心索引和逻辑处理器编号均相对于所属处理器组。当前没有验证 BIOS 核心编号，也没有读取 CO 或逐核 VID。"));
+        if (IsLive)
+        {
+            Section(Strip(("CPU 温度", () => Temp(_cpu.Temperature)), ("CCD 1 温度", () => Temp(_cpu.Ccd)),
+                ("封装功耗", () => Power(_cpu.Watts)), ("平均有效频率", () => Clock(_cpu.Effective))));
+            Section(Pair(LoadTable(data), SensorTable(data)));
+            Section(Live(() => _cpu.Note.Length > 0 ? _cpu.Note : "来源  LibreHardwareMonitor  ·  两表使用各自的核心编号，不能按行直接对照。", 13, Muted));
+            Section(Note("系统索引按处理器组编号。实际 BIOS 核心映射、逐核 VID 和 CO 尚未核验，不用于调参。"));
+        }
+        else Section(Facts("处理器", ProcessorInfo(data), ("型号", data.CpuName), ("插槽", data.Socket)));
+        if (IsLive)
+        {
+            Section(new Expander { Header = Text("查看完整的 Windows 核心拓扑", 14, Mint, true), Foreground = Ink, Content = CoreTable(data, false) });
+        }
+        else Section(CoreTable(data, false));
+        if (!IsLive) Section(Note("当前是离线数据。系统核心索引和逻辑处理器编号均相对于所属处理器组。"));
     }
 
     private void MemoryPage(Snapshot data)
     {
-        Section(Facts("物理内存", "SMBIOS", ("已安装容量", Total(data)),
-            ("类型", MemoryKind(data)), ("内存条数量", data.Dimms.Count.ToString())));
+        string slots = _modules?.Slots is int count ? $"{data.Dimms.Count} / {count}" : $"{data.Dimms.Count} 条";
+        Section(Strip(("安装容量", () => Total(data)), ("内存类型", () => MemoryKind(data)),
+            ("插槽使用", () => slots), ("数据来源", () => IsLive ? "SMBIOS" : "离线快照")));
+        if (_timingA != null) TimingPanel();
         Border Module(DimmRow dimm, int index)
         {
             string location = string.Join("  /  ", new[] { dimm.Bank, dimm.Locator }.Where(x => x.Length > 0));
-            return Facts($"内存条 {index + 1:00}", Capacity(dimm.CapacityBytes),
-                ("位置", location), ("厂商", dimm.Manufacturer), ("料号", dimm.PartNumber),
+            var found = _modules?.Modules.Where(d => d.Bank == dimm.Bank && d.Locator == dimm.Locator &&
+                d.PartNumber == dimm.PartNumber).ToArray();
+            ModuleDetails? m = found is [var single] ? single : null;
+            static string Volts(int? mv) => Units(mv / 1000d, "V", 3);
+            List<(string, string)> items = [("位置", location), ("厂商", dimm.Manufacturer), ("料号", dimm.PartNumber),
                 ("配置速度", dimm.ConfiguredSpeed is > 0 ? $"{dimm.ConfiguredSpeed}  ·  SMBIOS" : "未读取"),
-                ("配置电压", dimm.ConfiguredVoltageMv is > 0 ? $"{dimm.ConfiguredVoltageMv / 1000d:F3} V" : "未读取"));
+                ("配置电压", Volts(dimm.ConfiguredVoltageMv))];
+            if (m != null)
+            {
+                items.Add(("规格", m.FormFactor switch { 8 => "DIMM", 12 => "SO-DIMM", _ => "—" }));
+                items.Add(("Rank", m.Rank is int rank ? $"{rank}R" : "—"));
+                items.Add(("数据 / 总位宽", $"{Units(m.DataWidth,"bit")}  /  {Units(m.TotalWidth,"bit")}"));
+                items.Add(("电压范围", $"{Volts(m.MinVoltageMv)} – {Volts(m.MaxVoltageMv)}"));
+            }
+            return Facts($"内存条 {index + 1:00}", Capacity(dimm.CapacityBytes), items.ToArray());
         }
         for (int index = 0; index < data.Dimms.Count; index += 2)
         {
             var first = Module(data.Dimms[index], index);
             Section(index + 1 < data.Dimms.Count ? Pair(first, Module(data.Dimms[index+1], index+1)) : first);
         }
-        Section(Note("速度和电压采用固件配置报告值。仅凭料号无法判断 EXPO 是否启用，实际时钟、训练后时序和实时供电仍待核对。"));
+        if (_modules is { Note.Length: > 0 }) Section(Note(_modules.Note));
+        Section(Note("速度和电压为固件报告值，无法据此确认 EXPO、实际时钟或实时供电。"));
+        if (_timingA == null) TimingPanel();
     }
 
     private void SystemPage(Snapshot data)

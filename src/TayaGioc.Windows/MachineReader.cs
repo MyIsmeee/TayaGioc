@@ -102,7 +102,7 @@ public static class MachineReader
         !name.Contains("Remote Display", StringComparison.OrdinalIgnoreCase) &&
         !name.Contains("虚拟") && !name.Contains("远程显示");
 
-    private sealed class Row : Dictionary<string, object?>
+    internal sealed class Row : Dictionary<string, object?>
     {
         public string Text(string key) =>
             Convert.ToString(this.GetValueOrDefault(key), CultureInfo.InvariantCulture)?.Trim() ?? "";
@@ -111,7 +111,7 @@ public static class MachineReader
         public bool? Flag(string key) => this.GetValueOrDefault(key) as bool?;
     }
 
-    private static Row[] ReadRows(string scope, string table, string[] fields)
+    internal static Row[] ReadRows(string scope, string table, string[] fields)
     {
         // Each COM reference is held only for this query. Only explicitly requested
         // scalar fields leave this method, never full WMI objects or their identifiers.

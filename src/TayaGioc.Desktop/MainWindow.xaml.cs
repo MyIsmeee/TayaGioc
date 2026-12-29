@@ -15,7 +15,8 @@ namespace TayaGioc.Desktop;
 public partial class MainWindow : Window
 {
     private enum DataMode { Live, Sample, File }
-    private static readonly string[] Titles = ["硬件总览", "处理器核心", "内存信息", "系统与主板"];
+    private static readonly string[] Titles = ["硬件总览", "处理器核心", "内存信息", "显卡监测", "传感器统计", "硬件错误", "系统与主板"];
+    internal static int PageCount => Titles.Length;
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private LoadSampler _sampler = new();
     private readonly LoadTrace _cpuChart = new("#5FE6C1");
@@ -35,20 +36,21 @@ public partial class MainWindow : Window
         InitializeComponent();
         Width = Math.Min(Width, SystemParameters.WorkArea.Width);
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);
-        string[] icons = ["\uE80F", "\uE950", "\uE7F1", "\uE9F5"];
+        string[] icons = ["\uE80F", "\uE950", "\uE7F1", "\uE7F4", "\uE9D2", "\uE7BA", "\uE9F5"];
         for (int i = 0; i < Titles.Length; i++)
         {
             int index = i;
             _tabs.Add(AddLink(Navigation, icons[i], Titles[i], () => Navigate(index)));
         }
-        _sources.Add(AddLink(Sources, "\uE7F4", "检测本机", async () => await LoadLiveAsync()));
+        _sources.Add(AddLink(Sources, "\uE895", "检测本机", async () => await LoadLiveAsync()));
         _sources.Add(AddLink(Sources, "\uE8B7", "内置样本", LoadSample));
         _sources.Add(AddLink(Sources, "\uE8E5", "打开快照", Import));
         Reload.Content = LabelWithIcon("\uE72C", "刷新");
+        Csv.Content = LabelWithIcon("\uE896", "导出 CSV");
         Save.Content = LabelWithIcon("\uE74E", "导出快照");
         Save.IsEnabled = false;
         _timer.Tick += (_, _) => SampleNow();
-        Closed += (_, _) => _timer.Stop();
+        Closed += (_, _) => { _timer.Stop(); StopMonitoring(); };
         SourceInitialized += (_, _) =>
         {
             if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000)) return;
@@ -96,6 +98,7 @@ public partial class MainWindow : Window
         PageTitle.Text = Titles[page];
         SelectLink(_tabs, page);
         Scroll.ScrollToTop();
+        _updates.Clear();
         Body.Children.Clear();
         if (Current is not { } data)
         {
@@ -103,14 +106,18 @@ public partial class MainWindow : Window
             return;
         }
         // Load history stays alive when moving between pages.
-        Detach(_cpuChart, _memoryChart, _cpuValue, _memoryValue);
+        Detach(_cpuChart, _memoryChart, _cpuValue, _memoryValue, _gpuChart, _vramChart, _gpuValue, _vramValue);
         switch (page)
         {
             case 0: Overview(data); break;
             case 1: CpuPage(data); break;
             case 2: MemoryPage(data); break;
-            case 3: SystemPage(data); break;
+            case 3: GpuPage(data); break;
+            case 4: StatisticsPage(); break;
+            case 5: EventsPage(); break;
+            case 6: SystemPage(data); break;
         }
+        UpdateVisibleFields();
     }
 
     private static void Detach(params FrameworkElement[] elements)
@@ -153,16 +160,10 @@ public partial class MainWindow : Window
         SnapshotCodec.Validate(data);
         bool live = mode == DataMode.Live;
         _timer.Stop();
-        if (!live || _mode != DataMode.Live)
-        {
-            _cpuChart.Reset();
-            _memoryChart.Reset();
-            _sampler = new LoadSampler();
-            HasLoad = false;
-            _cpuValue.Text = _memoryValue.Text = "—";
-        }
+        StopMonitoring();
         Current = data;
         _mode = mode;
+        if (live) StartMonitoring(data);
         SelectLink(_sources, (int)mode);
         ModeText.Text = mode switch { DataMode.Live => "本机监测", DataMode.Sample => "模拟数据", _ => "本地快照" };
         Subtitle.Text = string.Join("   /   ", new[] { ShortCpu(data.CpuName), data.Board }.Where(x => !string.IsNullOrWhiteSpace(x)));
@@ -190,6 +191,7 @@ public partial class MainWindow : Window
         _memoryValue.Text = Percent(sample.MemoryPercent);
         _cpuChart.Push(sample.CpuPercent);
         _memoryChart.Push(sample.MemoryPercent);
+        CollectMetrics(sample);
     }
 
     private static string Percent(double? value) => value is double percent ? $"{percent:F1}%" : "—";

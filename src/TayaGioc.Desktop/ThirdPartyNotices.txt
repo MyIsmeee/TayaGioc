@@ -1,0 +1,40 @@
+TayaGioc · Third-party components
+
+The application references these unmodified packages. The versions and NuGet
+hashes used for the desktop build are recorded in packages.lock.json.
+Each component retains its own terms and copyright notices.
+
+MPL-2.0 components and corresponding source repositories
+https://www.mozilla.org/MPL/2.0/
+
+LibreHardwareMonitorLib 0.9.6
+https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/tree/v0.9.6
+https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/v0.9.6/THIRD-PARTY-NOTICES.txt
+
+BlackSharp.Core 1.0.7
+https://github.com/Blacktempel/BlackSharp
+https://www.nuget.org/packages/BlackSharp.Core/1.0.7
+
+DiskInfoToolkit 1.1.2
+https://github.com/Blacktempel/DiskInfoToolkit
+https://www.nuget.org/packages/DiskInfoToolkit/1.1.2
+
+RAMSPDToolkit-NDD 1.4.2
+https://github.com/Blacktempel/RAMSPDToolkit
+https://www.nuget.org/packages/RAMSPDToolkit-NDD/1.4.2
+
+Other dependencies
+
+HidSharp 2.6.4, James F. Bellinger. See licenses/HidSharp-LICENSE.txt.
+https://www.nuget.org/packages/HidSharp/2.6.4
+
+Mono.Posix.NETStandard 1.0.0 and native helpers, Microsoft / Mono contributors
+https://www.nuget.org/packages/Mono.Posix.NETStandard/1.0.0
+https://go.microsoft.com/fwlink/?linkid=869050
+
+System.IO.Ports 10.0.3 and System.Management 10.0.2, Microsoft / .NET contributors
+https://github.com/dotnet/runtime/blob/main/LICENSE.TXT
+See licenses/Ports-NOTICES.txt and licenses/Management-NOTICES.txt.
+
+The Windows, NVIDIA and PawnIO drivers are not installed or distributed by
+this project. Their presence and permissions depend on the local computer.

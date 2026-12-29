@@ -22,6 +22,11 @@ public partial class App : Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if (e.Args is ["--cpu-worker"])
+        {
+            Shutdown(SensorWorker.Run());
+            return;
+        }
         var verify = e.Args.Contains("--verify");
         try
         {
@@ -54,7 +59,17 @@ public partial class App : Application
     {
         if (folder != null) Directory.CreateDirectory(folder);
         window.LoadSample();
-        for (int page = 0; page < 4; page++) Render(window, page, folder, $"sample-{page}");
+        for (int page = 0; page < Desktop.MainWindow.PageCount; page++) Render(window, page, folder, $"sample-{page}");
+        window.LoadTimingText("MCLK=2400\nUCLK 2400\nFCLK: 2000\ntCL=40\ntRFC=500");
+        window.LoadComparisonText("MCLK=2600\ntCL=42\ntRRD_S=6\ntRFC=520");
+        try
+        {
+            window.LoadComparisonText("tCL=40\ntcl=36");
+            throw new InvalidOperationException("Duplicate timings were accepted.");
+        }
+        catch (InvalidDataException) { }
+        Render(window, 2, folder, "timings");
+        if (!window.NoLiveData) throw new InvalidOperationException("Sample mode started live monitoring.");
         await window.LoadLiveAsync(throwOnError: true);
         for (int i = 0; i < samples; i++)
         {
@@ -69,15 +84,24 @@ public partial class App : Application
         var roundtrip = SnapshotCodec.Parse(SnapshotCodec.Serialize(machine));
         if (roundtrip.CpuName != machine.CpuName || roundtrip.Dimms.Count != machine.Dimms.Count)
             throw new InvalidDataException("Snapshot round trip failed.");
-        for (int page = 0; page < 4; page++) Render(window, page, folder, $"live-{page}");
+        await window.ReadEvents(1);
+        await window.ReadEvents(30);
+        await window.ReadEvents(7);
+        for (int page = 0; page < Desktop.MainWindow.PageCount; page++) Render(window, page, folder, $"live-{page}");
+        for (int group = 1; group <= 3; group++)
+        {
+            window.SelectStatGroup(group);
+            Render(window, 4, folder, $"stats-{group}");
+        }
         var loadOk = window.HasLoad;
+        var monitoring = window.CheckMonitoring(folder);
         window.LoadSample();
-        if (window.HasLoad) throw new InvalidDataException("Live data leaked into sample mode.");
+        if (window.HasLoad || !window.NoLiveData) throw new InvalidDataException("Live data leaked into sample mode.");
         var report = JsonSerializer.Serialize(new
         {
             machine.CpuName, machine.PhysicalCores, machine.LogicalCount,
             Dimms = machine.Dimms.Count, machine.PowerPlans,
-            PagesRendered = 8, LiveMetrics = loadOk, machine.Warnings
+            PagesRendered = 2 * Desktop.MainWindow.PageCount + 4, LiveMetrics = loadOk, machine.Warnings, monitoring
         });
         if (folder != null) File.WriteAllText(Path.Combine(folder, "verification.json"), report);
         Console.WriteLine(report);
@@ -87,7 +111,7 @@ public partial class App : Application
     {
         window.Navigate(page);
         var root = window.FrameRoot;
-        var size = new Size(1180, 776);
+        var size = new Size(1210, 808);
         root.Measure(size);
         root.Arrange(new Rect(size));
         root.UpdateLayout();
