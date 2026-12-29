@@ -99,7 +99,8 @@ dotnet .\TayaGioc.dll --series .\metrics.csv .\snapshot.json .\summary.json .\ru
 
 - **核心能力**　CPPC CAP1 的最高、标称、最低非线性和最低等级均为相对值，同核两条线程的能力字段须一致。它们不能换算为实测频率或负压余量。
 - **受限最高等级**　[AMD Family 1Ah Model 44h B0](https://www.amd.com/content/dam/amd/en/documents/processor-tech-docs/programmer-references/57896.zip) 的 9600X 另查 CAP2。按 Windows 逻辑处理器顺序分列显示同核两条线程查询时的上限。悬停查看对应 APIC 和缺测原因。该等级综合多项约束，不能据此判定是否触发功耗墙或温度墙。
-- **SMU 槽位**　只对已核对的 PM 表版本 `0x00620105` 解析核心槽位。禁用位图与时钟槽位一致时，再按 AMD Core ID 顺序推导。槽位从 0 起，不能当作 BIOS 编号。PPT、TDC、EDC、SVI3 供电和逐核 VID 仍待独立验证。
+- **SMU 槽位**　只对已核对的 PM 表版本 `0x00620105` 解析核心槽位。禁用位图与时钟槽位一致时，再按 AMD Core ID 顺序推导。槽位从 0 起，不能当作 BIOS 编号。
+- **功耗与供电**　9600X B0 的[平台验收报告](#开发与验证)保留同一份 PM 表中的 19 个候选字段，覆盖 PPT、TDC、EDC 和 SVI3 的 VDD、SOC、MISC 三条供电轨。数值与单位均按外部映射解释，尚未独立核验。程序不计算占用率，不判断是否触发限制，也不将供电轨电压分配给单个核心。
 - **内存通道**　两个 UMC 分列显示查询时的 P-state、启用片选、MCLK 和最多 25 项时序。片选不能直接对应 SMBIOS 插槽。三项有效读数相同才显示「一致」，任意两项有效读数不同则显示「差异」，其余显示「缺测」。差异本身不能证明内存不稳定。
 - **导出通道**　分别保存该 UMC 的 MCLK 和有效时序，文件名包含控制器编号及 P-state。可以在「内存时序」中重新导入 A、B 比较纳秒值。固件卡的「导出时序」只保存固件数据。
 
@@ -135,6 +136,10 @@ dotnet .\TayaGioc.dll --series .\metrics.csv .\snapshot.json .\summary.json .\ru
 
 如需留存同期配置，在验证命令末尾加 `--save-snapshot`。此选项将本次采集的配置另存为 `snapshot.json`，不覆盖已有文件。验证目录中的 `workload-*.json` 与 `series.json` 使用模拟工作量，只用于核对回放流程。
 
-仅在要验证上述 9600X 额外查询时，在命令末尾加 `--platform`。该选项检查六个核心的槽位、CPPC 能力和两个 DDR5 通道，并生成查询前后的界面截图。CAP2 逐线程核对值或缺测原因，退出成功不表示每条线程都有有效等级。普通 `verify` 只使用合成数据检查 CAP2 布局，不发起平台查询。
+仅验证离线样本时，在发布后运行 `dotnet artifacts\win-x64\TayaGioc.dll --verify artifacts\sample --sample`。此模式检查样本界面、合成 CPPC 结果和模拟 CPU 响应中 PM 表字段的 JSON 往返，随后退出，不启动本机采集。不能与 `--minute`、`--save-snapshot` 或 `--platform` 合用。
+
+仅在要验证上述 9600X 额外查询时，在实机验证命令末尾加 `--platform`。该选项检查六个核心的槽位、CPPC 能力和两个 DDR5 通道，并生成查询前后的界面截图。CAP2 逐线程核对值或缺测原因。普通 `verify` 不发起平台查询。
+
+9600X B0 的 `verification.json` 在 `monitoring.Platform` 下记录 SMU 查询起止时间。`Layout.PowerCandidates.Cells` 保留从零起的浮点索引、32 位原码、候选含义、参考项目、数值和缺测原因。以 PPT 当前值为例，[SMUDebugTool](https://github.com/irusanov/SMUDebugTool/blob/74a5f2776ae5b3a354055fc142005f618746f403/Utils/PowerLimitMap.cs#L161-L164) 的映射表将 d[7] 列为当前量，[Argus](https://github.com/Ray-lea/Argus/blob/9243c04f93f3009840730792bbc149d78f7d9ff7/crates/argus-service/src/sensors/cpu/known_smu.rs#L41-L65) 取 d[3]，两者分别保留。[ZenStates-Core](https://github.com/irusanov/ZenStates-Core/blob/66af5ae4871a478e492cef1f65db83c0ce2c41f6/Hardware/PowerTable.cs#L823-L840) 将 d[58] 解释为 MISC 请求电压，Argus 将它归入内存 I/O 电压。验收通过只说明候选字段结构完整，缺测可以追溯。报告中的常规 CPU 帧另行采样，不能用作同期读回。
 
 [Core](src/TayaGioc.Core) 负责模型与校验，[Windows](src/TayaGioc.Windows) 负责设备读取，[Desktop](src/TayaGioc.Desktop) 管理 WPF 与采集会话，[Tests](tests/TayaGioc.Tests) 提供离线测试。依赖版本见[锁文件](src/TayaGioc.Desktop/packages.lock.json)和[第三方说明](src/TayaGioc.Desktop/ThirdPartyNotices.txt)。

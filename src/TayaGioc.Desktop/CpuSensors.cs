@@ -19,6 +19,12 @@ internal sealed record CpuSensors(double? Temperature, double? Ccd, double? Watt
     public PlatformSnapshot? Platform { get; init; }
     public Dictionary<int, double> CcdTemperatures { get; init; } = [];
     public static CpuSensors Missing(string message) => new(null, null, null, null, [], message);
+
+    // Keep the parent process's monotonic timestamp with its frame, off the wire.
+    internal long Observed { get; init; }
+    internal CpuSensors At(long now, int intervalMs) =>
+        Note.Length == 0 && now - Observed > Math.Max(3500, 2 * intervalMs + 500)
+            ? Missing("CPU 采样超时，已隐藏过期数据。") : this;
 }
 
 // Only this short-lived child process opens the third-party CPU provider.
@@ -139,17 +145,7 @@ internal sealed class SensorSession : IDisposable
     private readonly Func<int> _intervalMs;
     private readonly int _physicalCores;
     private volatile CpuSensors _current = CpuSensors.Missing("正在初始化 CPU 传感器…");
-    private long _observed;
-    public CpuSensors Latest
-    {
-        get
-        {
-            var frame = _current;
-            return frame.Note.Length == 0 &&
-                   Environment.TickCount64 - Interlocked.Read(ref _observed) > Math.Max(3500, 2 * _intervalMs() + 500)
-                ? CpuSensors.Missing("CPU 采样超时，已隐藏过期数据。") : frame;
-        }
-    }
+    public CpuSensors Latest => _current.At(Environment.TickCount64, _intervalMs());
 
     public SensorSession(Func<int> intervalMs, int physicalCores)
     {
@@ -181,14 +177,16 @@ internal sealed class SensorSession : IDisposable
             while (!stop.IsCancellationRequested)
             {
                 bool query = Interlocked.Exchange(ref _platformRequested, 0) != 0;
+                long requested = Environment.TickCount64;
                 await process.StandardInput.WriteLineAsync(query ? "platform" : "sample");
                 var line = await process.StandardOutput.ReadLineAsync(stop).AsTask().WaitAsync(TimeSpan.FromSeconds(12), stop);
                 var data = line is null ? null : JsonSerializer.Deserialize<CpuSensors>(line);
                 if (data is null) throw new InvalidDataException();
                 if (query) _platform.TrySetResult(data.Platform);
-                Interlocked.Exchange(ref _observed, Environment.TickCount64);
                 _current = data with
                 {
+                    // The worker captures regular sensors before the platform transaction.
+                    Observed = query ? requested : Environment.TickCount64,
                     Platform = null,
                     CorePowerW = CpuDetails.TotalCoreWatts(_physicalCores, data.Cores.Select(c => (c.Number, c.Watts)))
                 };

@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using LibreHardwareMonitor.PawnIo;
 using TayaGioc.Core;
 using TayaGioc.Windows;
@@ -7,7 +6,12 @@ namespace TayaGioc.Desktop;
 
 internal sealed record PlatformSnapshot(DateTimeOffset Time, uint? SmuVersion, uint? TableVersion, SmuLayout? Layout,
     Dictionary<uint, ulong> ByApic, Dictionary<uint, ulong?> Cap2ByApic, DdrChannel[] Channels,
-    string CpuNote, string MemoryNote);
+    string CpuNote, string MemoryNote)
+{
+    // Host-side bounds on the SMU query, not a firmware sample timestamp.
+    public DateTimeOffset? SmuQueryStart { get; init; }
+    public DateTimeOffset? SmuQueryEnd { get; init; }
+}
 
 // One explicit request in the existing, lease-holding CPU process. No address,
 // register, command or driver path can be supplied through the worker pipe.
@@ -15,7 +19,7 @@ internal static class PlatformReader
 {
     public static PlatformSnapshot? Read(string name)
     {
-        if (CpuDetailsReader.CurrentSignature()?.Matches9600X(name) != true) return null;
+        if (CpuDetailsReader.CurrentSignature() is not { } signature || !signature.Matches9600X(name)) return null;
         var amd = new AmdFamily17();
         Dictionary<uint, ulong> caps = [];
         Dictionary<uint, ulong?> maxima = [];
@@ -44,7 +48,10 @@ internal static class PlatformReader
             if (!acquired) return Unavailable("PCI 读取通道被占用，已跳过 SMU 与内存控制器。");
             try
             {
+                var smuStart = DateTimeOffset.Now;
                 var (firmware, table, layout, note) = ReadSmu(amd);
+                var smuEnd = DateTimeOffset.Now;
+                if (layout != null && signature.Stepping != 0) layout = layout with { PowerCandidates = null };
                 List<DdrChannel> channels = [];
                 for (int index = 0; index < 2; index++)
                 {
@@ -57,7 +64,10 @@ internal static class PlatformReader
                     catch (Exception ex) when (ex is not OutOfMemoryException) { }
                 }
                 string memory = channels.Count == 2 ? "" : "缺失通道未启用、无法读取或两次读数不一致。";
-                return new(DateTimeOffset.Now, firmware, table, layout, caps, maxima, channels.ToArray(), note, memory);
+                return new(DateTimeOffset.Now, firmware, table, layout, caps, maxima, channels.ToArray(), note, memory)
+                {
+                    SmuQueryStart = smuStart, SmuQueryEnd = smuEnd
+                };
             }
             finally { bus.ReleaseMutex(); }
         }
@@ -104,8 +114,8 @@ internal static class PlatformReader
         long[] prior = smu.ReadPmTable(cells);
         smu.UpdatePmTable();
         long[] current = smu.ReadPmTable(cells);
-        if (prior.Length != cells || current.Length != cells || prior.AsSpan().SequenceEqual(current) ||
-            ccd != amd.ReadSmn(0x5d3bc) || fuse != amd.ReadSmn(0x304a03dc)) return null;
-        return SmuLayout.Decode(version, ccd, fuse, MemoryMarshal.Cast<long, float>(current.AsSpan()));
+        var layout = SmuLayout.DecodeCopy(version, ccd, fuse, prior, current);
+        if (layout == null || ccd != amd.ReadSmn(0x5d3bc) || fuse != amd.ReadSmn(0x304a03dc)) return null;
+        return layout;
     }
 }

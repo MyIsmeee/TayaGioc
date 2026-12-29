@@ -73,6 +73,13 @@ public partial class MainWindow
                 _platform?.CpuNote + _platform?.MemoryNote);
         if (_cpuDetails?.Signature?.Stepping == 0)
         {
+            var power = _platform.Layout?.PowerCandidates;
+            if (power == null || !power.IsComplete() || power.Cells.Any(c =>
+                c.Mapping.Length == 0 || c.Candidate.Length == 0 ||
+                c.Value.HasValue != string.IsNullOrWhiteSpace(c.Reason)) ||
+                _platform.SmuQueryStart == null || _platform.SmuQueryEnd == null ||
+                _platform.SmuQueryEnd < _platform.SmuQueryStart)
+                throw new InvalidOperationException("Incomplete PM candidates, missing reason or invalid SMU query interval.");
             var maxima = CppcMaxima;
             if (maxima.Count != 6 || _cpuDetails.Map.Any(core =>
                 !maxima.TryGetValue(core.WindowsCore, out var pair) ||

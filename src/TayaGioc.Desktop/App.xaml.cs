@@ -33,24 +33,37 @@ public partial class App : Application
             Shutdown(await ExportSeriesAsync(e.Args));
             return;
         }
-        var verify = e.Args.Contains("--verify");
+        var comparer = StringComparer.OrdinalIgnoreCase;
+        var verify = e.Args.Contains("--verify", comparer);
         try
         {
             if (verify) RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
             var window = new MainWindow(verify);
             if (verify)
             {
-                var index = Array.IndexOf(e.Args, "--verify");
-                var folder = e.Args.ElementAtOrDefault(index + 1);
-                await VerifyAsync(window, folder, e.Args.Contains("--minute") ? 60 : 4, e.Args.Contains("--platform"),
-                    e.Args.Contains("--save-snapshot"));
+                int index = Array.FindIndex(e.Args, s => comparer.Equals(s, "--verify"));
+                string? folder = e.Args.ElementAtOrDefault(index + 1);
+                if (folder?.StartsWith("--", StringComparison.Ordinal) == true) folder = null;
+                var options = new HashSet<string>(comparer);
+                foreach (var (i, option) in e.Args.Index())
+                {
+                    if (i == index || (i == index + 1 && folder != null)) continue;
+                    if (option.ToLowerInvariant() is not ("--sample" or "--platform" or "--minute" or "--save-snapshot")
+                        || !options.Add(option))
+                        throw new ArgumentException("未知或重复的验证参数，已取消验证。");
+                }
+                bool sampleOnly = options.Contains("--sample");
+                if (sampleOnly && options.Count != 1)
+                    throw new ArgumentException("离线样本验证不能与实机采集参数同时使用。");
+                await VerifyAsync(window, folder, options.Contains("--minute") ? 60 : 4, options.Contains("--platform"),
+                    options.Contains("--save-snapshot"), sampleOnly);
                 Shutdown(0);
                 return;
             }
             ShutdownMode = ShutdownMode.OnMainWindowClose;
             MainWindow = window;
             window.Show();
-            if (e.Args.Contains("--sample")) window.LoadSample();
+            if (e.Args.Contains("--sample", comparer)) window.LoadSample();
             else await window.LoadLiveAsync();
         }
         catch (Exception ex)
@@ -86,7 +99,8 @@ public partial class App : Application
     }
 
     // Render without showing a window. Safe in a non-interactive SSH session.
-    private static async Task VerifyAsync(MainWindow window, string? folder, int samples, bool platform, bool saveSnapshot)
+    private static async Task VerifyAsync(MainWindow window, string? folder, int samples, bool platform, bool saveSnapshot,
+        bool sampleOnly)
     {
         if (folder != null) Directory.CreateDirectory(folder);
         int rendered = 0;
@@ -108,7 +122,13 @@ public partial class App : Application
             Draw(card, new Size(650, 430), folder, name);
             rendered++;
         });
+        window.VerifyPowerSerialization();
         if (!window.NoLiveData) throw new InvalidOperationException("Sample mode started live monitoring.");
+        if (sampleOnly)
+        {
+            Console.WriteLine($"离线样本验证通过，已渲染 {rendered} 个状态。");
+            return;
+        }
         await window.LoadLiveAsync(throwOnError: true);
         window.BeginVerificationLog(folder);
         for (int i = 0; i < samples; i++)

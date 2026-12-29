@@ -251,7 +251,8 @@ public partial class MainWindow
         var csv = _history.ToCsv();
         if (folder != null) File.WriteAllText(Path.Combine(folder, "metrics.csv"), csv);
         return new { Cpu = _cpu, Gpu = _gpu, CpuDetails = _cpuDetails,
-            Platform = _platform == null ? null : new { _platform.Time, _platform.SmuVersion, _platform.TableVersion,
+            Platform = _platform == null ? null : new { _platform.Time, _platform.SmuQueryStart, _platform.SmuQueryEnd,
+                _platform.SmuVersion, _platform.TableVersion,
                 _platform.Layout, SmuSlots, Cppc, CppcMaxima, _platform.Cap2ByApic,
                 _platform.Channels, _platform.CpuNote, _platform.MemoryNote },
             CpuSensorOrder = _cpuDetails?.SensorOrder(Current!.CpuName, _cpu.Cores.Select(c => c.Number)), CoreLoads = _coreLoads, Frames = _history.Count,

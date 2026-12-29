@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace TayaGioc.Core;
 
 /// <summary>Validated occupancy of one Granite Ridge CCD. Slot numbers are zero-based.</summary>
@@ -7,6 +9,20 @@ public sealed record SmuLayout(byte DisabledMask, int[] ActiveSlots, int? Memory
     // The version's documented size is 1828 bytes. The module reads whole
     // 64-bit cells and has no size query. Stop after the eight clock lanes.
     public const int PrefixBytes = 1336;
+
+    public SmuPower? PowerCandidates { get; init; }
+
+    // Compare the original words, including NaN payloads. The older copy is
+    // only a freshness check and must never supply a missing measurement.
+    public static SmuLayout? DecodeCopy(uint version, uint ccd, uint fuse,
+        ReadOnlySpan<long> prior, ReadOnlySpan<long> current)
+    {
+        const int cells = PrefixBytes / sizeof(long);
+        if (prior.Length != cells || current.Length != cells || prior.SequenceEqual(current)) return null;
+        var prefix = MemoryMarshal.Cast<long, float>(current);
+        var layout = Decode(version, ccd, fuse, prefix);
+        return layout == null ? null : layout with { PowerCandidates = SmuPower.Decode(version, prefix) };
+    }
 
     public static SmuLayout? Decode(uint version, uint ccd, uint fuse, ReadOnlySpan<float> prefix)
     {

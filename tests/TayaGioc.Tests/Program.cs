@@ -218,6 +218,7 @@ CpuDetailsTests.Run(Check);
 CppcTests.Run(Check);
 CppcLimitTests.Run(Check);
 SmuLayoutTests.Run(Check);
+SmuPowerTests.Run(Check);
 DdrChannelTests.Run(Check);
 NvidiaTests.Run(Check);
 DdrTests.Run(Check);
