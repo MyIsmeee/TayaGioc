@@ -220,26 +220,26 @@ public partial class MainWindow
         StartExport(dialog.FileName, export);
     }
 
-    private void StartExport(string path, Func<string, Task> export)
+    private void StartExport(string path, Func<string, Task> export, string label = "监测记录")
     {
         Csv.IsEnabled = false;
-        Status.Text = "正在导出监测记录…";
-        _exportDrain = WatchExport(path, export);
+        Status.Text = $"正在导出{label}…";
+        _exportDrain = WatchExport(path, export, label);
     }
 
-    private async Task WatchExport(string path, Func<string, Task> export)
+    private async Task WatchExport(string path, Func<string, Task> export, string label)
     {
         int generation = _generation;
         try
         {
             await export(path);
             if (generation == _generation && !_closing)
-                Status.Text = "已保存监测记录    ·    " + Path.GetFileName(path);
+                Status.Text = $"已保存{label}    ·    " + Path.GetFileName(path);
         }
         catch (Exception ex)
         {
-            SaveFailed(generation, "监测记录导出失败 · " + ex.Message);
-            if (generation == _generation && !_closing) Status.Text = "未能导出监测记录";
+            SaveFailed(generation, $"{label}导出失败 · " + ex.Message);
+            if (generation == _generation && !_closing) Status.Text = $"未能导出{label}";
         }
         finally { Csv.IsEnabled = _history?.Count > 0; }
     }

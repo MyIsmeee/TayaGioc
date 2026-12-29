@@ -39,13 +39,22 @@ public static class SnapshotComparison
 
         // A locator alone is often repeated across channels. For ambiguous positions compare multisets.
         static (string Bank, string Locator) Key(DimmRow d) => (d.Bank.Trim(), d.Locator.Trim());
+        static IEnumerable<DimmRow> Modules(IEnumerable<DimmRow> rows) => rows.Select(d => d with
+        {
+            Bank = "", Locator = "", Manufacturer = d.Manufacturer.Trim(), PartNumber = d.PartNumber.Trim()
+        });
         static string Describe(IEnumerable<DimmRow> rows) => string.Join("  /  ", rows.Select(d =>
-            $"{Display(d.Manufacturer)} {Display(d.PartNumber)} · {d.CapacityBytes} B · 类型 {Number(d.MemoryType) ?? "—"} · " +
+            $"{Display(d.Manufacturer)} · {Display(d.PartNumber)} · {d.CapacityBytes} B · 类型 {Number(d.MemoryType) ?? "—"} · " +
             $"配置速度 {Number(d.ConfiguredSpeed) ?? "—"} · {Number(d.ConfiguredVoltageMv) ?? "—"} mV").Order(StringComparer.Ordinal));
         var left = current.Dimms.ToLookup(Key);
         var right = other.Dimms.ToLookup(Key);
         foreach (var pos in left.Select(g => g.Key).Union(right.Select(g => g.Key)))
-            Add($"内存 {pos.Bank} {pos.Locator}", Describe(left[pos]), Describe(right[pos]));
+        {
+            // Display strings can collide, e.g. when a manufacturer contains spaces.
+            var a = Modules(left[pos]).CountBy(d => d).ToHashSet();
+            if (!a.SetEquals(Modules(right[pos]).CountBy(d => d)))
+                changes.Add(new($"内存 {pos.Bank} {pos.Locator}", Display(Describe(left[pos])), Display(Describe(right[pos]))));
+        }
         return changes;
     }
 }

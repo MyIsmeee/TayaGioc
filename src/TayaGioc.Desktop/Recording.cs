@@ -16,7 +16,7 @@ public partial class MainWindow
     private Task _logDrain = Task.CompletedTask;
     private Task _exportDrain = Task.CompletedTask;
     private bool _closing, _closeFailed;
-    private enum ReplayView { Timeline, Statistics, Comparison }
+    private enum ReplayView { Timeline, Statistics, Comparison, Workload }
     private ReplayView _replayView;
 
     private string MonitorStatus() => $"每 {_intervalMs / 1000} 秒采样    ·    " +
@@ -28,6 +28,7 @@ public partial class MainWindow
         _replay = null;
         _replayView = ReplayView.Timeline;
         ResetBaseline();
+        ResetWorkload();
         _statGroup = _statOffset = 0;
         _query = "";
         foreach (var graph in _graphs.Values.ToArray()) graph.Close();

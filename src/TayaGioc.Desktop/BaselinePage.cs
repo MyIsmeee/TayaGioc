@@ -25,6 +25,7 @@ public partial class MainWindow
     {
         if (_replay is not { } replay) return;
         _replayView = view;
+        if (view == ReplayView.Workload) _playback.Stop();
         if (view == ReplayView.Comparison)
         {
             _playback.Stop();
@@ -74,7 +75,7 @@ public partial class MainWindow
             if (_measuring == request)
             {
                 _measuring = null;
-                if (_replayView == ReplayView.Comparison) Navigate(4);
+                if (_replayView is ReplayView.Comparison or ReplayView.Workload) Navigate(4);
             }
         }
     }

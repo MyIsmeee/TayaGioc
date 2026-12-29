@@ -161,6 +161,8 @@ public partial class App : Application
         window.PreviewAppearance("light", false);
         Page(4, "light-replay");
         var baseline = await window.VerifyBaselineAsync(folder, (name, compact) => Page(4, name, compact: compact));
+        var workloads = await window.VerifyWorkloadsAsync(folder, machine,
+            (name, compact, bottom) => Page(4, name, bottom: bottom, compact: compact));
         window.SelectStatGroup(3);
         Page(4, "replay-table");
         window.VerifySensorTable();
@@ -180,7 +182,7 @@ public partial class App : Application
             machine.CpuName, machine.PhysicalCores, machine.LogicalCount,
             Dimms = machine.Dimms.Count, machine.PowerPlans,
             PagesRendered = rendered, LiveMetrics = loadOk, machine.Warnings, monitoring,
-            Replay = new { replay.Count, replay.LoadPeakPosition, replay.TemperaturePeakPosition, Baseline = baseline }
+            Replay = new { replay.Count, replay.LoadPeakPosition, replay.TemperaturePeakPosition, Baseline = baseline, Workloads = workloads }
         });
         if (folder != null) File.WriteAllText(Path.Combine(folder, "verification.json"), report);
         Console.WriteLine(report);

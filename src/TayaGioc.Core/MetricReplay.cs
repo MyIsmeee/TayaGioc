@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -17,6 +18,7 @@ public sealed partial class MetricHistory
         public int Position { get; private set; }
         public DateTimeOffset Start => _rows[0].Time;
         public DateTimeOffset End => _rows[^1].Time;
+        public string CsvSha256 { get; }
 
         public void Seek(int position)
         {
@@ -33,23 +35,29 @@ public sealed partial class MetricHistory
         {
             token.ThrowIfCancellationRequested();
             using var file = File.OpenRead(path);
-            if (file.Length > MaxBytes) throw new InvalidDataException("CSV 超过 32 MiB。");
-            var bytes = new byte[(int)file.Length];
+            long size = file.Length;
+            if (size > MaxBytes) throw new InvalidDataException("CSV 超过 32 MiB。");
+            var bytes = new byte[(int)size];
             file.ReadExactly(bytes);
             token.ThrowIfCancellationRequested();
-            return Parse(new UTF8Encoding(false, true).GetString(bytes), token);
+            try { return Parse(new UTF8Encoding(false, true).GetString(bytes), bytes, token); }
+            catch (DecoderFallbackException ex) { throw new InvalidDataException("请用 UTF-8 保存 CSV。", ex); }
         }
 
-        public static Replay Parse(string content) => Parse(content, CancellationToken.None);
-
-        private static Replay Parse(string content, CancellationToken token)
+        public static Replay Parse(string content)
         {
             if (content.Length > MaxBytes || Encoding.UTF8.GetByteCount(content) > MaxBytes)
                 throw new InvalidDataException("CSV 超过 32 MiB。");
+            return Parse(content, Encoding.UTF8.GetBytes(content), CancellationToken.None);
+        }
+
+        private static Replay Parse(string content, byte[] bytes, CancellationToken token)
+        {
+            // Bind reports to the bytes actually parsed, including the BOM and line endings.
             using var reader = new StringReader(content);
             string header = reader.ReadLine()?.TrimStart('\uFEFF') ?? "";
             if (header.Length is 0 or > 65536) throw new InvalidDataException("缺少有效 CSV 表头。");
-            var replay = new Replay(header);
+            var replay = new Replay(header, Convert.ToHexString(SHA256.HashData(bytes)));
             while (reader.ReadLine() is string line)
             {
                 token.ThrowIfCancellationRequested();
@@ -63,8 +71,9 @@ public sealed partial class MetricHistory
             return replay;
         }
 
-        private Replay(string header)
+        private Replay(string header, string csvSha256)
         {
+            CsvSha256 = csvSha256;
             var cores = new List<CoreRow>();
             foreach (string key in header.Split(','))
             {

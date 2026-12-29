@@ -66,10 +66,23 @@ public partial class MainWindow
             sawCancellation = token.IsCancellationRequested;
             return source.Measure(0, 0);
         }, "late.csv");
-        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var importing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        bool canceledImport = false;
+        var workload = UpdateWorkloadAsync(false, (source, token) =>
+        {
+            importing.SetResult();
+            if (!release.Wait(TimeSpan.FromSeconds(5))) throw new TimeoutException();
+            canceledImport = token.IsCancellationRequested;
+            return WorkloadRun.Match(source, new(source.CsvSha256, "模拟", "模拟", "1", "测试", "帧", 1,
+                source.Start, source.End));
+        });
+        await Task.WhenAll(started.Task, importing.Task).WaitAsync(TimeSpan.FromSeconds(5));
         LoadSample();
         release.Set();
-        await pending.WaitAsync(TimeSpan.FromSeconds(10));
+        await Task.WhenAll(pending, workload).WaitAsync(TimeSpan.FromSeconds(10));
+        if (!canceledImport || WorkloadBusy || _workloadA != null || _workloadB != null ||
+            _workloadDifference != null || _workloadError.Length != 0)
+            throw new InvalidDataException("Old workload leaked into a new session.");
         if (!sawCancellation || _baseline != null || _selection != null || _measuring != null || _baselineName.Length > 0 ||
             _replayName.Length > 0 || _baselineError.Length > 0)
             throw new InvalidDataException("Old baseline leaked into a new session.");

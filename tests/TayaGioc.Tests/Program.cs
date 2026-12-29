@@ -208,6 +208,8 @@ Check(SnapshotComparison.Compare(ambiguous, ambiguous with { Dimms = [updated, s
 DisplayTests.Run(Check);
 ReplayTests.Run(Check);
 ReplayBaselineTests.Run(Check);
+WorkloadResultTests.Run(Check);
+WorkloadRunTests.Run(Check);
 StorageTests.Run(Check);
 await WorkbenchTests.Run(Check);
 CpuDetailsTests.Run(Check);

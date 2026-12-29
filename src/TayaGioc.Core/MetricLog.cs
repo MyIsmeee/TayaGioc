@@ -28,9 +28,13 @@ public sealed class MetricLog
     {
         if (history.Count == 0) throw new InvalidOperationException("等待首帧采样后再导出。");
         var capture = history.CaptureCsv();
-        return path => Task.Run(() =>
+        return path => ExportTextAsync(path, capture);
+    }
+
+    public static Task ExportTextAsync(string path, Func<string> capture) =>
+        Task.Run(() =>
         {
-            var csv = capture();
+            var text = capture();
             var target = Path.GetFullPath(path);
             var temp = Path.Combine(Path.GetDirectoryName(target)!, Path.GetRandomFileName());
             var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None);
@@ -38,7 +42,7 @@ public sealed class MetricLog
             {
                 using (stream)
                 using (var writer = new StreamWriter(stream, new UTF8Encoding(true)))
-                    writer.Write(csv);
+                    writer.Write(text);
                 File.Move(temp, target);
             }
             catch
@@ -47,7 +51,6 @@ public sealed class MetricLog
                 throw;
             }
         });
-    }
 
     public void AppendLatest()
     {
