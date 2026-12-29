@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -16,6 +17,22 @@ public static class SnapshotCodec
         RespectRequiredConstructorParameters = true,
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
     };
+
+    // Compute the file identity from the same bytes we parse, before BOM detection.
+    public static (Snapshot Configuration, string Sha256) Open(string path, CancellationToken token = default)
+    {
+        token.ThrowIfCancellationRequested();
+        using var file = File.OpenRead(path);
+        long size = file.Length;
+        if (size > 2 * 1024 * 1024) throw new InvalidDataException("快照文件超过 2 MiB。");
+        var bytes = new byte[(int)size];
+        file.ReadExactly(bytes);
+        token.ThrowIfCancellationRequested();
+        using var reader = new StreamReader(new MemoryStream(bytes, writable: false));
+        var snapshot = Parse(reader.ReadToEnd());
+        token.ThrowIfCancellationRequested();
+        return (snapshot, Convert.ToHexString(SHA256.HashData(bytes)));
+    }
 
     public static string Serialize(Snapshot snapshot)
     {

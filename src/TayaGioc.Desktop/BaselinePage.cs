@@ -25,7 +25,7 @@ public partial class MainWindow
     {
         if (_replay is not { } replay) return;
         _replayView = view;
-        if (view == ReplayView.Workload) _playback.Stop();
+        if (view is ReplayView.Workload or ReplayView.Series) _playback.Stop();
         if (view == ReplayView.Comparison)
         {
             _playback.Stop();

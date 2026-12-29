@@ -76,10 +76,21 @@ public partial class MainWindow
             return WorkloadRun.Match(source, new(source.CsvSha256, "模拟", "模拟", "1", "测试", "帧", 1,
                 source.Start, source.End));
         });
-        await Task.WhenAll(started.Task, importing.Task).WaitAsync(TimeSpan.FromSeconds(5));
+        var adding = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        bool canceledSeries = false;
+        var series = UpdateSeriesAsync((previous, _, token) =>
+        {
+            adding.SetResult();
+            if (!release.Wait(TimeSpan.FromSeconds(5))) throw new TimeoutException();
+            canceledSeries = token.IsCancellationRequested;
+            return previous;
+        });
+        await Task.WhenAll(started.Task, importing.Task, adding.Task).WaitAsync(TimeSpan.FromSeconds(5));
         LoadSample();
         release.Set();
-        await Task.WhenAll(pending, workload).WaitAsync(TimeSpan.FromSeconds(10));
+        await Task.WhenAll(pending, workload, series).WaitAsync(TimeSpan.FromSeconds(10));
+        if (!canceledSeries || SeriesBusy || _series.Runs.Count != 0 || _seriesError.Length != 0)
+            throw new InvalidDataException("Old measurements leaked into a new session.");
         if (!canceledImport || WorkloadBusy || _workloadA != null || _workloadB != null ||
             _workloadDifference != null || _workloadError.Length != 0)
             throw new InvalidDataException("Old workload leaked into a new session.");

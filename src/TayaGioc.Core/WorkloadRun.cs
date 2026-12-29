@@ -7,30 +7,42 @@ public sealed record WorkloadRun
     public double Seconds => (Result.End - Result.Start).TotalSeconds;
     public double Throughput => (double)Result.Completed / Seconds;
     public double CoveredSeconds { get; }
+    public int PowerSampleTimes { get; }
+    public bool SparsePower => EnergyJoules != null && PowerSampleTimes < 2;
     public double? EnergyJoules { get; }
     public double? JoulesPerUnit { get; }
     public Snapshot? Configuration { get; private init; }
+    public string? SnapshotSha256 { get; private init; }
     private readonly (int Group, int Core)[] _cores;
 
-    private WorkloadRun(WorkloadResult result, TimeSpan covered, double joules, (int, int)[] cores)
+    private WorkloadRun(WorkloadResult result, TimeSpan covered, int powerSampleTimes, double joules, (int, int)[] cores)
     {
         _cores = cores;
         Result = result;
         CoveredSeconds = covered.TotalSeconds;
+        PowerSampleTimes = powerSampleTimes;
         if (covered > TimeSpan.Zero) EnergyJoules = joules;
         if (covered == result.End - result.Start) JoulesPerUnit = joules / (double)result.Completed;
     }
 
-    public WorkloadRun WithConfiguration(Snapshot snapshot)
+    public WorkloadRun WithConfiguration(Snapshot snapshot) => WithConfiguration(snapshot, null);
+
+    public WorkloadRun WithConfigurationFile(string path, CancellationToken token = default)
+    {
+        var (snapshot, digest) = SnapshotCodec.Open(path, token);
+        return WithConfiguration(snapshot, digest);
+    }
+
+    internal WorkloadRun WithConfiguration(Snapshot snapshot, string? digest)
     {
         SnapshotCodec.Validate(snapshot);
         if (_cores.Length != 0 && snapshot.Cores.Count != 0 &&
             !_cores.SequenceEqual(snapshot.Cores.Select(c => (c.Group, c.WindowsCore)).Order()))
             throw new InvalidDataException("快照的处理器组或 Windows 核心索引与 CSV 不符。");
-        return this with { Configuration = snapshot };
+        return this with { Configuration = snapshot, SnapshotSha256 = digest };
     }
 
-    private string? MissingConfiguration()
+    internal string? MissingConfiguration()
     {
         if (Configuration is not { } s) return "尚未关联快照";
         if (_cores.Length == 0 || s.Cores.Count == 0) return "缺少可核对的核心拓扑";
@@ -73,15 +85,33 @@ public sealed record WorkloadRun
 
         TimeSpan covered = default;
         double joules = 0;
-        for (int i = 1; i < replay.Count; i++)
+        int sampleTimes = 0;
+        DateTimeOffset? lastValid = null;
+        // Find the first sample at or after the start. Keep the preceding
+        // frame for interpolation, but never count it as an in-run reading.
+        int lo = 0, hi = replay.Count;
+        while (lo < hi)
+        {
+            int mid = lo + (hi - lo) / 2;
+            if (replay.TimeAt(mid) < result.Start) lo = mid + 1;
+            else hi = mid;
+        }
+        for (int i = lo; i < replay.Count; i++)
         {
             token.ThrowIfCancellationRequested();
-            var left = replay.TimeAt(i - 1);
             var right = replay.TimeAt(i);
+            var power = replay.ValueAt(i, ReplayMetric.PackagePower);
+            if (right <= result.End && right != lastValid && power.HasValue)
+            {
+                lastValid = right;
+                sampleTimes++;
+            }
+            if (i == 0 || right == result.Start) continue;
+            var left = replay.TimeAt(i - 1);
+            if (right == left) continue;
             if (left >= result.End) break;
-            if (right <= result.Start || right == left || right - left > replay.GapThreshold ||
-                replay.ValueAt(i - 1, ReplayMetric.PackagePower) is not double p0 ||
-                replay.ValueAt(i, ReplayMetric.PackagePower) is not double p1) continue;
+            if (right - left > replay.GapThreshold || power is not double p1 ||
+                replay.ValueAt(i - 1, ReplayMetric.PackagePower) is not double p0) continue;
 
             // Clip only after testing the original interval. A short overlap
             // with a gap must not turn a missing span into a valid reading.
@@ -92,6 +122,6 @@ public sealed record WorkloadRun
             covered += end - start;
             joules += (At(start) + At(end)) * .5 * (end - start).TotalSeconds;
         }
-        return new(result, covered, joules, Enumerable.Range(0, replay.CoreCount).Select(replay.CoreId).Order().ToArray());
+        return new(result, covered, sampleTimes, joules, Enumerable.Range(0, replay.CoreCount).Select(replay.CoreId).Order().ToArray());
     }
 }

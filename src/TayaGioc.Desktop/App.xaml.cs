@@ -27,6 +27,12 @@ public partial class App : Application
             Shutdown(SensorWorker.Run());
             return;
         }
+        if (e.Args is ["--series", ..])
+        {
+            // Offline batch import never creates a monitoring window or opens a device.
+            Shutdown(await ExportSeriesAsync(e.Args));
+            return;
+        }
         var verify = e.Args.Contains("--verify");
         try
         {
@@ -36,7 +42,8 @@ public partial class App : Application
             {
                 var index = Array.IndexOf(e.Args, "--verify");
                 var folder = e.Args.ElementAtOrDefault(index + 1);
-                await VerifyAsync(window, folder, e.Args.Contains("--minute") ? 60 : 4, e.Args.Contains("--platform"));
+                await VerifyAsync(window, folder, e.Args.Contains("--minute") ? 60 : 4, e.Args.Contains("--platform"),
+                    e.Args.Contains("--save-snapshot"));
                 Shutdown(0);
                 return;
             }
@@ -54,8 +61,32 @@ public partial class App : Application
         }
     }
 
+    private static async Task<int> ExportSeriesAsync(string[] args)
+    {
+        if (args.Length < 5 || args.Length > 4 + WorkloadSeries.MaxRuns)
+        {
+            Console.Error.WriteLine("用法：--series 记录.csv 快照.json 新摘要.json 结果1.json [结果2.json …]");
+            return 2;
+        }
+        try
+        {
+            var series = await Task.Run(() => WorkloadReport.Import(WorkloadSeries.Empty,
+                MetricHistory.Replay.Open(args[1]), args[2], args[4..]));
+            await WorkloadReport.ExportAsync(series, args[3]);
+            Console.WriteLine($"已导出 {series.Runs.Count} 次测量，其中 {series.JoulesPerUnit.Count} 次功耗完整覆盖。");
+            int sparse = series.Runs.Count(r => r.SparsePower);
+            if (sparse > 0) Console.WriteLine($"{sparse} 次测量的时段内功耗采样不足 2 个时刻，能耗依赖边界插值。");
+            return 0;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Console.Error.WriteLine("未导出测量摘要 · " + ex.Message);
+            return 1;
+        }
+    }
+
     // Render without showing a window. Safe in a non-interactive SSH session.
-    private static async Task VerifyAsync(MainWindow window, string? folder, int samples, bool platform)
+    private static async Task VerifyAsync(MainWindow window, string? folder, int samples, bool platform, bool saveSnapshot)
     {
         if (folder != null) Directory.CreateDirectory(folder);
         int rendered = 0;
@@ -72,6 +103,11 @@ public partial class App : Application
         Page(2, "timings");
         window.CompareSnapshot(Sample() with { Bios = "模拟版本 B", ActivePowerPlan = "模拟节能计划" }, "模拟对照.json");
         Page(6, "comparison");
+        window.VerifyCppcCards((card, name) =>
+        {
+            Draw(card, new Size(650, 430), folder, name);
+            rendered++;
+        });
         if (!window.NoLiveData) throw new InvalidOperationException("Sample mode started live monitoring.");
         await window.LoadLiveAsync(throwOnError: true);
         window.BeginVerificationLog(folder);
@@ -95,6 +131,8 @@ public partial class App : Application
         var roundtrip = SnapshotCodec.Parse(SnapshotCodec.Serialize(machine));
         if (roundtrip.CpuName != machine.CpuName || roundtrip.Dimms.Count != machine.Dimms.Count)
             throw new InvalidDataException("Snapshot round trip failed.");
+        if (saveSnapshot && folder != null)
+            await MetricLog.ExportTextAsync(Path.Combine(folder, "snapshot.json"), () => SnapshotCodec.Serialize(machine));
         await window.ReadEvents(1);
         await window.ReadEvents(30);
         await window.ReadEvents(7);

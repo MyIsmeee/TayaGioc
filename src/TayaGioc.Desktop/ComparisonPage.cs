@@ -1,4 +1,3 @@
-using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using Microsoft.Win32;
@@ -32,13 +31,7 @@ public partial class MainWindow
         catch (Exception ex) { if (_generation == generation) Warn("对照文件未载入 · " + ex.Message); }
     }
 
-    private static Snapshot ReadSnapshot(string path)
-    {
-        using var file = File.OpenRead(path);
-        if (file.Length > 2 * 1024 * 1024) throw new InvalidDataException("快照文件超过 2 MiB。");
-        using var reader = new StreamReader(file);
-        return SnapshotCodec.Parse(reader.ReadToEnd());
-    }
+    private static Snapshot ReadSnapshot(string path) => SnapshotCodec.Open(path).Configuration;
 
     private void ComparisonPage()
     {

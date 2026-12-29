@@ -43,14 +43,20 @@ internal static class WorkloadRunTests
         replay.Seek(1);
         string window = replay.History.ToCsv();
         var inside = Range(start.AddMilliseconds(250).ToUniversalTime(), start.AddMilliseconds(750));
+        check(inside.PowerSampleTimes == 0 && inside.SparsePower && inside.JoulesPerUnit.HasValue,
+            "A fully interpolated run can have zero measured instants inside it");
         check(inside.Seconds == .5 && inside.CoveredSeconds == .5 && inside.EnergyJoules == 10 &&
             inside.JoulesPerUnit == 2.5 && inside.Throughput == 8, "Interpolate both endpoints within one sample interval");
         var split = Range(start.AddMilliseconds(500), start.AddMilliseconds(1500));
+        check(split.PowerSampleTimes == 1 && split.SparsePower &&
+            Range(start, start.AddSeconds(1)).PowerSampleTimes == 2,
+            "Count an instant shared by different offsets only once, including the boundaries");
         check(split.EnergyJoules == 52.5 && split.CoveredSeconds == 1 &&
             Range(start, start.AddSeconds(1)).EnergyJoules == 20 &&
             Range(start.AddSeconds(1), start.AddSeconds(2)).EnergyJoules == 70,
             "Coincident instants retain independent left and right readings without adding time");
         var complete = Range(start, beforeGap);
+        check(!complete.SparsePower && complete.PowerSampleTimes == 4, "Only distinct valid power times count");
         check(complete.CoveredSeconds == 3.8 && complete.EnergyJoules == 180 && complete.JoulesPerUnit == 45,
             "A complete run includes the interval exactly at the cadence threshold");
         var partial = Range(start, beforeGap.AddTicks(1));
@@ -63,6 +69,7 @@ internal static class WorkloadRunTests
         check(zero.Seconds == 1e-7 && zero.EnergyJoules == 0 && zero.JoulesPerUnit == 0,
             "A one-tick interval of valid zero power remains covered");
         var missing = Range(afterGap.AddSeconds(1), replay.End);
+        check(missing.PowerSampleTimes == 2 && !missing.SparsePower, "A missing interior value is not a power sample");
         check(missing.EnergyJoules is null && missing.CoveredSeconds == 0 && missing.Throughput == 2,
             "An absent reading breaks both adjacent intervals without hiding throughput");
         var full = WorkloadRun.Match(replay, report);

@@ -81,12 +81,7 @@ public partial class MainWindow
     {
         var prior = reference ? _workloadA : _workloadB;
         if (prior == null) return Task.CompletedTask;
-        return UpdateWorkloadAsync(reference, (_, token) =>
-        {
-            var snapshot = ReadSnapshot(path);
-            token.ThrowIfCancellationRequested();
-            return prior.WithConfiguration(snapshot);
-        });
+        return UpdateWorkloadAsync(reference, (_, token) => prior.WithConfigurationFile(path, token));
     }
 
     // Replace one complete result only after both the import and the comparison succeed.
@@ -123,7 +118,7 @@ public partial class MainWindow
             if (_loadingWorkload == request)
             {
                 _loadingWorkload = null;
-                if (_replayView == ReplayView.Workload) Navigate(4);
+                if (_replayView is ReplayView.Workload or ReplayView.Series) Navigate(4);
             }
         }
     }

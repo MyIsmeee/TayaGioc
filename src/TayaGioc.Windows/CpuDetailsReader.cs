@@ -14,22 +14,26 @@ public static class CpuDetailsReader
         Task.Factory.StartNew(() => Read(cores), CancellationToken.None,
             TaskCreationOptions.LongRunning, TaskScheduler.Default);
 
-    // Run synchronously on the CPU worker's dedicated thread. Read only CAP1
-    // while pinned to the same logical CPU whose APIC ID was observed.
-    public static Dictionary<uint, ulong> ReadCppc(string name, Func<ulong?> readCapability)
+    // Stay on the same pinned thread for the APIC observation and both reads.
+    // A missing CAP2 must not erase the independent CAP1 field.
+    public static (Dictionary<uint, ulong> Cap1, Dictionary<uint, ulong?> Cap2) ReadCppc(
+        string name, Func<ulong?> readCapability, Func<ulong?> readMaximum)
     {
         if (CurrentSignature() is not { } signature || !signature.Matches9600X(name) ||
             (uint)X86Base.CpuId(int.MinValue, 0).Eax < 0x8000001e ||
-            (X86Base.CpuId(int.MinValue + 8, 0).Ebx & (1 << 27)) == 0) return [];
+            (X86Base.CpuId(int.MinValue + 8, 0).Ebx & (1 << 27)) == 0) return ([], []);
         var cores = CpuTopology.Read();
-        if (cores.Length != 6 || cores.Any(c => c.Group != 0 || c.LogicalProcessors.Length != 2)) return [];
+        if (cores.Length != 6 || cores.Any(c => c.Group != 0 || c.LogicalProcessors.Length != 2)) return ([], []);
         Dictionary<uint, ulong> byApic = [];
+        Dictionary<uint, ulong?> maxima = [];
         var rows = cores.Select(c => new CoreRow(c.Group, c.WindowsCore, c.LogicalProcessors, c.CacheIndex)).ToArray();
         var map = ReadMap(rows, signature, X86Base.CpuId(0, 0).Eax, apic =>
         {
-            if (readCapability() is ulong value) byApic.TryAdd(apic, value);
+            if (readCapability() is not ulong value || !byApic.TryAdd(apic, value) || signature.Stepping != 0) return;
+            try { maxima[apic] = readMaximum(); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { maxima[apic] = null; }
         });
-        return map.Length == 6 && byApic.Count == 12 ? byApic : [];
+        return map.Length == 6 && byApic.Count == 12 ? (byApic, maxima) : ([], []);
     }
 
     public static CpuSignature? CurrentSignature()

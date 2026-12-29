@@ -6,7 +6,8 @@ using TayaGioc.Windows;
 namespace TayaGioc.Desktop;
 
 internal sealed record PlatformSnapshot(DateTimeOffset Time, uint? SmuVersion, uint? TableVersion, SmuLayout? Layout,
-    Dictionary<uint, ulong> ByApic, DdrChannel[] Channels, string CpuNote, string MemoryNote);
+    Dictionary<uint, ulong> ByApic, Dictionary<uint, ulong?> Cap2ByApic, DdrChannel[] Channels,
+    string CpuNote, string MemoryNote);
 
 // One explicit request in the existing, lease-holding CPU process. No address,
 // register, command or driver path can be supplied through the worker pipe.
@@ -17,12 +18,18 @@ internal static class PlatformReader
         if (CpuDetailsReader.CurrentSignature()?.Matches9600X(name) != true) return null;
         var amd = new AmdFamily17();
         Dictionary<uint, ulong> caps = [];
+        Dictionary<uint, ulong?> maxima = [];
         PlatformSnapshot Unavailable(string reason) =>
-            new(DateTimeOffset.Now, null, null, null, caps, [], reason, reason);
+            new(DateTimeOffset.Now, null, null, null, caps, maxima, [], reason, reason);
         try
         {
-            try { caps = CpuDetailsReader.ReadCppc(name, () => amd.ReadMsr(0xc00102b0, out ulong v) ? v : null); }
-            catch (Exception ex) when (ex is not OutOfMemoryException) { caps = []; }
+            try
+            {
+                (caps, maxima) = CpuDetailsReader.ReadCppc(name,
+                    () => amd.ReadMsr(0xc00102b0, out ulong v) ? v : null,
+                    () => amd.ReadMsr(0xc00102b2, out ulong v) ? v : null);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { }
 
             // LHM opens Access_PCI. Hold the same recursive mutex across the
             // entire transaction, including AmdFamily17.ReadSmn and both reads.
@@ -50,7 +57,7 @@ internal static class PlatformReader
                     catch (Exception ex) when (ex is not OutOfMemoryException) { }
                 }
                 string memory = channels.Count == 2 ? "" : "缺失通道未启用、无法读取或两次读数不一致。";
-                return new(DateTimeOffset.Now, firmware, table, layout, caps, channels.ToArray(), note, memory);
+                return new(DateTimeOffset.Now, firmware, table, layout, caps, maxima, channels.ToArray(), note, memory);
             }
             finally { bus.ReleaseMutex(); }
         }

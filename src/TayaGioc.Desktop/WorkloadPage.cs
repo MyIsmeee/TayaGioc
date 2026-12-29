@@ -114,8 +114,8 @@ public partial class MainWindow
         Metric("完成量", r => $"{r.Result.Completed:G29} {r.Result.Unit}");
         Metric("耗时", r => $"{Number(r.Seconds)} s");
         Metric("吞吐率", r => $"{Number(r.Throughput)} {r.Result.Unit}/s", r => r.Throughput);
-        Metric("封装功耗覆盖", r => r.CoveredSeconds == 0 ? "无连续读数" :
-            $"{Number(r.CoveredSeconds)} s  ·  {(r.JoulesPerUnit == null ? "部分" : "完整")}");
+        Metric("封装功耗覆盖", r => r.CoveredSeconds == 0 ? $"无连续读数  ·  {r.PowerSampleTimes} 点" :
+            $"{Number(r.CoveredSeconds)} s  ·  {(r.JoulesPerUnit == null ? "部分" : "完整")}  ·  {r.PowerSampleTimes} 点");
         Metric("估算封装能耗", r => r.EnergyJoules is double energy ? $"{Number(energy)} J" : "—");
         Metric("单位能耗", r => r.JoulesPerUnit is double joules ? $"{Number(joules)} J/{r.Result.Unit}" : "—",
             r => r.JoulesPerUnit);
@@ -123,6 +123,7 @@ public partial class MainWindow
         note.TextWrapping = TextWrapping.Wrap;
         note.Margin = new Thickness(0, 5, 0, 0);
         panel.Children.Add(note);
+        if (a?.SparsePower == true || b?.SparsePower == true) panel.Children.Add(SparsePowerNote());
         var card = Card(panel);
         card.Padding = new Thickness(14, 6, 14, 9);
         return card;

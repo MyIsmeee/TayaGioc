@@ -224,12 +224,17 @@ public partial class MainWindow
         if (_replay != null)
         {
             foreach (var (label, view) in new[] { ("时间轴", ReplayView.Timeline), ("统计表", ReplayView.Statistics),
-                ("区间对照", ReplayView.Comparison), ("负载结果", ReplayView.Workload) })
+                ("区间对照", ReplayView.Comparison), ("负载结果", ReplayView.Workload), ("重复测量", ReplayView.Series) })
             {
                 var choice = SmallButton(label, _replayView == view);
                 choice.Margin = new Thickness(actions.Children.Count == 0 ? 0 : 5, 0, 0, 0);
                 choice.Click += async (_, _) => await SwitchReplayView(view);
                 actions.Children.Add(choice);
+            }
+            if (_replayView == ReplayView.Series)
+            {
+                WorkloadSeriesPage(_replay, actions);
+                return;
             }
             if (_replayView == ReplayView.Workload)
             {
