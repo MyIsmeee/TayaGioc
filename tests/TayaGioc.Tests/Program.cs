@@ -223,6 +223,8 @@ SmuPowerEvidenceTests.Run(Check);
 SmuDumpTests.Run(Check);
 PowerReferenceTests.Run(Check);
 PowerComparisonTests.Run(Check);
+CcxEnergyTests.Run(Check);
+PowerProbeSeriesTests.Run(Check);
 DdrChannelTests.Run(Check);
 NvidiaTests.Run(Check);
 DdrTests.Run(Check);

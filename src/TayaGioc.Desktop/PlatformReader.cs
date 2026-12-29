@@ -93,7 +93,7 @@ internal static class PlatformReader
                 return (firmware, table, null, "未能读取 PM 表。");
             if (id != SmuLayout.TableVersion)
                 return (firmware, table, null, "未识别的 PM 表版本，已跳过槽位解码。");
-            var layout = ReadLayout(amd, smu, id);
+            var layout = ReadLayout(amd, smu, id, out _);
             return (firmware, table, layout, layout == null ? "未能确认 PM 表更新、核心位图或时钟槽位。" : "");
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -103,8 +103,9 @@ internal static class PlatformReader
         finally { smu?.Close(); }
     }
 
-    private static SmuLayout? ReadLayout(AmdFamily17 amd, RyzenSmu smu, uint version)
+    internal static SmuLayout? ReadLayout(AmdFamily17 amd, RyzenSmu smu, uint version, out long[] current)
     {
+        current = [];
         uint ccd = amd.ReadSmn(0x5d3bc);
         if (((ccd >> 22) & 3 & ~(ccd >> 30)) != 1) return null;
         uint fuse = amd.ReadSmn(0x304a03dc);
@@ -113,7 +114,7 @@ internal static class PlatformReader
         const int cells = SmuLayout.PrefixBytes / 8;
         long[] prior = smu.ReadPmTable(cells);
         smu.UpdatePmTable();
-        long[] current = smu.ReadPmTable(cells);
+        current = smu.ReadPmTable(cells);
         var layout = SmuLayout.DecodeCopy(version, ccd, fuse, prior, current);
         if (layout == null || ccd != amd.ReadSmn(0x5d3bc) || fuse != amd.ReadSmn(0x304a03dc)) return null;
         return layout;

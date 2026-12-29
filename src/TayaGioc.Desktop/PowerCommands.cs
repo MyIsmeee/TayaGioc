@@ -18,6 +18,9 @@ internal static class PowerCommands
     public static async Task<int> RunAsync(string[] args)
     {
         string command = args[0].ToLowerInvariant();
+        if (args is ["--power-probe", var path] && !string.IsNullOrWhiteSpace(path) &&
+            !path.StartsWith("-", StringComparison.Ordinal))
+            return await Task.Run(() => Probe(path));
         int count = command switch
         {
             "--power-dump" or "--power-reference" => 5,
@@ -28,7 +31,8 @@ internal static class PowerCommands
         {
             Console.Error.WriteLine("用法：--power-dump meta.json pm_table_idle.bin pm_table_load.bin 新报告.json\n" +
                 "      --power-template verification.json snapshot.json 新模板.json\n" +
-                "      --power-reference verification.json snapshot.json 读回.json 新报告.json");
+                "      --power-reference verification.json snapshot.json 读回.json 新报告.json\n" +
+                "实机读取：--power-probe 新报告.json");
             return 2;
         }
         try
@@ -51,6 +55,38 @@ internal static class PowerCommands
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             Console.Error.WriteLine($"未导出供电核对文件 · {ex.Message}");
+            return 1;
+        }
+    }
+
+    private static int Probe(string path)
+    {
+        try
+        {
+            // Reserve a fresh destination before opening a module or requesting a PM copy.
+            using var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            object report;
+            bool complete;
+            try { (report, complete) = PowerProbeReader.Capture(); }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                complete = false;
+                report = new { ReportType = "TayaGioc.PowerProbe", SchemaVersion = 1, Complete = false,
+                    StopReason = ex.Message };
+            }
+            JsonSerializer.Serialize(output, report, Format);
+            output.Flush(true);
+            if (!complete)
+            {
+                Console.Error.WriteLine("对照实验未完整取得 16 组配对，已保存结果和缺测原因。");
+                return 1;
+            }
+            Console.WriteLine("已记录 16 组 PM 表与 L3 CCX 区间能量，不能据此确认 PPT。");
+            return 0;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Console.Error.WriteLine("未能保存实机对照报告 · " + ex.Message);
             return 1;
         }
     }
