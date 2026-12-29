@@ -20,8 +20,8 @@ public partial class MainWindow
             ("整卡功耗", () => Power(_gpu?.PowerW)), ("核心频率", () => Clock(_gpu?.GraphicsMHz)),
             ("显存频率", () => Clock(_gpu?.MemoryMHz)),
             ("性能状态", () => _gpu?.PerformanceState is int p ? $"P{p}" : null)));
-        var usage = Metric("GPU 使用率", "", "NVML", "", _gpuValue, _gpuChart, Mint, Live(() => _gpu?.Name, 13));
-        var vram = Metric("显存使用率", "", "NVML", "", _vramValue, _vramChart, Blue,
+        var usage = Metric("GPU 使用率", "", "NVML", "", _gpuValue, _gpuChart, Rose, Live(() => _gpu?.Name, 13));
+        var vram = Metric("显存使用率", "", "NVML", "", _vramValue, _vramChart, Violet,
             Live(() => _gpu is { TotalBytes: ulong total } && VramUsed(_gpu) is ulong used
                 ? $"已用 {used / 1048576d:N0} MiB    /    共 {total / 1048576d:N0} MiB" +
                   (_gpu.ReservedBytes is ulong reserved ? $"    ·    另保留 {reserved / 1048576d:N0} MiB" : "    ·    含保留")

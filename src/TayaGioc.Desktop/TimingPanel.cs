@@ -148,7 +148,7 @@ public partial class MainWindow
             example.LineHeight = 20;
             var sample = new Border
             {
-                Background = Paint("#101821"), CornerRadius = new CornerRadius(7),
+                Background = InputSurface, CornerRadius = new CornerRadius(7),
                 Padding = new Thickness(14, 9, 14, 9), Margin = new Thickness(0, 10, 0, 0),
                 Child = Line((example, 1), (Column(Text("格式示例   ·   非实测", 13, Blue, true),
                     Note(".txt 或 .tsv，最大 32 KiB"),

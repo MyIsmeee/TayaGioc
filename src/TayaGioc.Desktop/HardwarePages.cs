@@ -9,18 +9,8 @@ namespace TayaGioc.Desktop;
 
 public partial class MainWindow
 {
-    private static readonly Brush Mint = Paint("#5FE6C1");
-    private static readonly Brush Blue = Paint("#9EBBFF");
-    private static readonly Brush Muted = Paint("#A0B0C4");
-    private static readonly Brush Ink = Paint("#EDF2FA");
-    private static readonly Brush Divider = Paint("#283240");
-
-    private static SolidColorBrush Paint(string hex)
-    {
-        var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
-        brush.Freeze();
-        return brush;
-    }
+    private static readonly FontFamily DisplayFace = new("Segoe UI Variable Display, Segoe UI Variable, Segoe UI, Microsoft YaHei UI");
+    private static readonly FontFamily MonoFace = new("Cascadia Mono, Consolas, Microsoft YaHei UI");
 
     private static TextBlock Text(string value, double size = 14, Brush? color = null, bool strong = false)
     {
@@ -28,9 +18,11 @@ public partial class MainWindow
         {
             Text = string.IsNullOrWhiteSpace(value) ? "未读取" : value,
             FontSize = size, Foreground = color ?? Ink,
-            FontWeight = strong ? FontWeights.SemiBold : FontWeights.Normal,
+            FontWeight = strong ? FontWeights.Medium : FontWeights.Normal,
             VerticalAlignment = VerticalAlignment.Center
         };
+        if (size >= 18) label.FontFamily = DisplayFace;
+        label.Typography.NumeralAlignment = FontNumeralAlignment.Tabular;
         if (value.Length > 14) label.ToolTip = value;
         return label;
     }
@@ -98,7 +90,7 @@ public partial class MainWindow
 
     private void Section(FrameworkElement child)
     {
-        child.Margin = new Thickness(0, Body.Children.Count == 0 ? 0 : 16, 0, 0);
+        child.Margin = new Thickness(0, Body.Children.Count == 0 ? 0 : Compact ? 9 : 13, 0, 0);
         Body.Children.Add(child);
     }
 
@@ -146,24 +138,18 @@ public partial class MainWindow
         label.Margin = new Thickness(0, 7, 0, 0);
         container.Children.Add(label);
         var card = Card(container);
-        card.Background = new LinearGradientBrush(
-            tint == Mint ? Color.FromRgb(23, 45, 47) : Color.FromRgb(28, 38, 61), Color.FromRgb(22, 29, 40), 30);
         return card;
     }
 
     private void Overview(Snapshot data)
     {
-        bool live = _mode == DataMode.Live;
-        var cpu = Metric(live ? "CPU 使用率" : "处理器", ShortCpu(data.CpuName),
-            live ? ProcessorInfo(data) : data.Socket, ProcessorInfo(data), _cpuValue, _cpuChart, Mint);
+        if (IsLive) { LiveOverview(data); return; }
+        var cpu = Metric("处理器", ShortCpu(data.CpuName), data.Socket, ProcessorInfo(data), _cpuValue, _cpuChart, Cyan);
         var speeds = data.Dimms.Select(d => d.ConfiguredSpeed).Distinct().ToArray();
         string rate = speeds is [int n] && n > 0 ? $"    /    固件报告速度 {n}" : "";
-        var ram = Metric(live ? "内存使用率" : "物理内存", $"{MemoryKind(data)}    /    {data.Dimms.Count} 条{rate}",
-            live ? $"已安装 {Total(data)}" : MemoryKind(data), Total(data), _memoryValue, _memoryChart, Blue);
+        var ram = Metric("物理内存", $"{MemoryKind(data)}    /    {data.Dimms.Count} 条{rate}",
+            MemoryKind(data), Total(data), _memoryValue, _memoryChart, Violet);
         Section(Pair(cpu, ram));
-        if (live) Section(Strip(("CPU 温度", () => Temp(_cpu.Temperature)),
-            ("封装功耗", () => Power(_cpu.Watts)), ("平均有效频率", () => Clock(_cpu.Effective)),
-            ("GPU 温度", () => Temp(_gpu?.TemperatureC)), ("显卡功耗", () => Power(_gpu?.PowerW))));
         Section(Pair(CoreTable(data, true), Facts("平台信息", "只读",
             ("主板", data.Board), ("BIOS", data.Bios), ("显卡", data.Gpu), ("电源计划", Plans(data)),
             ("WHEA 提供方", State(data.WheaAvailable)), ("AMD_ACPI", State(data.AmdAcpiActive)),

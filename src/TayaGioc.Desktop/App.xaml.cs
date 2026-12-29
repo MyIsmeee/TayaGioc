@@ -31,7 +31,7 @@ public partial class App : Application
         try
         {
             if (verify) RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
-            var window = new MainWindow();
+            var window = new MainWindow(verify);
             if (verify)
             {
                 var index = Array.IndexOf(e.Args, "--verify");
@@ -102,7 +102,18 @@ public partial class App : Application
         {
             window.SelectStatGroup(group);
             Page(4, $"stats-{group}");
+            if (group == 3) window.VerifySensorTable();
         }
+        window.SelectSensor("CpuTempC");
+        Page(4, "sensor-detail");
+        Page(4, "sensor-compact", compact: true);
+        window.PreviewAppearance("light", false);
+        Page(0, "light-overview");
+        Page(0, "compact-overview", compact: true);
+        Page(4, "light-sensor");
+        window.PreviewAppearance("light", true, hide: true);
+        Page(2, "compact-light", compact: true);
+        window.PreviewAppearance("dark", false);
         var loadOk = window.HasLoad;
         var monitoring = window.CheckMonitoring(folder);
         var csv = window.VerificationCsv();
@@ -118,6 +129,22 @@ public partial class App : Application
         window.ChangeWindow(60);
         replay.Seek(replay.Count - 1);
         Page(4, "replay");
+        window.JumpReplayPeak(false);
+        if (replay.LoadPeakPosition is int loadIndex && loadIndex != replay.Position)
+            throw new InvalidDataException("Load peak selection mismatch.");
+        Page(4, "peak-load");
+        window.JumpReplayPeak(true);
+        if (replay.TemperaturePeakPosition is int tempIndex && tempIndex != replay.Position)
+            throw new InvalidDataException("Temperature peak selection mismatch.");
+        Page(4, "peak-temperature");
+        Page(4, "compact-replay", compact: true);
+        window.PreviewAppearance("light", false);
+        Page(4, "light-replay");
+        window.SelectStatGroup(3);
+        Page(4, "replay-table");
+        window.VerifySensorTable();
+        window.PreviewAppearance("dark", false);
+        replay.Seek(replay.Count - 1);
         Draw(window.PreviewGraph("CpuPercent"), new Size(720, 380), folder, "graph");
         rendered++;
         window.LoadSample();
@@ -126,7 +153,8 @@ public partial class App : Application
         {
             machine.CpuName, machine.PhysicalCores, machine.LogicalCount,
             Dimms = machine.Dimms.Count, machine.PowerPlans,
-            PagesRendered = rendered, LiveMetrics = loadOk, machine.Warnings, monitoring
+            PagesRendered = rendered, LiveMetrics = loadOk, machine.Warnings, monitoring,
+            Replay = new { replay.Count, replay.LoadPeakPosition, replay.TemperaturePeakPosition }
         });
         if (folder != null) File.WriteAllText(Path.Combine(folder, "verification.json"), report);
         Console.WriteLine(report);

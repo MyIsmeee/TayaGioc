@@ -19,8 +19,8 @@ public partial class MainWindow : Window
     internal static int PageCount => Titles.Length;
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private LoadSampler _sampler = new();
-    private readonly LoadTrace _cpuChart = new("#5FE6C1");
-    private readonly LoadTrace _memoryChart = new("#8EAFFF");
+    private readonly LoadTrace _cpuChart = new(Cyan);
+    private readonly LoadTrace _memoryChart = new(Violet);
     private readonly TextBlock _cpuValue = ValueLabel();
     private readonly TextBlock _memoryValue = ValueLabel();
     private readonly List<Button> _tabs = [];
@@ -31,17 +31,25 @@ public partial class MainWindow : Window
     internal Snapshot? Current { get; private set; }
     internal bool HasLoad { get; private set; }
 
-    public MainWindow()
+    public MainWindow() : this(false) { }
+
+    internal MainWindow(bool verifying)
     {
+        _verifying = verifying;
         InitializeComponent();
         Width = Math.Min(Width, SystemParameters.WorkArea.Width);
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);
-        string[] icons = ["\uE80F", "\uE950", "\uE7F1", "\uE7F4", "\uE9D2", "\uE7BA", "\uE9F5"];
+        string[] labels = ["总览", "处理器", "内存", "显卡", "传感器", "硬件错误", "系统"];
         for (int i = 0; i < Titles.Length; i++)
         {
             int index = i;
-            _tabs.Add(AddLink(Navigation, icons[i], Titles[i], () => Navigate(index)));
+            var tab = new Button { Content = labels[i], Style = (Style)FindResource("PageTab"), ToolTip = Titles[i] };
+            tab.Click += (_, _) => { _focusNetwork = false; Navigate(index); };
+            Navigation.Children.Add(tab);
+            _tabs.Add(tab);
         }
+        VersionLabel.Text = "v" + typeof(MainWindow).Assembly.GetName().Version?.ToString(3);
+        AppearanceButton.Content = LabelWithIcon("\uE790", "外观");
         _sources.Add(AddLink(Sources, "\uE895", "检测本机", async () => await LoadLiveAsync()));
         _sources.Add(AddLink(Sources, "\uE8B7", "内置样本", LoadSample));
         _sources.Add(AddLink(Sources, "\uE8E5", "打开快照", Import));
@@ -53,20 +61,14 @@ public partial class MainWindow : Window
         Save.Content = LabelWithIcon("\uE74E", "导出快照");
         Save.IsEnabled = false;
         _timer.Tick += (_, _) => SampleNow();
-        Closed += (_, _) => { _timer.Stop(); StopMonitoring(); };
-        SourceInitialized += (_, _) =>
+        Closed += (_, _) =>
         {
-            if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000)) return;
-            int enable = 1;
-            DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, 20, ref enable, sizeof(int));
+            if (!_verifying) SystemEvents.UserPreferenceChanged -= PreferenceChanged;
+            _timer.Stop();
+            StopMonitoring();
         };
-        FrameRoot.SizeChanged += (_, e) =>
-        {
-            if (!e.HeightChanged) return;
-            double height = Math.Clamp((e.NewSize.Height - 206) / (_tabs.Count + _sources.Count) - 4, 27, 43);
-            foreach (var link in _tabs.Concat(_sources)) link.Height = height;
-        };
-        Navigate(0);
+        SourceInitialized += (_, _) => ApplyTitleTheme();
+        LoadPreferences();
     }
 
     [DllImport("dwmapi.dll")]
@@ -95,17 +97,26 @@ public partial class MainWindow : Window
         for (int i = 0; i < buttons.Count; i++)
         {
             var selected = i == index;
-            buttons[i].Background = selected ? Paint("#193834") : Brushes.Transparent;
+            buttons[i].Background = selected ? Selected : Brushes.Transparent;
             buttons[i].Foreground = selected ? Mint : Muted;
-            buttons[i].FontWeight = selected ? FontWeights.SemiBold : FontWeights.Normal;
+            buttons[i].FontWeight = selected ? FontWeights.Medium : FontWeights.Normal;
         }
     }
 
     internal void Navigate(int page)
     {
         _page = page;
-        PageTitle.Text = Titles[page];
-        SelectLink(_tabs, page);
+        if (page != 6) _focusNetwork = false;
+        _adapterSection = null;
+        PageTitle.Text = _replay == null ? Titles[page] : "传感器回放";
+        for (int i = 0; i < _tabs.Count; i++)
+        {
+            bool selected = i == page;
+            _tabs[i].BorderBrush = selected ? Mint : Brushes.Transparent;
+            _tabs[i].Foreground = selected ? Ink : Muted;
+            _tabs[i].FontWeight = selected ? FontWeights.Medium : FontWeights.Normal;
+        }
+        HighlightDevice();
         Scroll.ScrollToTop();
         _updates.Clear();
         Body.Children.Clear();
@@ -181,6 +192,7 @@ public partial class MainWindow : Window
         _mode = mode;
         if (live) StartMonitoring(data);
         SelectLink(_sources, (int)mode);
+        UpdateRail();
         ModeText.Text = mode switch { DataMode.Live => "本机监测", DataMode.Sample => "模拟数据", _ => "本地快照" };
         Subtitle.Text = string.Join("   /   ", new[] { ShortCpu(data.CpuName), data.Board }.Where(x => !string.IsNullOrWhiteSpace(x)));
         var when = DateTimeOffset.TryParse(data.CapturedOn, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var time)

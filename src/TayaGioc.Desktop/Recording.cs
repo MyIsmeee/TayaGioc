@@ -14,7 +14,7 @@ public partial class MainWindow
     private MetricHistory.Replay? _replay;
     private MetricLog? _log;
     private Task _logDrain = Task.CompletedTask;
-    private bool _closing;
+    private bool _closing, _replayTable;
 
     private string MonitorStatus() => $"每 {_intervalMs / 1000} 秒采样    ·    " +
         (_log == null ? "配置按需刷新" : $"正在写入 CSV    /    {_log.Frames} 帧");
@@ -23,6 +23,7 @@ public partial class MainWindow
     {
         _playback.Stop();
         _replay = null;
+        _replayTable = false;
         _statGroup = _statOffset = 0;
         _query = "";
         foreach (var graph in _graphs.Values.ToArray()) graph.Close();
@@ -128,6 +129,7 @@ public partial class MainWindow
         replay.Seek(replay.Count - 1);
         for (int i = 0; i < _tabs.Count; i++) _tabs[i].IsEnabled = i == 4;
         SelectLink(_sources, (int)_mode);
+        UpdateRail();
         Reload.IsEnabled = Save.IsEnabled = false;
         Csv.IsEnabled = true;
         ModeText.Text = "离线回放";

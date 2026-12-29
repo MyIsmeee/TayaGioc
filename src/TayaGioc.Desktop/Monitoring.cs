@@ -12,7 +12,7 @@ namespace TayaGioc.Desktop;
 public partial class MainWindow
 {
     private readonly List<Action> _updates = [];
-    private readonly LoadTrace _gpuChart = new("#5FE6C1"), _vramChart = new("#8EAFFF");
+    private readonly LoadTrace _gpuChart = new(Rose), _vramChart = new(Violet);
     private readonly TextBlock _gpuValue = ValueLabel(), _vramValue = ValueLabel();
     private volatile int _intervalMs = 1000;
     private SensorSession? _sensors;
@@ -56,6 +56,7 @@ public partial class MainWindow
         ClearTimings();
         _lastNetwork = _network = null;
         _drives = null;
+        _driveTime = default;
         _deviceNote = "";
         _generation++;
         _eventRequest++;
@@ -81,7 +82,7 @@ public partial class MainWindow
 
     private void ResetPlots()
     {
-        foreach (var trace in new[] { _cpuChart, _memoryChart, _gpuChart, _vramChart }) trace.Reset();
+        foreach (var trace in OverviewPlots()) trace.Reset();
         _cpuValue.Text = _memoryValue.Text = _gpuValue.Text = _vramValue.Text = "—";
     }
 
@@ -164,6 +165,10 @@ public partial class MainWindow
         _vramValue.Text = Percent(vram);
         _gpuChart.Push(gpu?.UtilizationPercent);
         _vramChart.Push(VramUsage(gpu));
+        _netChart.Push(network?.ReceiveKiBps + network?.SendKiBps);
+        _tempChart.Push(cpu?.Temperature);
+        _powerChart.Push(cpu?.Watts);
+        _effectiveChart.Push(cpu?.Effective);
         _history?.Add(new MetricFrame(DateTimeOffset.Now, sample.CpuPercent, sample.MemoryPercent,
             cpu?.Temperature, cpu?.Watts, cpu?.Effective, gpu?.TemperatureC, gpu?.PowerW,
             gpu?.UtilizationPercent, VramUsage(gpu), _coreLoads)
@@ -185,6 +190,7 @@ public partial class MainWindow
 
     private void UpdateVisibleFields()
     {
+        UpdateRailReadings();
         foreach (var update in _updates) update();
         foreach (var graph in _graphs.Values) graph.RefreshPlot();
     }
@@ -230,7 +236,7 @@ public partial class MainWindow
             ValidColumns = _history.Statistics().Count(s => s.Samples > 0),
             Missing = _history.Statistics().Where(s => s.Samples == 0).Select(s => s.Key),
             Whea = _events is null ? null : new { _events.Days, _events.Available, Count = _events.Entries.Count, _events.Note },
-            Network, Disks = _drives, Ddr = _modules?.Ddr, Pmic = _modules?.Modules.Select(d => new { d.PmicId, d.PmicRevision }),
+            Network, Disks = _drives, DriveSamples = _diskChart.SampleCount, Ddr = _modules?.Ddr, Pmic = _modules?.Modules.Select(d => new { d.PmicId, d.PmicRevision }),
             MemorySlots = _modules?.Slots, MemoryModules = _modules?.Modules.Count };
     }
 

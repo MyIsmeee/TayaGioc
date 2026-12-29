@@ -1,28 +1,46 @@
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 
 namespace TayaGioc.Desktop;
 
-// A sixty-second view with actual elapsed time on X and fixed 0..100% on Y.
+// A single bounded sample buffer feeds the navigation sparkline and the full chart.
 internal sealed class LoadTrace : FrameworkElement
 {
+    private readonly LoadTrace _source;
     private readonly List<(long Time, double? Value)> _samples = [];
-    private readonly Pen _line;
-    private readonly Pen _guide = new(new SolidColorBrush(Color.FromRgb(43, 55, 69)), 1);
-    private readonly Brush _fill;
+    private readonly SolidColorBrush _color;
+    private readonly double? _ceiling;
+    private readonly bool _mini;
+    private event Action? Changed;
+    public int IntervalMs { get; set; } = 1000;
+    public int AnimationFps { get; set; } = 30;
+    public double? Current => _source._samples.Count == 0 ? null : _source._samples[^1].Value;
 
-    public LoadTrace(string color)
+    public LoadTrace(SolidColorBrush color, double? ceiling = 100)
     {
-        var tint = (Color)ColorConverter.ConvertFromString(color);
-        _line = new Pen(new SolidColorBrush(tint), 2) { LineJoin = PenLineJoin.Round };
-        _fill = new LinearGradientBrush(Color.FromArgb(75, tint.R, tint.G, tint.B),
-            Color.FromArgb(5, tint.R, tint.G, tint.B), 90);
-        Height = 70;
-        Margin = new Thickness(0, 8, 0, 5);
-        ToolTip = "过去 60 秒 · 刻度 0–100% · 空白表示缺少采样";
+        _source = this;
+        _color = color;
+        _ceiling = ceiling;
+        Height = 72;
+        Margin = new Thickness(0, 6, 0, 5);
+        ClipToBounds = true;
+        ToolTip = "最近 60 秒，空白表示缺测。" + (ceiling == 100 ? "纵轴 0–100%。" : "纵轴按样本范围调整。");
     }
 
-    public int IntervalMs { get; set; } = 1000;
+    private LoadTrace(LoadTrace source, double height, bool mini) : this(source._color, source._ceiling)
+    {
+        _source = source;
+        Height = height;
+        Margin = default;
+        _mini = mini;
+        Loaded += (_, _) => { source.Changed += InvalidateVisual; InvalidateVisual(); };
+        Unloaded += (_, _) => source.Changed -= InvalidateVisual;
+    }
+
+    public LoadTrace View(double height, bool mini = true) => new(_source, height, mini);
+
+    internal int SampleCount => _source._samples.Count;
 
     public void Push(double? value)
     {
@@ -30,36 +48,58 @@ internal sealed class LoadTrace : FrameworkElement
         _samples.RemoveAll(p => p.Time < now - 60000);
         _samples.Add((now, value));
         InvalidateVisual();
+        Changed?.Invoke();
     }
 
     public void Reset()
     {
         _samples.Clear();
         InvalidateVisual();
+        Changed?.Invoke();
     }
 
     protected override void OnRender(DrawingContext dc)
     {
-        var w = ActualWidth - 6;
-        var h = ActualHeight - 8;
+        double w = ActualWidth - 6, h = ActualHeight - 8;
         if (w <= 0 || h <= 0) return;
-        for (int i = 0; i <= 4; i++)
+        if (!_mini)
         {
-            double y = 4 + Math.Round(i * h / 4) + 0.5;
-            dc.DrawLine(_guide, new Point(0, y), new Point(ActualWidth, y));
+            var guide = new Pen((Brush)FindResource("Stroke"), 1);
+            for (int i = 0; i <= 4; i++)
+            {
+                double y = 4 + Math.Round(i * h / 4) + .5;
+                dc.DrawLine(guide, new Point(0, y), new Point(ActualWidth, y));
+            }
         }
-        if (_samples.Count == 0) return;
-        long now = _samples[^1].Time;
+        var samples = _source._samples;
+        if (samples.Count == 0) return;
+        long now = _source.AnimationFps == 0 ? samples[^1].Time : Environment.TickCount64;
+        double ceiling = _ceiling ?? Math.Max(1, samples.Max(p => p.Value ?? 0) * 1.08);
+        var color = _color.Color;
+        var fill = new LinearGradientBrush(Color.FromArgb(64, color.R, color.G, color.B),
+            Color.FromArgb(3, color.R, color.G, color.B), 90);
+        var pen = new Pen(_color, _mini ? 1.45 : 1.9) { LineJoin = PenLineJoin.Round };
+        // Transform the retained drawing between real samples. No rendering timer or synthetic frames.
+        var translate = new TranslateTransform();
+        if (IsVisible && _source.AnimationFps > 0 && SystemParameters.ClientAreaAnimation)
+        {
+            int duration = _source.IntervalMs;
+            var shift = new DoubleAnimation(0, -w * duration / 60000d, TimeSpan.FromMilliseconds(duration));
+            Timeline.SetDesiredFrameRate(shift, _source.AnimationFps);
+            translate.BeginAnimation(TranslateTransform.XProperty, shift);
+        }
+        dc.PushTransform(translate);
         var points = new List<Point>();
         long previous = 0;
-        foreach (var (time, value) in _samples)
+        foreach (var (time, value) in samples)
         {
-            if (value is null || time - previous > IntervalMs * 1.8) DrawSegment();
-            if (value is double v) points.Add(new Point(3 + w * (1 - (now-time) / 60000.0),
-                4 + h * (1 - Math.Clamp(v, 0, 100) / 100)));
+            if (value is null || time - previous > _source.IntervalMs * 1.8) DrawSegment();
+            if (value is double v) points.Add(new Point(3 + w * (1 - (now - time) / 60000.0),
+                4 + h * (1 - Math.Clamp(v / ceiling, 0, 1))));
             previous = time;
         }
         DrawSegment();
+        dc.Pop();
 
         void DrawSegment()
         {
@@ -68,13 +108,14 @@ internal sealed class LoadTrace : FrameworkElement
             var path = new StreamGeometry();
             using (var context = path.Open())
             {
-                context.BeginFigure(new Point(points[0].X, h+4), true, false);
+                context.BeginFigure(new Point(points[0].X, h + 4), true, false);
                 context.LineTo(points[0], false, false);
                 context.PolyLineTo(points, true, true);
-                context.LineTo(new Point(end.X, h+4), false, false);
+                context.LineTo(new Point(end.X, h + 4), false, false);
             }
-            dc.DrawGeometry(_fill, _line, path);
-            dc.DrawEllipse(_line.Brush, null, end, 3, 3);
+            path.Freeze();
+            dc.DrawGeometry(fill, pen, path);
+            if (!_mini || points.Count == 1) dc.DrawEllipse(_color, null, end, _mini ? 1.6 : 2.7, _mini ? 1.6 : 2.7);
             points.Clear();
         }
     }

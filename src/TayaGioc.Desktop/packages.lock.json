@@ -171,7 +171,7 @@
         "type": "Project",
         "dependencies": {
           "System.Management": "[10.0.2, 10.0.2]",
-          "TayaGioc.Core": "[0.2.1, )"
+          "TayaGioc.Core": "[0.2.2, )"
         }
       }
     },

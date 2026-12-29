@@ -150,7 +150,8 @@ public static class MachineReader
                         {
                             var counter = Own((object)associated.ItemIndex(0));
                             var counters = Own((object)counter.Properties_);
-                            foreach (string name in new[] { "Temperature", "Wear", "PowerOnHours" })
+                            foreach (string name in new[] { "Temperature", "Wear", "PowerOnHours",
+                                "TemperatureMax", "ReadErrorsUncorrected", "WriteErrorsUncorrected" })
                             {
                                 var value = Own((object)counters.Item(name, 0));
                                 row[name] = value.Value;

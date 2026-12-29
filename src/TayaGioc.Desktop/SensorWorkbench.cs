@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using TayaGioc.Core;
@@ -12,14 +13,17 @@ public partial class MainWindow
     private readonly Dictionary<string, MetricGraph> _graphs = new(StringComparer.Ordinal);
     private int _statGroup, _statOffset, _windowSeconds = 60;
     private string _query = "";
+    private string? _sensorKey;
+    private bool _sensorDetailsOpen;
+    private double _sensorDetailsWidth = 302;
 
     private static Button SmallButton(string text, bool selected = false)
     {
         var button = new Button { Content = text, Padding = new Thickness(10, 0, 10, 0), Height = 31 };
         if (selected)
         {
-            button.Background = Paint("#193834");
-            button.BorderBrush = Paint("#275149");
+            button.Background = Selected;
+            button.BorderBrush = Divider;
             button.Foreground = Mint;
         }
         return button;
@@ -35,13 +39,28 @@ public partial class MainWindow
     private static Border InputBox(UIElement child) => new()
     {
         Child = child, CornerRadius = new CornerRadius(7), Padding = new Thickness(9, 0, 9, 0),
-        Background = Paint("#111924"), BorderBrush = Paint("#344257"), BorderThickness = new Thickness(1)
+        Background = InputSurface, BorderBrush = Divider, BorderThickness = new Thickness(1)
     };
 
     internal void SelectStatGroup(int group)
     {
+        if (_replay != null) _replayTable = true;
         _statGroup = group;
         _statOffset = 0;
+        Navigate(4);
+    }
+
+    internal void SelectSensor(string key)
+    {
+        if (_history?.Statistics().FirstOrDefault(m => m.Key == key) is not { } metric) return;
+        if (!IncludeMetric(metric))
+        {
+            _query = "";
+            if (!IncludeMetric(metric)) _statGroup = 3;
+        }
+        if (_replay != null) _replayTable = true;
+        _sensorKey = key;
+        _sensorDetailsOpen = true;
         Navigate(4);
     }
 
@@ -49,9 +68,11 @@ public partial class MainWindow
     {
         if (seconds is < 1 or > 3) throw new ArgumentOutOfRangeException(nameof(seconds));
         _intervalMs = seconds * 1000;
+        foreach (var trace in OverviewPlots())
+            if (trace != _diskChart) trace.IntervalMs = _intervalMs;
         _timer.Interval = TimeSpan.FromSeconds(seconds);
-        foreach (var plot in new[] { _cpuChart, _memoryChart, _gpuChart, _vramChart }) plot.IntervalMs = _intervalMs;
         Status.Text = MonitorStatus();
+        SavePreferences();
         Navigate(4);
     }
 
@@ -60,6 +81,7 @@ public partial class MainWindow
         _history!.SetWindow(seconds);
         _windowSeconds = seconds;
         _replay?.Seek(_replay.Position);
+        SavePreferences();
         Navigate(4);
     }
 
@@ -88,7 +110,7 @@ public partial class MainWindow
             e.Handled = true;
             if (int.TryParse(custom.Text, out int seconds) && seconds is >= 10 and <= MetricHistory.MaxWindowSeconds)
                 ChangeWindow(seconds);
-            else { custom.Foreground = Paint("#FFC27B"); custom.SelectAll(); }
+            else { custom.Foreground = Thermal; custom.SelectAll(); }
         };
         custom.LostKeyboardFocus += (_, _) => { custom.Text = _windowSeconds.ToString(); custom.Foreground = Ink; };
         var box = InputBox(Line((custom, 0), (Caption("秒"), 0)));
@@ -100,8 +122,7 @@ public partial class MainWindow
             foreach (int interval in new[] { 1, 2, 3 })
                 Choice($"{interval} s", _intervalMs == interval * 1000, () => SetInterval(interval));
         }
-        else Label("       播放速度    1 帧 / 秒");
-        var count = Live(() => $"{history.Count} 帧    ·    双击查看曲线", 12, Muted);
+        var count = Live(() => $"{history.Count} 帧    ·    单击详情    ·    双击曲线", 12, Muted);
         count.HorizontalAlignment = HorizontalAlignment.Right;
         return Line((options, 0), (count, 1));
     }
@@ -162,6 +183,25 @@ public partial class MainWindow
             return;
         }
 
+        var actions = new StackPanel { Orientation = Orientation.Horizontal };
+        if (_replay != null)
+        {
+            foreach (var (label, table) in new[] { ("时间轴", false), ("统计表", true) })
+            {
+                var choice = SmallButton(label, _replayTable == table);
+                choice.Margin = new Thickness(actions.Children.Count == 0 ? 0 : 5, 0, 0, 0);
+                choice.Click += (_, _) => { _replayTable = table; Navigate(4); };
+                actions.Children.Add(choice);
+            }
+            if (!_replayTable)
+            {
+                Section(actions);
+                Section(ReplayControls(_replay));
+                Section(ReplayAnalysis(_replay));
+                return;
+            }
+        }
+
         var filters = new StackPanel { Orientation = Orientation.Horizontal };
         foreach (var (id, name) in new[] { (0, "总览"), (5, "CPU"), (1, "分核"), (2, "显卡"), (6, "系统"), (3, "全部"), (4, "收藏") })
         {
@@ -183,8 +223,7 @@ public partial class MainWindow
             FontSize = 13, Foreground = Muted, Margin = new Thickness(0, 0, 4, 0) };
         var field = InputBox(Line((lens, 0), (input, 1)));
         field.MaxWidth = 250;
-        field.Margin = new Thickness(5, 0, 0, 0);
-        var actions = new StackPanel { Orientation = Orientation.Horizontal };
+        field.Margin = new Thickness(5, 0, 6, 0);
         if (IsLive)
         {
             var log = SmallButton(_log == null ? "连续记录" : "停止记录", _log != null);
@@ -205,127 +244,31 @@ public partial class MainWindow
                 actions.Children.Add(b);
             }
         }
-        Section(Line((filters, 0), (field, 1), (actions, 0)));
-        if (_replay != null) Section(ReplayControls(_replay));
-        Section(SamplingControls(history));
-
-        var table = Column();
-        var card = Card(table);
-        card.Padding = new Thickness(12, 6, 16, 8);
-        Section(card);
-        var refreshRows = new List<Action<IReadOnlyList<MetricStatistic>>>();
-        void Refresh() { var stats = history.Statistics(); foreach (var update in refreshRows) update(stats); }
-        _updates.Add(Refresh);
-
-        Grid Cells(UIElement star, UIElement name, UIElement source, params TextBlock[] values)
+        // The outer page is a StackPanel measured with infinite height. Give the
+        // list a finite viewport so only its on-screen item containers are created.
+        var viewport = new DockPanel { MinHeight = 270 };
+        viewport.SetBinding(HeightProperty, new Binding(nameof(ActualHeight)) { Source = Scroll });
+        void Toolbar(FrameworkElement controls)
         {
-            foreach (var value in values) value.HorizontalAlignment = HorizontalAlignment.Right;
-            return Line((star, -29), (name, 2.25), (source, 1), (values[0], 1.35), (values[1], 1.3),
-                (values[2], 1.3), (values[3], 1.3), (values[4], .54));
+            controls.Margin = new Thickness(0, 0, 0, Compact ? 7 : 12);
+            DockPanel.SetDock(controls, Dock.Top);
+            viewport.Children.Add(controls);
         }
-
-        void BuildRows()
-        {
-            refreshRows.Clear();
-            table.Children.Clear();
-            var header = Cells(new Border(), Caption("传感器"), Caption("来源"), Caption("当前值"),
-                Caption("最小值"), Caption("最大值"), Caption("平均值"), Caption("样本"));
-            header.Height = 32;
-            table.Children.Add(header);
-            var stats = history.Statistics();
-            var indices = Enumerable.Range(0, stats.Count).Where(i => IncludeMetric(stats[i]))
-                .OrderBy(i => stats[i].Info.Group).ToArray();
-            const int pageSize = 60;
-            if (_statOffset >= indices.Length) _statOffset = 0;
-            foreach (int index in indices.Skip(_statOffset).Take(pageSize))
-            {
-                var metric = stats[index];
-                var source = metric.Info;
-                var star = SmallButton("");
-                star.FontFamily = new FontFamily("Segoe UI Symbol");
-                star.FontSize = 17;
-                star.Padding = new Thickness(0);
-                star.Width = 24;
-                star.Height = 25;
-                star.Background = Brushes.Transparent;
-                star.BorderBrush = Brushes.Transparent;
-                star.HorizontalAlignment = HorizontalAlignment.Left;
-                void Star()
-                {
-                    bool pinned = _favorites.Contains(metric.Key);
-                    star.Content = pinned ? "★" : "☆";
-                    star.Foreground = pinned ? Paint("#F5C67E") : Paint("#75879F");
-                    star.ToolTip = pinned ? "取消收藏" : "本次运行中收藏";
-                }
-                Star();
-                star.Click += (_, _) =>
-                {
-                    if (!_favorites.Add(metric.Key)) _favorites.Remove(metric.Key);
-                    if (_statGroup == 4) { BuildRows(); Refresh(); }
-                    else Star();
-                };
-                var name = Text(metric.Name, 13);
-                var origin = Text(source.Source, 12, Muted);
-                var current = Text("—", 13, Mint, true);
-                var min = Text("—", 13, Muted);
-                var max = Text("—", 13, Muted);
-                var mean = Text("—", 13, Blue);
-                var samples = Text("—", 13, Muted);
-                var row = Row(Cells(star, name, origin, current, min, max, mean, samples), 31);
-                row.Cursor = Cursors.Hand;
-                row.Background = Brushes.Transparent;
-                row.MouseEnter += (_, _) => row.Background = Paint("#202E3F");
-                row.MouseLeave += (_, _) => row.Background = Brushes.Transparent;
-                row.MouseLeftButtonDown += (_, e) =>
-                {
-                    if (e.ClickCount != 2 || star.IsMouseOver) return;
-                    ShowGraph(metric.Key);
-                    e.Handled = true;
-                };
-                table.Children.Add(row);
-                string Format(double? n) => Units(n, metric.Unit, metric.Decimals);
-                string detail = $"{metric.Name}   /   {metric.Key}\n{source.Detail}";
-                refreshRows.Add(collection =>
-                {
-                    var s = collection[index];
-                    current.Text = Format(s.Current);
-                    min.Text = Format(s.Minimum);
-                    max.Text = Format(s.Maximum);
-                    mean.Text = Format(s.Average);
-                    samples.Text = s.Samples.ToString();
-                    row.ToolTip = s.Current != null ? detail : detail + "\n" + MissingReason(s);
-                });
-            }
-            if (indices.Length == 0)
-            {
-                var note = Note(_statGroup == 4 && _favorites.Count == 0 ? "点击传感器左侧的星标，将它加入本次收藏。" : "当前分组没有匹配项，试试「全部」或清空搜索。");
-                note.Margin = new Thickness(29, 22, 0, 28);
-                table.Children.Add(note);
-            }
-            if (indices.Length > pageSize)
-            {
-                var prev = SmallButton("上一页");
-                var next = SmallButton("下一页");
-                prev.IsEnabled = _statOffset > 0;
-                next.IsEnabled = _statOffset + pageSize < indices.Length;
-                prev.Click += (_, _) => { _statOffset -= pageSize; Navigate(4); };
-                next.Click += (_, _) => { _statOffset += pageSize; Navigate(4); };
-                table.Children.Add(Line((Caption($"第 {_statOffset / pageSize + 1} 页    ·    共 {indices.Length} 项"), 1),
-                    (prev, 0), (new Border(), -8), (next, 0)));
-            }
-        }
-        BuildRows();
+        Toolbar(Line((filters, 0), (field, 1), (actions, 0)));
+        if (_replay != null) Toolbar(ReplayControls(_replay));
+        Toolbar(SamplingControls(history));
+        var tableView = new SensorTableView(this, history);
+        viewport.Children.Add(tableView);
+        _updates.Add(tableView.Refresh);
         search.KeyDown += (_, e) => { if (e.Key == Key.Escape) search.Clear(); };
         search.TextChanged += (_, _) =>
         {
             _query = search.Text;
             hint.Visibility = _query.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
             _statOffset = 0;
-            BuildRows();
-            Refresh();
+            tableView.Filter();
         };
-        Section(Note(_statGroup == 1 ? "PDH 按 Windows 索引统计，LHM 使用独立编号。映射依据见「处理器核心」。" :
-            "平均值仅统计有效样本。悬停查看读数来源与缺测原因，双击任意一行打开独立曲线。"));
+        Section(viewport);
     }
 
     private string MissingReason(MetricStatistic metric)

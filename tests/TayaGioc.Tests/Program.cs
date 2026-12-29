@@ -205,6 +205,9 @@ Check(changes.Count == 2 && changes[0].Field == "BIOS" && changes[1].Field.Conta
 var ambiguous = sample with { Dimms = [sample.Dimms[1], updated] };
 Check(SnapshotComparison.Compare(ambiguous, ambiguous with { Dimms = [updated, sample.Dimms[1]] }).Count == 0,
     "Ambiguous slots compare as multisets");
+DisplayTests.Run(Check);
+ReplayTests.Run(Check);
+StorageTests.Run(Check);
 await WorkbenchTests.Run(Check);
 CpuDetailsTests.Run(Check);
 NvidiaTests.Run(Check);

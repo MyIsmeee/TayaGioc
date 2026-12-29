@@ -7,7 +7,7 @@ namespace TayaGioc.Core;
 public sealed partial class MetricHistory
 {
     // A recording carries its own topology. Never resolve its IDs against the local machine.
-    public sealed class Replay
+    public sealed partial class Replay
     {
         private const int MaxBytes = 32 * 1024 * 1024;
         private const int MaxCells = 3_000_000;
@@ -46,6 +46,7 @@ public sealed partial class MetricHistory
             var replay = new Replay(header);
             while (reader.ReadLine() is string line) replay.AddLine(line);
             if (replay.Count == 0) throw new InvalidDataException("CSV 中没有采样数据。");
+            replay.IndexTimeline();
             replay.Seek(replay.Count - 1);
             return replay;
         }
@@ -71,6 +72,7 @@ public sealed partial class MetricHistory
                     throw new InvalidDataException("请打开 TayaGioc 导出的 CSV，保留原始列名和顺序。");
                 History = new MetricHistory(schema, previousSize);
             }
+            _cores = cores.ToArray();
         }
 
         private void AddLine(string line)

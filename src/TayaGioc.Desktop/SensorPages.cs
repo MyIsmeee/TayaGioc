@@ -21,7 +21,7 @@ public partial class MainWindow
         for (int i = 0; i < items.Length; i++)
         {
             var (label, read) = items[i];
-            var number = Live(read, 20, i % 2 == 0 ? Mint : Blue, true);
+            var number = Live(read, 20, label.Contains("温度") ? Thermal : label.Contains("功耗") ? Blue : _page == 2 ? Violet : _page == 3 ? Rose : Mint, true);
             number.Margin = new Thickness(0, 4, 0, 0);
             var cell = new Border
             {
@@ -42,15 +42,19 @@ public partial class MainWindow
     {
         var panel = Column(Heading(title, tag));
         foreach (var (label, read) in entries)
-            panel.Children.Add(Row(Line((Text(label, 13, Muted), -112), (Live(read, 13), 1)), 34));
+        {
+            var value = Live(read, 13);
+            if (label is "PCI 厂商 / 设备" or "子厂商 / 子设备" or "总线位置" or "VBIOS") value.FontFamily = MonoFace;
+            panel.Children.Add(Row(Line((Text(label, 13, Muted), -112), (value, 1)), Compact ? 29 : 34));
+        }
         return Card(panel);
     }
 
     private FrameworkElement Meter(int index)
     {
-        var track = new Border { Height = 6, CornerRadius = new CornerRadius(3), Background = Paint("#2D3C4B") };
+        var track = new Border { Height = 6, CornerRadius = new CornerRadius(3), Background = Divider };
         var scale = new ScaleTransform(0, 1);
-        track.Child = new Border { Background = Mint, CornerRadius = new CornerRadius(3), RenderTransform = scale };
+        track.Child = new Border { Background = Cyan, CornerRadius = new CornerRadius(3), RenderTransform = scale };
         double? Value() => _coreLoads.ElementAtOrDefault(index);
         _updates.Add(() => scale.ScaleX = (Value() ?? 0) / 100.0);
         var percent = Live(() => Percent(Value()), 13, Ink);
@@ -104,7 +108,7 @@ public partial class MainWindow
         foreach (int days in new[] { 1, 7, 30 })
         {
             var option = new Button { Content = days == 1 ? "24 小时" : $"{days} 天", Margin = new Thickness(8,0,0,0) };
-            if (days == _days) { option.Background = Paint("#193834"); option.Foreground = Mint; }
+            if (days == _days) { option.Background = Selected; option.Foreground = Mint; }
             option.Click += async (_, _) => await ReadEvents(days);
             buttons.Children.Add(option);
         }
@@ -132,7 +136,7 @@ public partial class MainWindow
             {
                 var level = e.Level switch { 1 => "严重", 2 => "错误", 3 => "警告", 4 => "信息", 5 => "详细", _ => "其他" };
                 rows.Children.Add(Row(Labels(Text(e.Timestamp.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss"),13),
-                    Text(e.EventId.ToString()), Text(level,13, e.Level is 1 or 2 ? Paint("#F79C88") : Muted),
+                    Text(e.EventId.ToString()), Text(level,13, e.Level is 1 or 2 ? Thermal : Muted),
                     Text(e.ApicId == "" ? "—" : e.ApicId)), 35));
             }
         }
