@@ -27,7 +27,7 @@
           <StackPanel x:Name="Sources"/>
           <Border BorderThickness="0,1,0,0" BorderBrush="#273140" Margin="10,19,10,0" Padding="3,14,3,0">
             <DockPanel>
-              <TextBlock Text="v0.2.0" FontSize="12" Foreground="{StaticResource Quiet}"/>
+              <TextBlock Text="v0.2.1" FontSize="12" Foreground="{StaticResource Quiet}"/>
               <TextBlock Text="只读模式" HorizontalAlignment="Right" Foreground="{StaticResource Quiet}" FontSize="12"/>
             </DockPanel>
           </Border>
@@ -44,7 +44,7 @@
       <DockPanel Margin="0,0,0,21">
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
           <Button x:Name="Reload" Click="Refresh_Click" Margin="0,0,9,0" ToolTip="重新检测本机硬件"/>
-          <Button x:Name="Csv" Click="Csv_Click" Margin="0,0,9,0" ToolTip="导出最近 60 秒的传感器记录" IsEnabled="False"/>
+          <Button x:Name="Csv" Click="Csv_Click" Margin="0,0,9,0" ToolTip="导出统计窗口内的传感器记录" IsEnabled="False"/>
           <Button x:Name="Save" Click="Export_Click" Background="#5FE6C1" BorderBrush="#5FE6C1" Foreground="#0C2423" FontWeight="SemiBold"/>
         </StackPanel>
         <StackPanel>

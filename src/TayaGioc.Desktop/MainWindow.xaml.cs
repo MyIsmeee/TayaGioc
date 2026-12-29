@@ -14,7 +14,7 @@ namespace TayaGioc.Desktop;
 
 public partial class MainWindow : Window
 {
-    private enum DataMode { Live, Sample, File }
+    private enum DataMode { Live, Sample, File, Replay }
     private static readonly string[] Titles = ["硬件总览", "处理器核心", "内存信息", "显卡监测", "传感器统计", "硬件错误", "系统与主板"];
     internal static int PageCount => Titles.Length;
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
@@ -45,6 +45,9 @@ public partial class MainWindow : Window
         _sources.Add(AddLink(Sources, "\uE895", "检测本机", async () => await LoadLiveAsync()));
         _sources.Add(AddLink(Sources, "\uE8B7", "内置样本", LoadSample));
         _sources.Add(AddLink(Sources, "\uE8E5", "打开快照", Import));
+        _sources.Add(AddLink(Sources, "\uE916", "回放 CSV", ImportCsv));
+        _playback.Tick += (_, _) => AdvanceReplay();
+        Closing += FlushBeforeClose;
         Reload.Content = LabelWithIcon("\uE72C", "刷新");
         Csv.Content = LabelWithIcon("\uE896", "导出 CSV");
         Save.Content = LabelWithIcon("\uE74E", "导出快照");
@@ -56,6 +59,12 @@ public partial class MainWindow : Window
             if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000)) return;
             int enable = 1;
             DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, 20, ref enable, sizeof(int));
+        };
+        FrameRoot.SizeChanged += (_, e) =>
+        {
+            if (!e.HeightChanged) return;
+            double height = Math.Clamp((e.NewSize.Height - 206) / (_tabs.Count + _sources.Count) - 4, 27, 43);
+            foreach (var link in _tabs.Concat(_sources)) link.Height = height;
         };
         Navigate(0);
     }
@@ -100,6 +109,12 @@ public partial class MainWindow : Window
         Scroll.ScrollToTop();
         _updates.Clear();
         Body.Children.Clear();
+        if (_replay != null)
+        {
+            StatisticsPage();
+            UpdateVisibleFields();
+            return;
+        }
         if (Current is not { } data)
         {
             Body.Children.Add(Text(_reading ? "正在读取本机配置…" : "可检测本机、打开快照或查看内置样本。", 15, Muted));
@@ -147,9 +162,9 @@ public partial class MainWindow : Window
         {
             _reading = false;
             Sources.IsEnabled = true;
-            Reload.IsEnabled = Current is null || _mode == DataMode.Live;
+            Reload.IsEnabled = _replay == null && (Current is null || _mode == DataMode.Live);
             Save.IsEnabled = Current != null;
-            if (Current is null) { ModeText.Text = "读取失败"; Navigate(_page); }
+            if (Current is null && _replay == null) { ModeText.Text = "读取失败"; Navigate(_page); }
         }
     }
 
@@ -161,6 +176,7 @@ public partial class MainWindow : Window
         bool live = mode == DataMode.Live;
         _timer.Stop();
         StopMonitoring();
+        foreach (var tab in _tabs) tab.IsEnabled = true;
         Current = data;
         _mode = mode;
         if (live) StartMonitoring(data);
@@ -172,7 +188,7 @@ public partial class MainWindow : Window
         Stamp.Text = "配置采集   " + when;
         Save.IsEnabled = true;
         Reload.IsEnabled = live;
-        Status.Text = live ? "负载每秒更新    ·    配置按需刷新" : "查看已保存的配置    ·    实时采样已暂停";
+        Status.Text = live ? MonitorStatus() : "查看已保存的配置    ·    实时采样已暂停";
         Warn(string.Join("  ·  ", data.Warnings));
         Navigate(_page);
         if (live)
@@ -211,10 +227,7 @@ public partial class MainWindow : Window
         if (dialog.ShowDialog(this) != true) return;
         try
         {
-            using var file = File.OpenRead(dialog.FileName);
-            if (file.Length > 2 * 1024 * 1024) throw new InvalidDataException("快照文件超过 2 MiB。");
-            using var reader = new StreamReader(file);
-            Display(SnapshotCodec.Parse(reader.ReadToEnd()), DataMode.File);
+            Display(ReadSnapshot(dialog.FileName), DataMode.File);
         }
         catch (Exception ex) { Warn($"快照未载入 · {ex.Message}"); }
     }

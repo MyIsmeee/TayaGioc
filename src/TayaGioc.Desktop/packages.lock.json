@@ -170,7 +170,8 @@
       "tayagioc.windows": {
         "type": "Project",
         "dependencies": {
-          "TayaGioc.Core": "[0.2.0, )"
+          "System.Management": "[10.0.2, 10.0.2]",
+          "TayaGioc.Core": "[0.2.1, )"
         }
       }
     },

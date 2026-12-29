@@ -1,19 +1,28 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
+using TayaGioc.Core;
 
 namespace TayaGioc.Windows;
 
 public sealed record ModuleDetails(
     string Bank, string Locator, string PartNumber, int? Rank, int? DataWidth, int? TotalWidth,
-    int? Speed, int? MinVoltageMv, int? MaxVoltageMv, int? FormFactor);
+    int? Speed, int? MinVoltageMv, int? MaxVoltageMv, int? FormFactor)
+{
+    public string? PmicId { get; init; }
+    public string? PmicRevision { get; init; }
+}
 
-public sealed record MemoryDetails(int? Slots, IReadOnlyList<ModuleDetails> Modules, string Note);
+public sealed record MemoryDetails(int? Slots, IReadOnlyList<ModuleDetails> Modules, string Note)
+{
+    public DdrFirmware? Ddr { get; init; }
+}
 
-/// <summary>Static SMBIOS information from WMI. Run once per inventory refresh, off the UI thread.</summary>
+/// <summary>Run once per inventory refresh, off the UI thread, before starting the CPU worker.</summary>
 public static class MemoryInfoReader
 {
-    public static MemoryDetails Read()
+    public static MemoryDetails Read(Snapshot snapshot)
     {
         var notes = new List<string>();
         ModuleDetails[] modules = [];
@@ -49,7 +58,49 @@ public static class MemoryInfoReader
         {
             notes.Add($"内存插槽读取失败（0x{ex.HResult:X8}）。");
         }
-        return new MemoryDetails(slots, modules, string.Join(" ", notes));
+        DdrFirmware? firmware = null;
+        if (snapshot.Dimms.Count > 0 && snapshot.Dimms.All(d => d.MemoryType == 34))
+        {
+            try { AddPmicInfo(modules); }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                notes.Add($"PMIC 标识读取失败（0x{ex.HResult:X8}）。");
+            }
+            if (modules.Any(m => m.PmicId == null)) notes.Add("部分 PMIC 标识缺失或无法唯一匹配插槽。");
+            if (snapshot.AmdAcpiActive == true && snapshot.Socket.Equals("AM5", StringComparison.OrdinalIgnoreCase))
+            {
+                try { firmware = DdrFirmwareReader.Read(); }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                {
+                    firmware = DdrFirmware.Missing($"AMD_ACPI 查询失败（0x{ex.HResult:X8}）。");
+                }
+            }
+        }
+        return new MemoryDetails(slots, modules, string.Join(" ", notes)) { Ddr = firmware };
+    }
+
+    [DllImport("kernel32.dll", ExactSpelling = true)]
+    private static extern uint GetSystemFirmwareTable(uint provider, uint id, [Out] byte[]? buffer, uint size);
+
+    private static void AddPmicInfo(ModuleDetails[] modules)
+    {
+        const uint rsmb = 0x52534D42;
+        uint size = GetSystemFirmwareTable(rsmb, 0, null, 0);
+        if (size is < 8 or > 4 * 1024 * 1024) return;
+        var buffer = new byte[size];
+        try
+        {
+            if (GetSystemFirmwareTable(rsmb, 0, buffer, size) != size) return;
+            var chips = DdrPmic.ReadTable(buffer);
+            for (int i = 0; i < modules.Length; i++)
+            {
+                var m = modules[i];
+                var matches = chips.Where(c => c.Bank == m.Bank && c.Locator == m.Locator &&
+                    c.PartNumber == m.PartNumber).ToArray();
+                if (matches is [var p]) modules[i] = m with { PmicId = p.Id, PmicRevision = p.Revision };
+            }
+        }
+        finally { Array.Clear(buffer); }
     }
 
     private static ModuleDetails Describe(MachineReader.Row row)

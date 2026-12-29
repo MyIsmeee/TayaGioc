@@ -58,8 +58,9 @@ public partial class App : Application
     private static async Task VerifyAsync(MainWindow window, string? folder, int samples)
     {
         if (folder != null) Directory.CreateDirectory(folder);
+        int rendered = 0;
         window.LoadSample();
-        for (int page = 0; page < Desktop.MainWindow.PageCount; page++) Render(window, page, folder, $"sample-{page}");
+        for (int page = 0; page < Desktop.MainWindow.PageCount; page++) Page(page, $"sample-{page}");
         window.LoadTimingText("MCLK=2400\nUCLK 2400\nFCLK: 2000\ntCL=40\ntRFC=500");
         window.LoadComparisonText("MCLK=2600\ntCL=42\ntRRD_S=6\ntRFC=520");
         try
@@ -68,14 +69,18 @@ public partial class App : Application
             throw new InvalidOperationException("Duplicate timings were accepted.");
         }
         catch (InvalidDataException) { }
-        Render(window, 2, folder, "timings");
+        Page(2, "timings");
+        window.CompareSnapshot(Sample() with { Bios = "模拟版本 B", ActivePowerPlan = "模拟节能计划" }, "模拟对照.json");
+        Page(6, "comparison");
         if (!window.NoLiveData) throw new InvalidOperationException("Sample mode started live monitoring.");
         await window.LoadLiveAsync(throwOnError: true);
+        window.BeginVerificationLog(folder);
         for (int i = 0; i < samples; i++)
         {
             await Task.Delay(1050);
             window.SampleNow();
         }
+        await window.VerifyLogAsync(samples + 1);
         var machine = window.Current ?? throw new InvalidOperationException("No live snapshot.");
         if (machine.PhysicalCores == 0 || machine.Cores.Count != machine.PhysicalCores ||
             machine.Dimms.Count == 0 || !window.HasLoad)
@@ -87,31 +92,62 @@ public partial class App : Application
         await window.ReadEvents(1);
         await window.ReadEvents(30);
         await window.ReadEvents(7);
-        for (int page = 0; page < Desktop.MainWindow.PageCount; page++) Render(window, page, folder, $"live-{page}");
-        for (int group = 1; group <= 3; group++)
+        for (int page = 0; page < Desktop.MainWindow.PageCount; page++) Page(page, $"live-{page}");
+        foreach (int page in new[] { 2, 4 }) Page(page, $"compact-{page}", compact: true);
+        foreach (int page in new[] { 1, 2, 3, 6 }) Page(page, $"details-{page}", true);
+        if (window.FirmwareText() is { } text && folder != null)
+            File.WriteAllText(Path.Combine(folder, "timings.txt"), text);
+        if (window.ShowExpoComparison()) Page(2, "expo");
+        for (int group = 1; group <= 6; group++)
         {
             window.SelectStatGroup(group);
-            Render(window, 4, folder, $"stats-{group}");
+            Page(4, $"stats-{group}");
         }
         var loadOk = window.HasLoad;
         var monitoring = window.CheckMonitoring(folder);
+        var csv = window.VerificationCsv();
+        var replay = MetricHistory.Replay.Parse(csv);
+        if (replay.History.ToCsv() != csv) throw new InvalidDataException("CSV did not round trip.");
+        window.SetInterval(2);
+        window.ChangeWindow(300);
+        window.CheckFilters();
+        Page(4, "favorites");
+        window.ShowReplay(replay, "TayaGioc.csv");
+        window.AdvanceReplay();
+        if (replay.Position != 0 || replay.History.Count != 1) throw new InvalidDataException("Replay rewind failed.");
+        window.ChangeWindow(60);
+        replay.Seek(replay.Count - 1);
+        Page(4, "replay");
+        Draw(window.PreviewGraph("CpuPercent"), new Size(720, 380), folder, "graph");
+        rendered++;
         window.LoadSample();
         if (window.HasLoad || !window.NoLiveData) throw new InvalidDataException("Live data leaked into sample mode.");
         var report = JsonSerializer.Serialize(new
         {
             machine.CpuName, machine.PhysicalCores, machine.LogicalCount,
             Dimms = machine.Dimms.Count, machine.PowerPlans,
-            PagesRendered = 2 * Desktop.MainWindow.PageCount + 4, LiveMetrics = loadOk, machine.Warnings, monitoring
+            PagesRendered = rendered, LiveMetrics = loadOk, machine.Warnings, monitoring
         });
         if (folder != null) File.WriteAllText(Path.Combine(folder, "verification.json"), report);
         Console.WriteLine(report);
+
+        void Page(int page, string name, bool bottom = false, bool compact = false)
+        {
+            window.Navigate(page);
+            var root = window.FrameRoot;
+            var size = compact ? new Size(910, 600) : new Size(1210, 808);
+            root.Measure(size);
+            root.Arrange(new Rect(size));
+            root.UpdateLayout();
+            window.Scroll.ScrollToVerticalOffset(bottom ? window.Scroll.ScrollableHeight : 0);
+            root.UpdateLayout();
+            Draw(root, size, folder, name);
+            rendered++;
+        }
     }
 
-    private static void Render(MainWindow window, int page, string? folder, string name)
+    private static void Draw(FrameworkElement root, Size size, string? folder, string name)
     {
-        window.Navigate(page);
-        var root = window.FrameRoot;
-        var size = new Size(1210, 808);
         root.Measure(size);
         root.Arrange(new Rect(size));
         root.UpdateLayout();

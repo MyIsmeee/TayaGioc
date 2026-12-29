@@ -21,7 +21,7 @@ public partial class MainWindow
         ("刷新时序", ["tRFC", "tRFC2", "tRFC4", "tRFCsb", "tREFI"])
     ];
 
-    private sealed record TimingRecord(string Name, Dictionary<string, decimal> Values)
+    private sealed record TimingRecord(string Name, Dictionary<string, decimal> Values, bool Firmware = false)
     {
         public decimal? Value(string field) => Values.TryGetValue(field, out decimal v) ? v : null;
         public decimal? Nanoseconds(string field) => Value(field) * 1000m / Value("MCLK");
@@ -29,7 +29,12 @@ public partial class MainWindow
 
     private TimingRecord? _timingA, _timingB;
 
-    private void ClearTimings() => _timingA = _timingB = null;
+    private void ClearTimings()
+    {
+        _timingA = _timingB = null;
+        _expoComparison = null;
+        _importedSpd = null;
+    }
 
     internal void LoadTimingText(string content) => ApplyTimings(content, "记录 A", false);
     internal void LoadComparisonText(string content) => ApplyTimings(content, "记录 B", true);
@@ -114,6 +119,8 @@ public partial class MainWindow
 
     private void TimingPanel()
     {
+        // Detailed firmware / SPD views take priority without discarding either record.
+        if (_expoComparison != null || _importedSpd != null) return;
         var actions = new StackPanel { Orientation = Orientation.Horizontal };
         void ActionButton(string label, Action action)
         {
@@ -128,9 +135,10 @@ public partial class MainWindow
         if (a != null)
         {
             ActionButton(b == null ? "对比文件" : "替换 B", () => ImportTimings(true));
-            ActionButton("清除", () => { ClearTimings(); RefreshTimingPanel(); });
+            ActionButton("清除", () => { _timingA = _timingB = null; RefreshTimingPanel(); });
         }
-        var title = Line((Text("内存时序", 16, Ink, true), 0), (Text("     外部记录", 12, Blue), 1), (actions, 0));
+        var tag = a?.Firmware == true || b?.Firmware == true ? "固件读回" : "外部记录";
+        var title = Line((Text("内存时序", 16, Ink, true), 0), (Text("     " + tag, 12, Blue), 1), (actions, 0));
         title.Margin = new Thickness(0, 0, 0, 8);
         var panel = Column(title);
         if (a == null)
@@ -159,7 +167,7 @@ public partial class MainWindow
         {
             panel.Children.Add(Text($"A    {a.Name}", 13, Mint, true));
             if (b != null) panel.Children.Add(Text($"B    {b.Name}", 13, Blue, true));
-            panel.Children.Add(Note("仅作文件对照。换算时间（ns）= 周期数 × 1000 ÷ 该记录的 MCLK（MHz）。缺少数据时显示横线。"));
+            panel.Children.Add(Note("换算时间（ns）= 周期数 × 1000 ÷ 该记录的 MCLK（MHz）。缺少数据时显示横线。"));
             foreach (var (heading, fields) in TimingGroups)
             {
                 var rows = fields.Where(k => a.Values.ContainsKey(k) || b?.Values.ContainsKey(k) == true).ToArray();

@@ -14,10 +14,13 @@ public partial class MainWindow
     private readonly List<Action> _updates = [];
     private readonly LoadTrace _gpuChart = new("#5FE6C1"), _vramChart = new("#8EAFFF");
     private readonly TextBlock _gpuValue = ValueLabel(), _vramValue = ValueLabel();
+    private volatile int _intervalMs = 1000;
     private SensorSession? _sensors;
     private CoreLoadSampler? _coreSampler;
-    private CancellationTokenSource? _gpuStop;
+    private CancellationTokenSource? _monitorStop;
     private int _generation, _eventRequest, _days = 7;
+    private readonly SemaphoreSlim _graphicsLease = new(1, 1);
+    private NetworkReading? _lastNetwork;
     private long _gpuTick;
     private NvidiaSample? _latestGpu;
     private double?[] _coreLoads = [];
@@ -35,22 +38,30 @@ public partial class MainWindow
     private void StartMonitoring(Snapshot snapshot)
     {
         _history = new MetricHistory(snapshot.Cores, extended: true);
-        _coreSampler = new CoreLoadSampler(snapshot.Cores);
-        _sensors = snapshot.CpuName.Contains("Ryzen", StringComparison.OrdinalIgnoreCase) ? new SensorSession() : null;
-        _gpuStop = new CancellationTokenSource();
-        _ = MonitorGpu(_generation, _gpuStop.Token);
-        _ = LoadMemory(_generation);
+        _history.SetWindow(_windowSeconds);
+        _coreSampler = new CoreLoadSampler(snapshot.Cores, () => _intervalMs);
+        _monitorStop = new CancellationTokenSource();
+        _ = MonitorGpu(_generation, _monitorStop.Token);
+        _ = MonitorDevices(_generation, _monitorStop.Token);
+        _ = LoadMemory(snapshot, _generation);
+        _ = LoadCpuDetails(snapshot, _generation);
         _ = ReadEvents(_days);
     }
 
     private void StopMonitoring()
     {
+        StopWorkbench();
+        _changes = null;
+        _comparedName = "";
         ClearTimings();
+        _lastNetwork = _network = null;
+        _drives = null;
+        _deviceNote = "";
         _generation++;
         _eventRequest++;
-        _gpuStop?.Cancel();
-        _gpuStop?.Dispose();
-        _gpuStop = null;
+        _monitorStop?.Cancel();
+        _monitorStop?.Dispose();
+        _monitorStop = null;
         _sensors?.Dispose();
         _sensors = null;
         _coreSampler?.Dispose();
@@ -60,6 +71,7 @@ public partial class MainWindow
         _gpu = _latestGpu = null;
         _events = null;
         _modules = null;
+        _cpuDetails = null;
         _history = null;
         _updates.Clear();
         _sampler = new LoadSampler();
@@ -77,6 +89,8 @@ public partial class MainWindow
     {
         // Keep a sluggish graphics driver off the dispatcher. Close NVML on the
         // worker after the last query rather than blocking the UI on shutdown.
+        try { await _graphicsLease.WaitAsync(token); }
+        catch (OperationCanceledException) { return; }
         var reader = new NvidiaReader();
         try
         {
@@ -87,26 +101,34 @@ public partial class MainWindow
                 _latestGpu = frame;
                 _gpuTick = Environment.TickCount64;
                 if (frame.Name == "" && frame.Note != "") break;
-                await Task.Delay(1000, token);
+                await Task.Delay(_intervalMs, token);
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception) { if (_generation == generation) _latestGpu = null; }
-        finally { await Task.Run(reader.Dispose); }
+        finally
+        {
+            try { await Task.Run(reader.Dispose); }
+            finally { _graphicsLease.Release(); }
+        }
     }
 
-    private async Task LoadMemory(int generation)
+    private async Task LoadMemory(Snapshot snapshot, int generation)
     {
         try
         {
-            var details = await Task.Run(MemoryInfoReader.Read).WaitAsync(TimeSpan.FromSeconds(12));
+            var details = await Task.Run(() => MemoryInfoReader.Read(snapshot)).WaitAsync(TimeSpan.FromSeconds(12));
             if (_generation == generation) _modules = details;
         }
         catch (Exception)
         {
             if (_generation == generation) _modules = new(null, [], "扩展内存信息暂不可用。");
         }
-        if (_generation == generation && _page == 2) Navigate(2);
+        if (_generation != generation) return;
+        // AMD firmware queries and the Ryzen provider share an exclusive lease.
+        if (snapshot.CpuName.Contains("Ryzen", StringComparison.OrdinalIgnoreCase))
+            _sensors = new SensorSession(() => _intervalMs, snapshot.PhysicalCores);
+        if (_page == 2) Navigate(2);
     }
 
     internal async Task ReadEvents(int days)
@@ -126,23 +148,37 @@ public partial class MainWindow
 
     private void CollectMetrics(LoadSample sample)
     {
-        _cpu = _sensors?.Latest ?? CpuSensors.Missing("此机型暂未接入 CPU 遥测。");
+        var priorCpu = _cpu;
+        var priorGpu = _gpu;
+        _cpu = _sensors?.Latest ?? CpuSensors.Missing(_modules == null ? "正在核对内存与处理器接口…" : "此机型暂未接入 CPU 遥测。");
         _coreLoads = _coreSampler?.Read() ?? [];
-        _gpu = Environment.TickCount64 - _gpuTick < 3500 || _latestGpu?.Name == "" ? _latestGpu : null;
+        _gpu = Environment.TickCount64 - _gpuTick < Math.Max(3500, 2 * _intervalMs + 500) || _latestGpu?.Name == "" ? _latestGpu : null;
+        // A worker may finish after a tick. Never count its previous reading a second time.
+        var cpu = ReferenceEquals(priorCpu, _cpu) ? null : _cpu;
+        var gpu = ReferenceEquals(priorGpu, _gpu) ? null : _gpu;
+        var network = Network;
+        if (ReferenceEquals(_lastNetwork, network)) network = null;
+        else _lastNetwork = network;
         var vram = VramUsage(_gpu);
         _gpuValue.Text = Percent(_gpu?.UtilizationPercent);
         _vramValue.Text = Percent(vram);
-        _gpuChart.Push(_gpu?.UtilizationPercent);
-        _vramChart.Push(vram);
+        _gpuChart.Push(gpu?.UtilizationPercent);
+        _vramChart.Push(VramUsage(gpu));
         _history?.Add(new MetricFrame(DateTimeOffset.Now, sample.CpuPercent, sample.MemoryPercent,
-            _cpu.Temperature, _cpu.Watts, _cpu.Effective, _gpu?.TemperatureC, _gpu?.PowerW,
-            _gpu?.UtilizationPercent, vram, _coreLoads)
+            cpu?.Temperature, cpu?.Watts, cpu?.Effective, gpu?.TemperatureC, gpu?.PowerW,
+            gpu?.UtilizationPercent, VramUsage(gpu), _coreLoads)
         {
-            Ccd1TempC = _cpu.Ccd, GraphicsMHz = _gpu?.GraphicsMHz, VramMHz = _gpu?.MemoryMHz,
-            FanPercent = _gpu?.FanPercent, EncoderPercent = _gpu?.EncoderPercent, DecoderPercent = _gpu?.DecoderPercent,
-            VramUsedMiB = VramUsed(_gpu) / 1048576d,
-            Sensors = _cpu.Cores.Select(s => new CoreSensorMetric(s.Number, s.Clock, s.Effective, s.Watts)).ToArray()
+            Ccd1TempC = cpu?.Ccd, GraphicsMHz = gpu?.GraphicsMHz, VramMHz = gpu?.MemoryMHz,
+            FanPercent = gpu?.FanPercent, EncoderPercent = gpu?.EncoderPercent, DecoderPercent = gpu?.DecoderPercent,
+            VramUsedMiB = VramUsed(gpu) / 1048576d,
+            BusMHz = cpu?.BusMHz, CorePowerW = cpu?.CorePowerW,
+            MemoryActivityPercent = gpu?.MemoryActivityPercent, Fan0Rpm = gpu?.Fan0Rpm, Fan1Rpm = gpu?.Fan1Rpm,
+            PcieTxKBps = gpu?.PcieTxKBps, PcieRxKBps = gpu?.PcieRxKBps, TachometerRpm = gpu?.TachometerRpm,
+            EnforcedPowerLimitW = gpu?.EnforcedPowerLimitW,
+            ReceiveKiBps = network?.ReceiveKiBps, SendKiBps = network?.SendKiBps,
+            Sensors = cpu?.Cores.Select(s => new CoreSensorMetric(s.Number, s.Clock, s.Effective, s.Watts)).ToArray()
         });
+        RecordFrame();
         Csv.IsEnabled = _history?.Count > 0;
         UpdateVisibleFields();
     }
@@ -150,6 +186,7 @@ public partial class MainWindow
     private void UpdateVisibleFields()
     {
         foreach (var update in _updates) update();
+        foreach (var graph in _graphs.Values) graph.RefreshPlot();
     }
 
     private TextBlock Live(Func<string?> format, double size = 14, Brush? tint = null, bool bold = false)
@@ -164,16 +201,18 @@ public partial class MainWindow
         return label;
     }
 
-    private void Csv_Click(object sender, RoutedEventArgs e)
+    private async void Csv_Click(object sender, RoutedEventArgs e)
     {
-        if (!IsLive || _history is not { Count: > 0 }) return;
-        var data = _history.ToCsv();
+        if (_history is not { Count: > 0 }) return;
+        var capture = _history.CaptureCsv();
+        int generation = _generation;
         var dialog = new SaveFileDialog { Filter = "传感器记录 (*.csv)|*.csv", DefaultExt = ".csv",
             FileName = $"TayaGioc-{DateTime.Now:yyyyMMdd-HHmmss}.csv", OverwritePrompt = true };
         if (dialog.ShowDialog(this) != true) return;
         try
         {
-            File.WriteAllText(dialog.FileName, data, new UTF8Encoding(true));
+            await File.WriteAllTextAsync(dialog.FileName, await Task.Run(capture), new UTF8Encoding(true));
+            if (generation != _generation) return;
             Status.Text = "已保存监测记录    ·    " + Path.GetFileName(dialog.FileName);
         }
         catch (Exception ex) { Warn("监测记录导出失败 · " + ex.Message); }
@@ -185,12 +224,16 @@ public partial class MainWindow
             throw new InvalidOperationException("No live history to verify.");
         var csv = _history.ToCsv();
         if (folder != null) File.WriteAllText(Path.Combine(folder, "metrics.csv"), csv);
-        return new { Cpu = _cpu, Gpu = _gpu, CoreLoads = _coreLoads, Frames = _history.Count,
+        return new { Cpu = _cpu, Gpu = _gpu, CpuDetails = _cpuDetails,
+            CpuSensorOrder = _cpuDetails?.SensorOrder(Current!.CpuName, _cpu.Cores.Select(c => c.Number)), CoreLoads = _coreLoads, Frames = _history.Count,
             VramUsedMiB = VramUsed(_gpu) / 1048576d, Columns = _history.Statistics().Count,
+            ValidColumns = _history.Statistics().Count(s => s.Samples > 0),
+            Missing = _history.Statistics().Where(s => s.Samples == 0).Select(s => s.Key),
             Whea = _events is null ? null : new { _events.Days, _events.Available, Count = _events.Entries.Count, _events.Note },
+            Network, Disks = _drives, Ddr = _modules?.Ddr, Pmic = _modules?.Modules.Select(d => new { d.PmicId, d.PmicRevision }),
             MemorySlots = _modules?.Slots, MemoryModules = _modules?.Modules.Count };
     }
 
     internal bool NoLiveData => !IsLive && _cpu.Cores.Length == 0 && _history == null && _gpu == null
-        && _latestGpu == null && _modules == null && _events == null && _coreLoads.Length == 0 && !Csv.IsEnabled;
+        && _latestGpu == null && _modules == null && _cpuDetails == null && _events == null && _network == null && _drives == null && _coreLoads.Length == 0 && !Csv.IsEnabled;
 }

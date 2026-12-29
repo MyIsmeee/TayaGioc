@@ -154,8 +154,10 @@ string[] extraKeys = [
     "Ccd1TempC", "GraphicsMHz", "VramMHz", "FanPercent", "EncoderPercent", "DecoderPercent", "VramUsedMiB",
     "Sensor1ClockMHz", "Sensor1EffectiveMHz", "Sensor1PowerW", "Sensor2ClockMHz", "Sensor2EffectiveMHz", "Sensor2PowerW"
 ];
-Check(extended.ToCsv() == heading.TrimEnd() + "," + string.Join(',', extraKeys) + "\r\n", "Append-only CSV extension");
-Check(extended.Statistics().Select(s => s.Key).SequenceEqual(emptyStats.Select(s => s.Key).Concat(extraKeys)) &&
+string[] newKeys = ["BusMHz", "CorePowerW", "MemoryActivityPercent", "Fan0Rpm", "Fan1Rpm", "TachometerRpm",
+    "PcieTxKBps", "PcieRxKBps", "EnforcedPowerLimitW", "ReceiveKiBps", "SendKiBps"];
+Check(extended.ToCsv() == heading.TrimEnd() + "," + string.Join(',', extraKeys.Concat(newKeys)) + "\r\n", "Append-only CSV extension");
+Check(extended.Statistics().Select(s => s.Key).SequenceEqual(emptyStats.Select(s => s.Key).Concat(extraKeys.Take(7)).Concat(newKeys).Concat(extraKeys.Skip(7))) &&
       extended.Statistics().All(IsEmptyMetric), "Stable extended display order before samples");
 var fullFrame = frame with
 {
@@ -165,7 +167,7 @@ var fullFrame = frame with
 };
 extended.Add(fullFrame);
 fullFrame.Sensors[0] = new(2, 5, 5, 5);
-Check(extended.ToCsv().EndsWith(",51.5,2200,7600,35,0,3.5,1224.75,5100,4410,6.75,4900,4000,5\r\n", StringComparison.Ordinal),
+Check(extended.ToCsv().EndsWith(",51.5,2200,7600,35,0,3.5,1224.75,5100,4410,6.75,4900,4000,5" + new string(',', newKeys.Length) + "\r\n", StringComparison.Ordinal),
     "Unsorted sensor IDs, immutable sample and valid zero");
 var firstSensors = extended.Statistics().ToDictionary(s => s.Key);
 Check(firstSensors["Sensor1EffectiveMHz"] is { Current: 4410, Unit: "MHz", Name: "传感器 #1 · 有效频率" } &&
@@ -180,7 +182,7 @@ var nextSensors = extended.Statistics().ToDictionary(s => s.Key);
 Check(nextSensors["Sensor1ClockMHz"] is { Current: null, Samples: 1, Average: 5100 } &&
       nextSensors["Sensor2EffectiveMHz"] is { Current: 4200, Samples: 2, Average: 4100 } &&
       nextSensors["Sensor2PowerW"] is { Current: null, Samples: 1 }, "Duplicates do not invalidate a different sensor");
-Check(extended.ToCsv().EndsWith(",,,,,,,,,,,,4200,\r\n", StringComparison.Ordinal), "Ignore invalid values and unexpected IDs");
+Check(extended.ToCsv().EndsWith(",,,,,,,,,,,,4200," + new string(',', newKeys.Length) + "\r\n", StringComparison.Ordinal), "Ignore invalid values and unexpected IDs");
 extended.Reset();
 extended.Add(frame with { Sensors = [new(2, 4820, 2000, 2)] });
 Check(extended.Statistics().Single(s => s.Key == "Sensor2ClockMHz").Current == 4820 &&
@@ -193,3 +195,18 @@ history.Add(fullFrame);
 Check(history.Statistics().Count == emptyStats.Count && history.ToCsv().StartsWith(heading, StringComparison.Ordinal),
     "Default history excludes extended fields");
 Console.WriteLine($"Extended sensor checks passed: {checks - beforeSensors}");
+var reversed = sample with { Cores = sample.Cores.Reverse().ToArray(), Dimms = sample.Dimms.Reverse().ToArray(),
+    Warnings = ["Other query"], CapturedOn = "" };
+Check(SnapshotComparison.Compare(sample, reversed).Count == 0, "Inventory order and timestamp are not changes");
+var updated = sample.Dimms[1] with { ConfiguredSpeed = 5600 };
+var changes = SnapshotComparison.Compare(sample, reversed with { Bios = "test", Dimms = [updated, sample.Dimms[0]] });
+Check(changes.Count == 2 && changes[0].Field == "BIOS" && changes[1].Field.Contains(updated.Bank) &&
+    changes[1].Other.Contains("5600"), "Configuration comparison uses bank and locator");
+var ambiguous = sample with { Dimms = [sample.Dimms[1], updated] };
+Check(SnapshotComparison.Compare(ambiguous, ambiguous with { Dimms = [updated, sample.Dimms[1]] }).Count == 0,
+    "Ambiguous slots compare as multisets");
+await WorkbenchTests.Run(Check);
+CpuDetailsTests.Run(Check);
+NvidiaTests.Run(Check);
+DdrTests.Run(Check);
+Console.WriteLine($"Total C# checks passed: {checks}");

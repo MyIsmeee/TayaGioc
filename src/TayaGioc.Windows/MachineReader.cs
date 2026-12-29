@@ -111,7 +111,7 @@ public static class MachineReader
         public bool? Flag(string key) => this.GetValueOrDefault(key) as bool?;
     }
 
-    internal static Row[] ReadRows(string scope, string table, string[] fields)
+    internal static Row[] ReadRows(string scope, string table, string[] fields, bool includeReliability = false)
     {
         // Each COM reference is held only for this query. Only explicitly requested
         // scalar fields leave this method, never full WMI objects or their identifiers.
@@ -139,6 +139,28 @@ public static class MachineReader
                 {
                     var property = Own((object)properties.Item(field, 0));
                     row[field] = property.Value;
+                }
+                if (includeReliability)
+                {
+                    try
+                    {
+                        var associated = Own((object)instance.Associators_(
+                            "MSFT_PhysicalDiskToStorageReliabilityCounter", "MSFT_StorageReliabilityCounter"));
+                        if ((int)associated.Count == 1)
+                        {
+                            var counter = Own((object)associated.ItemIndex(0));
+                            var counters = Own((object)counter.Properties_);
+                            foreach (string name in new[] { "Temperature", "Wear", "PowerOnHours" })
+                            {
+                                var value = Own((object)counters.Item(name, 0));
+                                row[name] = value.Value;
+                            }
+                        }
+                    }
+                    catch (Exception ex) when (ex is not OutOfMemoryException)
+                    {
+                        // The storage provider may deny counters but still supply inventory.
+                    }
                 }
                 rows[i] = row;
             }

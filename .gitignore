@@ -17,3 +17,4 @@ artifacts/
 /TayaGioc-*.json
 /TayaGioc-*.csv
 /snapshots/
+/TayaGioc-timings-*.txt

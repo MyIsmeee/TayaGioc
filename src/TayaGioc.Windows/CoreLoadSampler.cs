@@ -17,12 +17,14 @@ public sealed class CoreLoadSampler : IDisposable
     private readonly CancellationTokenSource _stop = new();
     private readonly Task _worker;
     private Frame? _latest;
-    private int _hasRead;
+    private readonly Func<int> _intervalMs;
+    private Frame? _consumed;
     private int _disposed;
 
-    public CoreLoadSampler(IReadOnlyList<CoreRow> cores)
+    public CoreLoadSampler(IReadOnlyList<CoreRow> cores, Func<int>? intervalMs = null)
     {
         _count = cores.Count;
+        _intervalMs = intervalMs ?? (() => 1000);
         var token = _stop.Token;
         _worker = _count == 0 || !OperatingSystem.IsWindows()
             ? Task.CompletedTask
@@ -32,8 +34,8 @@ public sealed class CoreLoadSampler : IDisposable
     public double?[] Read()
     {
         var frame = Volatile.Read(ref _latest);
-        if (Interlocked.Exchange(ref _hasRead, 1) == 0 || Volatile.Read(ref _disposed) != 0 ||
-            frame is null || Environment.TickCount64 - frame.Timestamp > 2500)
+        if (ReferenceEquals(Interlocked.Exchange(ref _consumed, frame), frame) || Volatile.Read(ref _disposed) != 0 ||
+            frame is null || Environment.TickCount64 - frame.Timestamp > 2 * _intervalMs() + 500)
             return new double?[_count];
 
         return (double?[])frame.Values.Clone();
@@ -63,7 +65,7 @@ public sealed class CoreLoadSampler : IDisposable
                         {
                             while (true)
                             {
-                                await Task.Delay(1000, token).ConfigureAwait(false);
+                                await Task.Delay(_intervalMs(), token).ConfigureAwait(false);
                                 if (PdhCollectQueryData(query) != 0) break;
                                 var values = Array.ConvertAll(counters, CoreAverage);
                                 Volatile.Write(ref _latest, new Frame(Environment.TickCount64, values));

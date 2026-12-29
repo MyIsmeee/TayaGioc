@@ -4,6 +4,8 @@ using System.Text;
 using System.Text.Json;
 using LibreHardwareMonitor.Hardware;
 using Microsoft.Win32;
+using TayaGioc.Core;
+using TayaGioc.Windows;
 
 namespace TayaGioc.Desktop;
 
@@ -12,6 +14,9 @@ internal sealed record SensorCore(int Number, double? Clock, double? Effective, 
 internal sealed record CpuSensors(double? Temperature, double? Ccd, double? Watts, double? Effective,
                                   SensorCore[] Cores, string Note)
 {
+    public double? BusMHz { get; init; }
+    public double? CorePowerW { get; init; }
+    public Dictionary<int, double> CcdTemperatures { get; init; } = [];
     public static CpuSensors Missing(string message) => new(null, null, null, null, [], message);
 }
 
@@ -23,13 +28,10 @@ internal static class SensorWorker
     {
         if (!Console.IsInputRedirected || !Console.IsOutputRedirected) return 1;
         Console.OutputEncoding = new UTF8Encoding(false);
-        using var single = new Mutex(false, @"Local\TayaGioc.CpuReader");
-        bool acquired;
-        try { acquired = single.WaitOne(2000); }
-        catch (AbandonedMutexException) { acquired = true; }
-        if (!acquired)
+        using var lease = CpuTelemetryLease.TryAcquire();
+        if (lease == null)
         {
-            Send(CpuSensors.Missing("另一窗口正在读取 CPU 传感器。"));
+            Send(CpuSensors.Missing("AMD 采集通道被占用或无权访问，请稍后刷新。"));
             return 0;
         }
         var computer = new Computer { IsCpuEnabled = true };
@@ -65,11 +67,7 @@ internal static class SensorWorker
             try { Send(CpuSensors.Missing("CPU 传感器不可用，请检查权限和驱动状态。")); } catch (IOException) { }
             return 1;
         }
-        finally
-        {
-            try { computer.Close(); }
-            finally { single.ReleaseMutex(); }
-        }
+        finally { computer.Close(); }
     }
 
     private static void Send(CpuSensors frame)
@@ -82,28 +80,44 @@ internal static class SensorWorker
     {
         // The provider's core number is not a Windows CoreIndex, APIC ID or BIOS slot.
         // Do not consume VID on an uncalibrated platform.
+        Dictionary<(SensorType Type, string Name), float?> values = [];
+        foreach (var sensor in sensors)
+        {
+            if (sensor.SensorType is not (SensorType.Clock or SensorType.Power or SensorType.Temperature)) continue;
+            var key = (sensor.SensorType, sensor.Name);
+            if (!values.TryAdd(key, sensor.Value)) values[key] = null;
+        }
         double? Value(SensorType type, string name, double max, bool allowZero = false)
         {
-            var raw = sensors.FirstOrDefault(s => s.SensorType == type && s.Name == name)?.Value;
+            var raw = values.GetValueOrDefault((type, name));
             return raw is float v && float.IsFinite(v) && (v > 0 || (allowZero && v == 0)) && v <= max ? v : null;
         }
 
         var rows = new List<SensorCore>();
-        foreach (var sensor in sensors.Where(s => s.SensorType == SensorType.Clock && s.Name.StartsWith("Core #", StringComparison.Ordinal)))
+        foreach (var (type, name) in values.Keys)
         {
-            if (!int.TryParse(sensor.Name.AsSpan(6), out int number) || number < 0) continue;
-            rows.Add(new SensorCore(number, Value(SensorType.Clock, sensor.Name, 15000),
-                Value(SensorType.Clock, sensor.Name + " (Effective)", 15000, true),
-                Value(SensorType.Power, sensor.Name + " (SMU)", 1000, true)));
+            if (type != SensorType.Clock || !name.StartsWith("Core #", StringComparison.Ordinal) ||
+                !int.TryParse(name.AsSpan(6), out int number) || number < 1) continue;
+            rows.Add(new SensorCore(number, Value(SensorType.Clock, name, 15000),
+                Value(SensorType.Clock, name + " (Effective)", 15000, true),
+                Value(SensorType.Power, name + " (SMU)", 1000, true)));
         }
         var temperature = Value(SensorType.Temperature, "Core (Tctl/Tdie)", 150)
             ?? Value(SensorType.Temperature, "Core (Tdie)", 150);
         var package = Value(SensorType.Power, "Package", 2000);
         if (temperature is null && package is null)
             return CpuSensors.Missing("未获得温度或功耗，请核对驱动访问权限。");
-        return new(temperature, Value(SensorType.Temperature, "CCD1 (Tdie)", 150), package,
+        var temperatures = CpuDetails.CcdReadings(values
+            .Where(s => s.Key.Type == SensorType.Temperature)
+            .Select(s => (s.Key.Name, (double?)s.Value)));
+        return new(temperature, temperatures.TryGetValue(1, out var first) ? first : null, package,
             Value(SensorType.Clock, "Cores (Average Effective)", 15000, true),
-            rows.OrderBy(c => c.Number).ToArray(), "");
+            rows.OrderBy(c => c.Number).ToArray(), "")
+        {
+            // In LHM 0.9.6 this is a TSC-based estimate, not an external clock measurement.
+            BusMHz = Value(SensorType.Clock, "Bus Speed", 1000),
+            CcdTemperatures = temperatures
+        };
     }
 }
 
@@ -112,6 +126,8 @@ internal sealed class SensorSession : IDisposable
 {
     private readonly CancellationTokenSource _stop = new();
     private readonly Task _reading;
+    private readonly Func<int> _intervalMs;
+    private readonly int _physicalCores;
     private volatile CpuSensors _current = CpuSensors.Missing("正在初始化 CPU 传感器…");
     private long _observed;
     public CpuSensors Latest
@@ -119,12 +135,18 @@ internal sealed class SensorSession : IDisposable
         get
         {
             var frame = _current;
-            return frame.Note.Length == 0 && Environment.TickCount64 - Interlocked.Read(ref _observed) > 3500
+            return frame.Note.Length == 0 &&
+                   Environment.TickCount64 - Interlocked.Read(ref _observed) > Math.Max(3500, 2 * _intervalMs() + 500)
                 ? CpuSensors.Missing("CPU 采样超时，已隐藏过期数据。") : frame;
         }
     }
 
-    public SensorSession() => _reading = Task.Run(() => Loop(_stop.Token));
+    public SensorSession(Func<int> intervalMs, int physicalCores)
+    {
+        _intervalMs = intervalMs;
+        _physicalCores = physicalCores;
+        _reading = Task.Run(() => Loop(_stop.Token));
+    }
 
     private async Task Loop(CancellationToken stop)
     {
@@ -147,9 +169,12 @@ internal sealed class SensorSession : IDisposable
                 var data = line is null ? null : JsonSerializer.Deserialize<CpuSensors>(line);
                 if (data is null) throw new InvalidDataException();
                 Interlocked.Exchange(ref _observed, Environment.TickCount64);
-                _current = data;
+                _current = data with
+                {
+                    CorePowerW = CpuDetails.TotalCoreWatts(_physicalCores, data.Cores.Select(c => (c.Number, c.Watts)))
+                };
                 if (data.Note.Length != 0) return;
-                await Task.Delay(1000, stop);
+                await Task.Delay(_intervalMs(), stop);
             }
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { }

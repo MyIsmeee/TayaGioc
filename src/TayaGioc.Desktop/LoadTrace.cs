@@ -22,6 +22,8 @@ internal sealed class LoadTrace : FrameworkElement
         ToolTip = "过去 60 秒 · 刻度 0–100% · 空白表示缺少采样";
     }
 
+    public int IntervalMs { get; set; } = 1000;
+
     public void Push(double? value)
     {
         var now = Environment.TickCount64;
@@ -52,7 +54,7 @@ internal sealed class LoadTrace : FrameworkElement
         long previous = 0;
         foreach (var (time, value) in _samples)
         {
-            if (value is null || time - previous > 2600) DrawSegment();
+            if (value is null || time - previous > IntervalMs * 1.8) DrawSegment();
             if (value is double v) points.Add(new Point(3 + w * (1 - (now-time) / 60000.0),
                 4 + h * (1 - Math.Clamp(v, 0, 100) / 100)));
             previous = time;

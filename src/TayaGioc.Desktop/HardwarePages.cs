@@ -207,7 +207,7 @@ public partial class MainWindow
                 ("封装功耗", () => Power(_cpu.Watts)), ("平均有效频率", () => Clock(_cpu.Effective))));
             Section(Pair(LoadTable(data), SensorTable(data)));
             Section(Live(() => _cpu.Note.Length > 0 ? _cpu.Note : "来源  LibreHardwareMonitor  ·  两表使用各自的核心编号，不能按行直接对照。", 13, Muted));
-            Section(Note("系统索引按处理器组编号。实际 BIOS 核心映射、逐核 VID 和 CO 尚未核验，不用于调参。"));
+            CpuDetailsPage(data);
         }
         else Section(Facts("处理器", ProcessorInfo(data), ("型号", data.CpuName), ("插槽", data.Socket)));
         if (IsLive)
@@ -222,8 +222,9 @@ public partial class MainWindow
     {
         string slots = _modules?.Slots is int count ? $"{data.Dimms.Count} / {count}" : $"{data.Dimms.Count} 条";
         Section(Strip(("安装容量", () => Total(data)), ("内存类型", () => MemoryKind(data)),
-            ("插槽使用", () => slots), ("数据来源", () => IsLive ? "SMBIOS" : "离线快照")));
+            ("插槽使用", () => slots), ("模组来源", () => IsLive ? "SMBIOS" : "离线快照")));
         if (_timingA != null) TimingPanel();
+        DdrPage(data);
         Border Module(DimmRow dimm, int index)
         {
             string location = string.Join("  /  ", new[] { dimm.Bank, dimm.Locator }.Where(x => x.Length > 0));
@@ -239,6 +240,8 @@ public partial class MainWindow
                 items.Add(("规格", m.FormFactor switch { 8 => "DIMM", 12 => "SO-DIMM", _ => "—" }));
                 items.Add(("Rank", m.Rank is int rank ? $"{rank}R" : "—"));
                 items.Add(("数据 / 总位宽", $"{Units(m.DataWidth,"bit")}  /  {Units(m.TotalWidth,"bit")}"));
+                if (m.PmicId != null)
+                    items.Add(("PMIC 0 · 固件", m.PmicId + (m.PmicRevision is null ? "" : $"  /  Rev {m.PmicRevision}")));
                 items.Add(("电压范围", $"{Volts(m.MinVoltageMv)} – {Volts(m.MaxVoltageMv)}"));
             }
             return Facts($"内存条 {index + 1:00}", Capacity(dimm.CapacityBytes), items.ToArray());
@@ -249,12 +252,13 @@ public partial class MainWindow
             Section(index + 1 < data.Dimms.Count ? Pair(first, Module(data.Dimms[index+1], index+1)) : first);
         }
         if (_modules is { Note.Length: > 0 }) Section(Note(_modules.Note));
-        Section(Note("速度和电压为固件报告值，无法据此确认 EXPO、实际时钟或实时供电。"));
         if (_timingA == null) TimingPanel();
     }
 
     private void SystemPage(Snapshot data)
     {
+        ComparisonPage();
+        if (IsLive) DevicesPage();
         Section(Facts("系统设备", "Windows", ("操作系统", data.Os), ("主板", data.Board),
             ("BIOS", data.Bios), ("显卡", data.Gpu), ("电源计划", Plans(data))));
         Section(Facts("数据可用性", "只读探测", ("WHEA 提供方", State(data.WheaAvailable)),
