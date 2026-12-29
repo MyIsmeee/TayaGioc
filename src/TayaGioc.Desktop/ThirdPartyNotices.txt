@@ -1,7 +1,7 @@
 TayaGioc · Third-party components
 
-The application references these unmodified packages. The versions and NuGet
-hashes used for the desktop build are recorded in packages.lock.json.
+The desktop build uses the packages listed below. NuGet versions and hashes
+are recorded in src/TayaGioc.Desktop/packages.lock.json in the source tree.
 Each component retains its own terms and copyright notices.
 
 MPL-2.0 components and corresponding source repositories
@@ -12,16 +12,24 @@ https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/tree/v0.9.6
 https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/v0.9.6/THIRD-PARTY-NOTICES.txt
 
 BlackSharp.Core 1.0.7
-https://github.com/Blacktempel/BlackSharp
+https://github.com/Blacktempel/BlackSharp/tree/c70b735c6cec123ee8a046ac4a0bc6c606f52cf0
 https://www.nuget.org/packages/BlackSharp.Core/1.0.7
 
 DiskInfoToolkit 1.1.2
-https://github.com/Blacktempel/DiskInfoToolkit
+https://github.com/Blacktempel/DiskInfoToolkit/tree/25319eae5781e75bcf141e844ceab2afe94d40ea
 https://www.nuget.org/packages/DiskInfoToolkit/1.1.2
 
 RAMSPDToolkit-NDD 1.4.2
-https://github.com/Blacktempel/RAMSPDToolkit
+https://github.com/Blacktempel/RAMSPDToolkit/tree/3b47b960e0830fef344624ad5e389675d5f0a1ce
 https://www.nuget.org/packages/RAMSPDToolkit-NDD/1.4.2
+
+Embedded components
+
+LibreHardwareMonitorLib 0.9.6 embeds binaries from PawnIO.Modules 0.2.2.
+The upstream third-party notices identify these modules under LGPL 2.1.
+https://github.com/namazso/PawnIO.Modules/tree/0.2.2
+https://github.com/namazso/PawnIO.Modules/blob/0.2.2/COPYING
+The modules are distinct from the separately installed PawnIO driver.
 
 Other dependencies
 
@@ -33,8 +41,9 @@ https://www.nuget.org/packages/Mono.Posix.NETStandard/1.0.0
 https://go.microsoft.com/fwlink/?linkid=869050
 
 System.IO.Ports 10.0.3 and System.Management 10.0.2, Microsoft / .NET contributors
-https://github.com/dotnet/runtime/blob/main/LICENSE.TXT
-See licenses/Ports-NOTICES.txt and licenses/Management-NOTICES.txt.
+MIT license: https://github.com/dotnet/runtime/blob/main/LICENSE.TXT
+Additional third-party notices are included in licenses/Ports-NOTICES.txt
+and licenses/Management-NOTICES.txt.
 
 The Windows, NVIDIA and PawnIO drivers are not installed or distributed by
 this project. Their presence and permissions depend on the local computer.
