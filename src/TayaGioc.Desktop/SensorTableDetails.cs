@@ -84,7 +84,7 @@ public partial class MainWindow
                 _title.Text = metric.Name;
                 _title.ToolTip = metric.Name;
                 _current.Foreground = MetricTint(_key);
-            _origin.FontFamily = MonoFace;
+                _origin.FontFamily = MonoFace;
                 _origin.Text = $"{(_host.IsLive ? "" : "CSV · ")}{metric.Info.Source}    /    {_key}";
                 _origin.ToolTip = _origin.Text;
                 _detail.Text = Measurement(metric);
@@ -96,10 +96,10 @@ public partial class MainWindow
             _empty.Visibility = metric.Samples == 0 ? Visibility.Visible : Visibility.Collapsed;
             _reason.Visibility = metric.Current == null ? Visibility.Visible : Visibility.Collapsed;
             if (metric.Current == null) _reason.Text = _host.MissingReason(metric);
-            var points = _history.Series(_key);
+            var points = _host.PlotSeries(_history, _key);
             _start.Text = points.Length > 0 ? points[0].Time.ToString("HH:mm:ss") : "—";
             _end.Text = points.Length > 0 ? points[^1].Time.ToString("HH:mm:ss") : "—";
-            _plot.Update(metric, points, _host.IsLive ? _host._intervalMs / 1000d : 0);
+            _plot.Update(metric, points);
         }
 
         private static string Measurement(MetricStatistic metric) => metric.Key switch
@@ -124,21 +124,15 @@ public partial class MainWindow
         private readonly Pen _guide = new(Divider, 1);
         private MetricPoint[] _points = [];
         private Pen _line = new(Mint, 2);
-        private double _minimum, _maximum, _gap;
+        private double _minimum, _maximum;
 
-        public void Update(MetricStatistic metric, MetricPoint[] points, double interval)
+        public void Update(MetricStatistic metric, MetricPoint[] points)
         {
             _points = points;
             _minimum = metric.Minimum ?? 0;
             _maximum = metric.Maximum ?? 0;
             var tint = MetricTint(metric.Key);
             if (_line.Brush != tint) _line = new Pen(tint, 2);
-            if (interval == 0 && points.Length > 1)
-            {
-                var gaps = points.Zip(points.Skip(1), (a, b) => (b.Time - a.Time).TotalSeconds).Order().ToArray();
-                interval = Math.Clamp(gaps[gaps.Length / 2], 1, 3);
-            }
-            _gap = interval * 1.8;
             ToolTip = metric.Samples == 0 ? "当前窗口没有有效读数。" :
                 $"最小 {Units(metric.Minimum, metric.Unit, metric.Decimals)}    最大 {Units(metric.Maximum, metric.Unit, metric.Decimals)}\n" +
                 "纵轴按有效样本范围缩放，断点表示缺测或采样中断。";
@@ -159,18 +153,16 @@ public partial class MainWindow
             var latest = _points[^1].Time;
             double seconds = Math.Max(0.001, (latest - _points[0].Time).TotalSeconds);
             Point? previous = null;
-            DateTimeOffset last = default;
             foreach (var point in _points)
             {
                 if (point.Value is not double value) { previous = null; continue; }
                 double x = 5 + width * (1 - (latest - point.Time).TotalSeconds / seconds);
                 double y = 10 + height * (_maximum == _minimum ? .5 : (_maximum - value) / (_maximum - _minimum));
                 var position = new Point(x, y);
-                if (previous is Point prior && (point.Time - last).TotalSeconds <= _gap)
+                if (point.Connect && previous is Point prior)
                     dc.DrawLine(_line, prior, position);
                 else dc.DrawEllipse(_line.Brush, null, position, 2, 2);
                 previous = position;
-                last = point.Time;
             }
             if (previous is Point end) dc.DrawEllipse(_line.Brush, null, end, 3.5, 3.5);
         }

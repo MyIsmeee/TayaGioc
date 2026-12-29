@@ -21,7 +21,12 @@ public partial class MainWindow
 
     private void DdrPage(Snapshot data)
     {
-        if (_importedSpd == null && !data.Dimms.Any(d => d.MemoryType == 34)) return;
+        if (_importedSpd != null || data.Dimms.Any(d => d.MemoryType == 34)) DdrProfiles();
+        DdrChannelPage();
+    }
+
+    private void DdrProfiles()
+    {
         var firmware = _modules?.Ddr;
         var actions = new StackPanel { Orientation = Orientation.Horizontal };
         void Add(string label, Action action)
@@ -102,7 +107,7 @@ public partial class MainWindow
             panel.Children.Add(Row(Values(ddr.RttCodes.Select(pair => (pair.Key, pair.Value.ToString())).ToArray()), 30));
         foreach (var profile in ddr.Expo)
             panel.Children.Add(Row(Text($"{profile.Profile.Name}   ·   档案 {profile.ClockMHz * 2} MT/s   /   CL {profile.Cas}   ·   CRC 通过，启用状态未知", 13, Blue), 34));
-        panel.Children.Add(Note("时序单位为周期，取自固件 Current，未直接读取 UMC。速率由 MCLK × 2 推算。UCLK DIV1 与 RTT 仅显示原始码。"));
+        panel.Children.Add(Note("本表取自固件 Current，时序单位为周期。速率由 MCLK × 2 推算。UCLK DIV1 与 RTT 仅显示原始码。"));
         panel.Children.Add(Note((ddr.FclkMHz == null ? "FCLK 未报告有效枚举值。" : "") +
             "UCLK 实际频率与实时电压仍未知。下方模组速度和电压均为 SMBIOS 配置值。"));
     }

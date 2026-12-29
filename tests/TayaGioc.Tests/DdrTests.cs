@@ -48,8 +48,21 @@ static class DdrTests
         check(prefix.Profiles.Count == 1 && prefix.DramId is null && prefix.Note.Length > 0, "Partial SPD");
         var expo = data.AsSpan(832, 128);
         check(DdrExpo.Read(expo, 0, 3000, 38)?.Profile.AaNs == 12.5m, "RMP agrees with EXPO");
+        check(DdrExpo.Read(expo, 0, 3000, 37) is null, "Do not round 37.5 cycles down below tAA");
         check(DdrExpo.Read(expo, 1, 3000, 38) is null && DdrExpo.Read(expo, 0, 2600, 38) is null &&
             DdrExpo.Read(expo, 0, 3000, 44) is null, "Reject disabled or contradictory EXPO metadata");
+        // At 3000 MHz, 38 cycles span 12666.66… ps, not 38 × 333 ps.
+        Words(848, 12666);
+        Words(958, 0xC1DF);
+        check(DdrExpo.Read(expo, 0, 3000, 38) is not null, "Use MHz rather than rounded tCK for CAS");
+        Words(848, 12667);
+        Words(958, 0xA248);
+        check(Ddr5Spd.ReadExpo(expo, 0)?.AaNs == 12.667m && DdrExpo.Read(expo, 0, 3000, 38) is null,
+            "Do not apply the clock period tolerance to tAA");
+        Words(846, 400, 16000);
+        Words(958, 0xAD26);
+        check(DdrExpo.Read(expo, 0, 2500, 40) is not null && DdrExpo.Read(expo, 0, 2500, 41) is null,
+            "Exact CAS boundary must not add an extra cycle");
         Reject(data[..511], "Truncated SPD");
         Reject(data[..1023], "Incomplete extended SPD");
         data[553] ^= 1;
@@ -57,7 +70,7 @@ static class DdrTests
         data[709] ^= 1;
         check(Ddr5Spd.Parse(data).Profiles.Count == 2, "XMP CRC failure leaves JEDEC and EXPO");
         data[850] ^= 1;
-        check(DdrExpo.Read(expo, 0, 3000, 38) is null, "Corrupt RMP block");
+        check(DdrExpo.Read(expo, 0, 2500, 40) is null, "Corrupt RMP block");
         var damaged = Ddr5Spd.Parse(data);
         check(damaged.Profiles.Count == 1 && damaged.Note.Contains("EXPO") && damaged.Note.Contains("XMP"),
             "Invalid extensions do not invalidate base data");

@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics.X86;
 using System.Text;
 using TayaGioc.Core;
+using TayaGioc.Probes;
 
 namespace TayaGioc.Windows;
 
@@ -13,16 +14,39 @@ public static class CpuDetailsReader
         Task.Factory.StartNew(() => Read(cores), CancellationToken.None,
             TaskCreationOptions.LongRunning, TaskScheduler.Default);
 
+    // Run synchronously on the CPU worker's dedicated thread. Read only CAP1
+    // while pinned to the same logical CPU whose APIC ID was observed.
+    public static Dictionary<uint, ulong> ReadCppc(string name, Func<ulong?> readCapability)
+    {
+        if (CurrentSignature() is not { } signature || !signature.Matches9600X(name) ||
+            (uint)X86Base.CpuId(int.MinValue, 0).Eax < 0x8000001e ||
+            (X86Base.CpuId(int.MinValue + 8, 0).Ebx & (1 << 27)) == 0) return [];
+        var cores = CpuTopology.Read();
+        if (cores.Length != 6 || cores.Any(c => c.Group != 0 || c.LogicalProcessors.Length != 2)) return [];
+        Dictionary<uint, ulong> byApic = [];
+        var rows = cores.Select(c => new CoreRow(c.Group, c.WindowsCore, c.LogicalProcessors, c.CacheIndex)).ToArray();
+        var map = ReadMap(rows, signature, X86Base.CpuId(0, 0).Eax, apic =>
+        {
+            if (readCapability() is ulong value) byApic.TryAdd(apic, value);
+        });
+        return map.Length == 6 && byApic.Count == 12 ? byApic : [];
+    }
+
+    public static CpuSignature? CurrentSignature()
+    {
+        if (!X86Base.IsSupported) return null;
+        var (max, ebx, ecx, edx) = X86Base.CpuId(0, 0);
+        if (max < 1) return null;
+        byte[] id = [.. BitConverter.GetBytes(ebx), .. BitConverter.GetBytes(edx), .. BitConverter.GetBytes(ecx)];
+        return CpuSignature.Decode(Encoding.ASCII.GetString(id), X86Base.CpuId(1, 0).Eax);
+    }
+
     private static CpuDetails Read(IReadOnlyList<CoreRow> cores)
     {
         var caches = ReadCaches();
-        if (!X86Base.IsSupported) return new(null, [], caches, []);
-        var (max, ebx, ecx, edx) = X86Base.CpuId(0, 0);
-        if (max < 1) return new(null, [], caches, []);
-        byte[] id = [.. BitConverter.GetBytes(ebx), .. BitConverter.GetBytes(edx), .. BitConverter.GetBytes(ecx)];
-        string vendor = Encoding.ASCII.GetString(id);
-        var signature = CpuSignature.Decode(vendor, X86Base.CpuId(1, 0).Eax);
-        return new(signature, Extensions(), caches, ReadMap(cores, signature, max));
+        var signature = CurrentSignature();
+        if (signature == null) return new(null, [], caches, []);
+        return new(signature, Extensions(), caches, ReadMap(cores, signature, X86Base.CpuId(0, 0).Eax));
     }
 
     private static string[] Extensions()
@@ -58,7 +82,8 @@ public static class CpuDetailsReader
         return [];
     }
 
-    private static CpuCoreMap[] ReadMap(IReadOnlyList<CoreRow> cores, CpuSignature signature, int max)
+    private static CpuCoreMap[] ReadMap(IReadOnlyList<CoreRow> cores, CpuSignature signature, int max,
+        Action<uint>? observe = null)
     {
         var observations = new List<CpuThreadId>();
         nint thread = GetCurrentThread();
@@ -76,6 +101,7 @@ public static class CpuDetailsReader
                 var sample = ReadThread(signature, max, core.Group, logical);
                 if (sample == null) return [];
                 observations.Add(sample);
+                observe?.Invoke(sample.Apic);
             }
             finally { restored = SetThreadGroupAffinity(thread, in original, out _); }
             if (!restored) return [];

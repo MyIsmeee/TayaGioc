@@ -78,18 +78,49 @@ internal static class WorkbenchTests
             && (network with { Received = 0 }).RateSince(baseline) == (null, null), "Suspended sampler or counter reset");
 
         var path = Path.Combine(Path.GetTempPath(), $"TayaGioc-test-{Guid.NewGuid():N}.csv");
+        var exportPath = path + ".export.csv";
         try
         {
             history.Reset();
+            var empty = new MetricLog(path, history);
+            empty.AppendLatest();
+            await empty.FinishAsync();
+            check(empty.Frames == 0 && !File.Exists(path), "Stopping without a first frame creates no header-only file");
+            try { MetricLog.CaptureExport(history); throw new InvalidDataException("Captured an empty window."); }
+            catch (InvalidOperationException) { check(true, "Cannot export an empty window"); }
+
             var log = new MetricLog(path, history);
             for (int i = 0; i < 16; i++) { history.Add(Frame(i)); log.AppendLatest(); }
+            var snapshot = MetricLog.CaptureExport(history);
+            string expected = history.ToCsv();
+            history.Reset();
+            log.AppendLatest();
+            await Task.WhenAll(log.FinishAsync(), snapshot(exportPath));
             await log.FinishAsync();
             var disk = MetricHistory.Replay.Open(path);
-            check(disk.Count == 16 && history.Count == 10 && disk.Start == start, "Disk log survives history rollover");
+            check(disk.Count == 16 && log.Frames == 16 && disk.Start == start, "Disk log survives rollover, reset and repeated close");
+            var exported = MetricHistory.Replay.Open(exportPath);
+            check(exported.Count == 10 && exported.History.ToCsv() == expected, "Export freezes the selected window before reset");
+            try { await snapshot(path); throw new InvalidOperationException("Export replaced an existing file"); }
+            catch (IOException) { check(MetricHistory.Replay.Open(path).Count == 16, "Export cannot overwrite a concurrent recording"); }
+            history.Add(Frame(30));
             var collision = new MetricLog(path, history);
+            collision.AppendLatest();
             try { await collision.FinishAsync(); throw new InvalidOperationException("Overwrote an existing file"); }
             catch (IOException) { check(MetricHistory.Replay.Open(path).Count == 16, "File collision keeps prior log intact"); }
+
+            File.Delete(exportPath);
+            var rollback = new MetricLog(exportPath, history);
+            rollback.AppendLatest();
+            history.Add(Frame(29));
+            rollback.AppendLatest();
+            try { await rollback.FinishAsync(); throw new InvalidOperationException("Time reversal accepted."); }
+            catch (InvalidDataException)
+            {
+                var prior = MetricHistory.Replay.Open(exportPath);
+                check(prior.Count == 1 && prior.Start == start.AddSeconds(30), "Time reversal drains only prior valid rows");
+            }
         }
-        finally { File.Delete(path); }
+        finally { File.Delete(path); File.Delete(exportPath); }
     }
 }

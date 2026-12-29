@@ -22,6 +22,33 @@ public sealed class MetricLog
         Completion = Task.Run(() => Write(path, header));
     }
 
+    // Freeze the window before the save dialog opens. Publish a complete file
+    // in the same directory, never replacing a log created in the meantime.
+    public static Func<string, Task> CaptureExport(MetricHistory history)
+    {
+        if (history.Count == 0) throw new InvalidOperationException("等待首帧采样后再导出。");
+        var capture = history.CaptureCsv();
+        return path => Task.Run(() =>
+        {
+            var csv = capture();
+            var target = Path.GetFullPath(path);
+            var temp = Path.Combine(Path.GetDirectoryName(target)!, Path.GetRandomFileName());
+            var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            try
+            {
+                using (stream)
+                using (var writer = new StreamWriter(stream, new UTF8Encoding(true)))
+                    writer.Write(csv);
+                File.Move(temp, target);
+            }
+            catch
+            {
+                File.Delete(temp);
+                throw;
+            }
+        });
+    }
+
     public void AppendLatest()
     {
         if (_history.LatestTime is not { } time || _history.LatestCsvLine is not { } line) return;
@@ -47,7 +74,9 @@ public sealed class MetricLog
         // Stay below the playback limits. Never replace an existing recording.
         int maxRows = Math.Min(100_000, 3_000_000 / header.Count(c => c == ','));
         int part = 0;
-        do
+        // Wait for an actual row before creating each segment, including the
+        // first one. Stopping before the first sample must not leave a header.
+        while (await _lines.Reader.WaitToReadAsync())
         {
             string output = part == 0 ? path : Path.Combine(Path.GetDirectoryName(path) ?? "",
                 $"{Path.GetFileNameWithoutExtension(path)}-{part:000}.csv");
@@ -63,6 +92,6 @@ public sealed class MetricLog
                 count++;
             }
             part++;
-        } while (await _lines.Reader.WaitToReadAsync());
+        }
     }
 }

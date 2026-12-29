@@ -165,6 +165,43 @@ public partial class MainWindow
 
     internal string VerificationCsv() => _history!.ToCsv();
 
+    internal async Task VerifyCsvCloseAsync(string? folder, string csv)
+    {
+        if (folder == null) return;
+        var window = new MainWindow(verifying: true);
+        var replay = MetricHistory.Replay.Parse(csv);
+        window.ShowReplay(replay, "TayaGioc.csv");
+        var path = System.IO.Path.Combine(folder, $"export-{Guid.NewGuid():N}.csv");
+        var export = MetricLog.CaptureExport(replay.History);
+        // Force a failure while Closing is suspended. The user must be able
+        // to see the error and choose a different destination.
+        var failure = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var resumed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        window.IsEnabledChanged += (_, _) => { if (window.IsEnabled) resumed.TrySetResult(); };
+        window.StartExport(path, _ => failure.Task);
+        window.Close();
+        failure.SetException(new System.IO.IOException("模拟写入失败"));
+        await resumed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        if (!window.Csv.IsEnabled || window._closing || !window.NoticeText.Text.Contains("模拟写入失败"))
+            throw new InvalidOperationException("Failed CSV export did not cancel closing.");
+
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        window.Closed += (_, _) => closed.TrySetResult();
+        window.StartExport(path, async file => { await gate.Task; await export(file); });
+        window.AdvanceReplay();
+        window.LoadSample();
+        window.Close();
+        window.Close();
+        if (closed.Task.IsCompleted || window.Csv.IsEnabled || !window._closing)
+            throw new InvalidOperationException("Close did not wait for the pending CSV export.");
+        gate.SetResult();
+        await closed.Task.WaitAsync(TimeSpan.FromSeconds(15));
+        var saved = await Task.Run(() => MetricHistory.Replay.Open(path));
+        if (saved.History.ToCsv() != csv || !window.NoLiveData)
+            throw new System.IO.InvalidDataException("CSV export changed after a source switch or close.");
+    }
+
     internal void CheckFilters()
     {
         _favorites.Add("CpuPercent");
@@ -227,7 +264,8 @@ public partial class MainWindow
         if (IsLive)
         {
             var log = SmallButton(_log == null ? "连续记录" : "停止记录", _log != null);
-            log.ToolTip = "从当前帧起写入新 CSV，刷新配置或切换数据源时自动停止。";
+            log.ToolTip = "首帧到达后可从当前帧起写入新 CSV，刷新配置或切换数据源时自动停止。";
+            _updates.Add(() => log.IsEnabled = _log != null || history.Count > 0);
             log.Click += (_, _) => ToggleLog();
             var reset = SmallButton("重置");
             reset.ToolTip = "清除本次统计和趋势图，连续记录不受影响。";

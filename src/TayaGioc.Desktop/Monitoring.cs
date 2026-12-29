@@ -1,5 +1,4 @@
 using System.IO;
-using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -73,6 +72,8 @@ public partial class MainWindow
         _events = null;
         _modules = null;
         _cpuDetails = null;
+        _platform = null;
+        _platformPending = _platformFailed = false;
         _history = null;
         _updates.Clear();
         _sampler = new LoadSampler();
@@ -184,7 +185,7 @@ public partial class MainWindow
             Sensors = cpu?.Cores.Select(s => new CoreSensorMetric(s.Number, s.Clock, s.Effective, s.Watts)).ToArray()
         });
         RecordFrame();
-        Csv.IsEnabled = _history?.Count > 0;
+        Csv.IsEnabled = _history?.Count > 0 && _exportDrain.IsCompleted;
         UpdateVisibleFields();
     }
 
@@ -207,21 +208,40 @@ public partial class MainWindow
         return label;
     }
 
-    private async void Csv_Click(object sender, RoutedEventArgs e)
+    private void Csv_Click(object sender, RoutedEventArgs e)
     {
-        if (_history is not { Count: > 0 }) return;
-        var capture = _history.CaptureCsv();
+        if (_closing || !_exportDrain.IsCompleted || _history is not { Count: > 0 }) return;
+        var export = MetricLog.CaptureExport(_history);
         int generation = _generation;
         var dialog = new SaveFileDialog { Filter = "传感器记录 (*.csv)|*.csv", DefaultExt = ".csv",
-            FileName = $"TayaGioc-{DateTime.Now:yyyyMMdd-HHmmss}.csv", OverwritePrompt = true };
-        if (dialog.ShowDialog(this) != true) return;
+            Title = "新建监测记录文件", FileName = $"TayaGioc-{DateTime.Now:yyyyMMdd-HHmmss}.csv", OverwritePrompt = false };
+        if (dialog.ShowDialog(this) != true || generation != _generation || _closing) return;
+        if (File.Exists(dialog.FileName)) { Warn("请选择新的文件名，已有记录不会被覆盖。"); return; }
+        StartExport(dialog.FileName, export);
+    }
+
+    private void StartExport(string path, Func<string, Task> export)
+    {
+        Csv.IsEnabled = false;
+        Status.Text = "正在导出监测记录…";
+        _exportDrain = WatchExport(path, export);
+    }
+
+    private async Task WatchExport(string path, Func<string, Task> export)
+    {
+        int generation = _generation;
         try
         {
-            await File.WriteAllTextAsync(dialog.FileName, await Task.Run(capture), new UTF8Encoding(true));
-            if (generation != _generation) return;
-            Status.Text = "已保存监测记录    ·    " + Path.GetFileName(dialog.FileName);
+            await export(path);
+            if (generation == _generation && !_closing)
+                Status.Text = "已保存监测记录    ·    " + Path.GetFileName(path);
         }
-        catch (Exception ex) { Warn("监测记录导出失败 · " + ex.Message); }
+        catch (Exception ex)
+        {
+            SaveFailed(generation, "监测记录导出失败 · " + ex.Message);
+            if (generation == _generation && !_closing) Status.Text = "未能导出监测记录";
+        }
+        finally { Csv.IsEnabled = _history?.Count > 0; }
     }
 
     internal object CheckMonitoring(string? folder)
@@ -231,6 +251,8 @@ public partial class MainWindow
         var csv = _history.ToCsv();
         if (folder != null) File.WriteAllText(Path.Combine(folder, "metrics.csv"), csv);
         return new { Cpu = _cpu, Gpu = _gpu, CpuDetails = _cpuDetails,
+            Platform = _platform == null ? null : new { _platform.Time, _platform.SmuVersion, _platform.TableVersion,
+                _platform.Layout, SmuSlots, Cppc, _platform.Channels, _platform.CpuNote, _platform.MemoryNote },
             CpuSensorOrder = _cpuDetails?.SensorOrder(Current!.CpuName, _cpu.Cores.Select(c => c.Number)), CoreLoads = _coreLoads, Frames = _history.Count,
             VramUsedMiB = VramUsed(_gpu) / 1048576d, Columns = _history.Statistics().Count,
             ValidColumns = _history.Statistics().Count(s => s.Samples > 0),
@@ -241,5 +263,6 @@ public partial class MainWindow
     }
 
     internal bool NoLiveData => !IsLive && _cpu.Cores.Length == 0 && _history == null && _gpu == null
+        && _platform == null && !_platformPending && !_platformFailed
         && _latestGpu == null && _modules == null && _cpuDetails == null && _events == null && _network == null && _drives == null && _coreLoads.Length == 0 && !Csv.IsEnabled;
 }

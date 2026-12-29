@@ -24,13 +24,35 @@ public partial class MainWindow
         graph.Show();
     }
 
-    internal FrameworkElement PreviewGraph(string key) => new MetricGraph(this, _history!, key).PanelRoot;
+    // A seek or resize must not change which samples are connected in a recording.
+    private MetricPoint[] PlotSeries(MetricHistory history, string key) =>
+        history.Series(key, _replay?.GapThreshold ?? TimeSpan.FromMilliseconds(_intervalMs * 1.8));
+
+    internal void VerifyGraph(Action<FrameworkElement, string> draw)
+    {
+        if (!_verifying || _replay == null) throw new InvalidOperationException();
+        var graph = new MetricGraph(this, _replay.History, "CpuPercent");
+        void CheckBackground()
+        {
+            if ((graph.Background as SolidColorBrush)?.Color != Backdrop.Color ||
+                (graph.PanelRoot.Background as SolidColorBrush)?.Color != Backdrop.Color)
+                throw new InvalidOperationException("Graph background does not follow the application theme.");
+        }
+        CheckBackground();
+        draw(graph.PanelRoot, "graph");
+        PreviewAppearance("light", false);
+        CheckBackground();
+        draw(graph.PanelRoot, "graph-light");
+        PreviewAppearance("dark", false);
+        CheckBackground();
+        graph.Close();
+    }
 
     // The graph has no polling loop. It follows the same history as the table, including seeks and resets.
     private sealed class MetricGraph : Window
     {
         private readonly Action _refresh;
-        public FrameworkElement PanelRoot { get; }
+        public Border PanelRoot { get; }
 
         public MetricGraph(MainWindow host, MetricHistory history, string key)
         {
@@ -40,7 +62,8 @@ public partial class MainWindow
             MinWidth = 520;
             MinHeight = 320;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
-            Background = host.Background;
+            SetResourceReference(BackgroundProperty, "Backdrop");
+            SourceInitialized += (_, _) => host.ApplyTitleTheme(this);
             FontFamily = host.FontFamily;
             UseLayoutRounding = true;
             var plot = new TimePlot();
@@ -61,7 +84,8 @@ public partial class MainWindow
             Docked(Line((current, 0), (limits, 1)), Dock.Top, new Thickness(0, 0, 0, 12));
             Docked(detail, Dock.Bottom, new Thickness(0, 10, 0, 0));
             cover.Children.Add(host.Card(plot));
-            Content = PanelRoot = new Border { Background = Background, Child = cover };
+            Content = PanelRoot = new Border { Child = cover };
+            PanelRoot.SetResourceReference(Border.BackgroundProperty, "Backdrop");
             _refresh = () =>
             {
                 var s = history.Statistics().Single(x => x.Key == key);
@@ -72,7 +96,7 @@ public partial class MainWindow
                 limits.Text = $"最小 {Value(s.Minimum)}      最大 {Value(s.Maximum)}      平均 {Value(s.Average)}";
                 limits.ToolTip = limits.Text;
                 detail.Text = $"{s.Samples} 个有效样本    ·    " + (s.Current == null ? host.MissingReason(s) : s.Info.Detail);
-                plot.Update(history.Series(key), s, history.WindowSeconds, host.IsLive ? host._intervalMs / 1000.0 : 0);
+                plot.Update(host.PlotSeries(history, key), s, history.WindowSeconds);
             };
             RefreshPlot();
         }
@@ -83,7 +107,7 @@ public partial class MainWindow
     {
         private readonly Pen _grid = new(Divider, 1), _curve = new(Mint, 2);
         private MetricPoint[] _points = [];
-        private double _low, _high, _gap, _span;
+        private double _low, _high, _span;
         private int _precision;
         private string _unit = "";
         private double? _cursor;
@@ -95,18 +119,12 @@ public partial class MainWindow
             MouseLeave += (_, _) => { _cursor = null; InvalidateVisual(); };
         }
 
-        public void Update(MetricPoint[] points, MetricStatistic metric, int span, double interval)
+        public void Update(MetricPoint[] points, MetricStatistic metric, int span)
         {
             _points = points;
             _precision = metric.Decimals;
             _unit = metric.Unit;
             _span = points.Length < 2 ? span : Math.Clamp((points[^1].Time - points[0].Time).TotalSeconds, 1, span);
-            if (interval == 0 && points.Length > 1)
-            {
-                var gaps = points.Zip(points.Skip(1), (a, b) => (b.Time - a.Time).TotalSeconds).Order().ToArray();
-                interval = Math.Clamp(gaps[gaps.Length / 2], 1, 3);
-            }
-            _gap = interval * 1.8;
             _low = metric.Minimum ?? 0;
             _high = metric.Maximum ?? 1;
             double margin = Math.Max(Math.Pow(10, -_precision) * 2, (_high - _low) * .1);
@@ -147,7 +165,6 @@ public partial class MainWindow
             }
             Label(_unit, 0, 0, Blue);
             Point? previous = null;
-            DateTimeOffset previousTime = default;
             MetricPoint? nearest = null;
             foreach (var point in _points)
             {
@@ -155,11 +172,10 @@ public partial class MainWindow
                 if (_cursor is double cursor && (nearest == null ||
                     Math.Abs(pos.X - cursor) < Math.Abs(Position(nearest.Value).X - cursor))) nearest = point;
                 if (point.Value == null) { previous = null; continue; }
-                if (previous is Point last && (point.Time - previousTime).TotalSeconds <= _gap)
+                if (point.Connect && previous is Point last)
                     dc.DrawLine(_curve, last, pos);
                 else dc.DrawEllipse(Mint, null, pos, 2, 2);
                 previous = pos;
-                previousTime = point.Time;
             }
             if (previous is Point end) dc.DrawEllipse(Mint, null, end, 3.5, 3.5);
             if (nearest is MetricPoint focus)

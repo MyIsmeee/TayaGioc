@@ -46,7 +46,10 @@ public sealed record MetricStatistic(
         || Unit.Equals(query, StringComparison.OrdinalIgnoreCase);
 }
 
-public readonly record struct MetricPoint(DateTimeOffset Time, double? Value);
+public readonly record struct MetricPoint(DateTimeOffset Time, double? Value)
+{
+    public bool Connect { get; init; }
+}
 
 /// <summary>Single-threaded, in-memory window relative to the newest sample.</summary>
 public sealed partial class MetricHistory
@@ -216,11 +219,25 @@ public sealed partial class MetricHistory
         return _statistics = result.AsReadOnly();
     }
 
-    public MetricPoint[] Series(string key)
+    public MetricPoint[] Series(string key) => Series(key, TimeSpan.MaxValue);
+
+    public MetricPoint[] Series(string key, TimeSpan gapThreshold)
     {
         int index = Array.FindIndex(_csvColumns, c => c.Key == key);
         if (index < 0) throw new ArgumentException("未知传感器。", nameof(key));
-        return _frames.Select(row => new MetricPoint(row.Time, row.Values[index])).ToArray();
+        var points = new MetricPoint[_frames.Count];
+        int i = 0;
+        DateTimeOffset? previous = null;
+        foreach (var row in _frames)
+        {
+            var value = row.Values[index];
+            points[i++] = new(row.Time, value)
+            {
+                Connect = value.HasValue && previous is { } last && row.Time - last <= gapThreshold
+            };
+            previous = value.HasValue ? row.Time : null;
+        }
+        return points;
     }
 
     public string CsvHeader => "Time," + string.Join(',', _csvColumns.Select(c => c.Key));

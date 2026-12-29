@@ -119,11 +119,11 @@ public partial class MainWindow
         catch (Exception ex) when (ex is not OutOfMemoryException) { return false; }
     }
 
-    private void ApplyTitleTheme()
+    private void ApplyTitleTheme(Window? window = null)
     {
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000)) return;
         int enable = _light ? 0 : 1;
-        var handle = new WindowInteropHelper(this).Handle;
+        var handle = new WindowInteropHelper(window ?? this).Handle;
         if (handle != 0) DwmSetWindowAttribute(handle, 20, ref enable, sizeof(int));
     }
 
@@ -151,6 +151,7 @@ public partial class MainWindow
             plot.AnimationFps = _verifying ? 0 : _preferences.AnimationFps;
         }
         ApplyTitleTheme();
+        foreach (var graph in _graphs.Values) ApplyTitleTheme(graph);
         UpdateRail();
         if (AppearanceBar.Visibility == Visibility.Visible) FillAppearanceBar();
         Navigate(_page);

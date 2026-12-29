@@ -14,7 +14,8 @@ public partial class MainWindow
     private MetricHistory.Replay? _replay;
     private MetricLog? _log;
     private Task _logDrain = Task.CompletedTask;
-    private bool _closing, _replayTable;
+    private Task _exportDrain = Task.CompletedTask;
+    private bool _closing, _closeFailed, _replayTable;
 
     private string MonitorStatus() => $"每 {_intervalMs / 1000} 秒采样    ·    " +
         (_log == null ? "配置按需刷新" : $"正在写入 CSV    /    {_log.Frames} 帧");
@@ -33,16 +34,33 @@ public partial class MainWindow
 
     private async void FlushBeforeClose(object? sender, CancelEventArgs args)
     {
-        if (_log == null && _logDrain.IsCompleted) return;
+        if (_closing) { args.Cancel = true; return; }
+        if (_log == null && _logDrain.IsCompleted && _exportDrain.IsCompleted) return;
         args.Cancel = true;
-        if (_closing) return;
         _closing = true;
+        _closeFailed = false;
         IsEnabled = false;
         _timer.Stop();
+        _playback.Stop();
         FinishLog();
         Status.Text = "正在保存最近的采样…";
-        await _logDrain;
-        await Dispatcher.InvokeAsync(Close);
+        await Task.WhenAll(_logDrain, _exportDrain);
+        // Even a synchronous finish must unwind the original Closing event.
+        await Dispatcher.InvokeAsync(() =>
+        {
+            _closing = false;
+            if (!_closeFailed) { Close(); return; }
+            IsEnabled = true;
+            Status.Text = "保存失败，已取消关闭";
+            if (IsLive && IsVisible) _timer.Start();
+            Navigate(_page);
+        });
+    }
+
+    private void SaveFailed(int generation, string message)
+    {
+        if (_closing) _closeFailed = true;
+        if (generation == _generation || _closing) Warn(message);
     }
 
     private void RecordFrame()
@@ -61,10 +79,11 @@ public partial class MainWindow
 
     private async Task WatchLog(MetricLog log)
     {
+        int generation = _generation;
         try { await log.Completion; }
-        catch (Exception ex) { Warn("记录已停止，文件可能不完整 · " + ex.Message); }
+        catch (Exception ex) { SaveFailed(generation, "记录已停止，文件可能不完整 · " + ex.Message); }
         if (_log == log) _log = null;
-        if (IsLive && !_closing)
+        if (generation == _generation && IsLive && !_closing)
         {
             Status.Text = MonitorStatus();
             if (_page == 4) Navigate(4);
@@ -73,7 +92,7 @@ public partial class MainWindow
 
     private void ToggleLog()
     {
-        if (_history == null || !IsLive) return;
+        if (_closing || _history == null || !IsLive) return;
         if (_log != null)
         {
             FinishLog();
@@ -81,13 +100,15 @@ public partial class MainWindow
             return;
         }
         if (!_logDrain.IsCompleted) { Status.Text = "正在保存上次记录…"; return; }
+        if (_history.Count == 0) return;
+        int generation = _generation;
         var dialog = new SaveFileDialog
         {
             Filter = "传感器记录 (*.csv)|*.csv", DefaultExt = ".csv",
             FileName = $"TayaGioc-log-{DateTime.Now:yyyyMMdd-HHmmss}.csv",
             Title = "新建连续记录文件", OverwritePrompt = false
         };
-        if (dialog.ShowDialog(this) != true) return;
+        if (dialog.ShowDialog(this) != true || generation != _generation || _closing) return;
         if (File.Exists(dialog.FileName)) { Warn("请选择新的文件名，已有记录不会被覆盖。"); return; }
         _log = new MetricLog(dialog.FileName, _history);
         RecordFrame();
@@ -131,7 +152,7 @@ public partial class MainWindow
         SelectLink(_sources, (int)_mode);
         UpdateRail();
         Reload.IsEnabled = Save.IsEnabled = false;
-        Csv.IsEnabled = true;
+        Csv.IsEnabled = _exportDrain.IsCompleted;
         ModeText.Text = "离线回放";
         Subtitle.Text = $"{name}    /    {replay.Count} 帧";
         Stamp.Text = $"{replay.Start:yyyy-MM-dd HH:mm:ss}   –   {replay.End:yyyy-MM-dd HH:mm:ss}";

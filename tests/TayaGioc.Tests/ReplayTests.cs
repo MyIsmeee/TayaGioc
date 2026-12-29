@@ -32,6 +32,22 @@ internal static class ReplayTests
             "Missing sample and long interval both break the load curve");
         check(data.Trace(ReplayMetric.Temperature).Points.Select(p => p.Connect)
             .SequenceEqual([false, true, true, true, false]), "Independent series gaps");
+        data.History.SetWindow(300);
+        data.Seek(data.Count - 1);
+        check(data.History.Series("CpuPercent", data.GapThreshold).Where(p => p.Value.HasValue).Select(p => p.Connect)
+            .SequenceEqual(data.Trace(ReplayMetric.Load).Points.Select(p => p.Connect)),
+            "Window and timeline break at the same missing readings and pauses");
+        var uneven = MetricHistory.Replay.Parse(string.Join("\n", history.CsvHeader,
+            Row(0, 1, 70), Row(1, 2, 71), Row(2, 3, 72), Row(3, 4, 73),
+            Row(150, 5, 74), Row(150, 6, 75), Row(154, 7, 76), Row(158, 8, 77)));
+        uneven.History.SetWindow(10);
+        uneven.Seek(6);
+        check(uneven.GapThreshold == TimeSpan.FromSeconds(1.8) &&
+            uneven.History.Series("CpuTempC", uneven.GapThreshold).Select(p => p.Connect).SequenceEqual([false, true, false]) &&
+            !uneven.Trace(ReplayMetric.Temperature).Points[6].Connect,
+            "A short window with a duplicate timestamp and a four-second pause keeps the whole-file cadence");
+        check(uneven.History.Series("CpuTempC", TimeSpan.FromSeconds(4))[^1].Connect,
+            "An interval exactly at the threshold remains connected");
         var originalTrace = data.Trace(ReplayMetric.Load);
         data.Seek(1);
         check(data.CoreCount == 2 && data.CoreId(0) == (2, 10) && data.CoreId(1) == (0, 10) &&

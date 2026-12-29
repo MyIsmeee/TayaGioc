@@ -16,6 +16,7 @@ internal sealed record CpuSensors(double? Temperature, double? Ccd, double? Watt
 {
     public double? BusMHz { get; init; }
     public double? CorePowerW { get; init; }
+    public PlatformSnapshot? Platform { get; init; }
     public Dictionary<int, double> CcdTemperatures { get; init; } = [];
     public static CpuSensors Missing(string message) => new(null, null, null, null, [], message);
 }
@@ -53,10 +54,17 @@ internal static class SensorWorker
             var cpu = processors[0];
             cpu.Update();
             Thread.Sleep(1000); // Prime energy and effective-clock deltas.
-            while (Console.ReadLine() == "sample")
+            bool queried = false;
+            while (Console.ReadLine() is { } command && command is "sample" or "platform")
             {
                 cpu.Update();
                 var reading = Capture(cpu.Sensors);
+                if (command == "platform" && !queried && reading.Note.Length == 0)
+                {
+                    queried = true;
+                    try { reading = reading with { Platform = PlatformReader.Read(cpu.Name) }; }
+                    catch (Exception ex) when (ex is not OutOfMemoryException) { }
+                }
                 Send(reading);
                 if (reading.Note.Length != 0) break;
             }
@@ -126,6 +134,8 @@ internal sealed class SensorSession : IDisposable
 {
     private readonly CancellationTokenSource _stop = new();
     private readonly Task _reading;
+    private readonly TaskCompletionSource<PlatformSnapshot?> _platform = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private int _platformRequested;
     private readonly Func<int> _intervalMs;
     private readonly int _physicalCores;
     private volatile CpuSensors _current = CpuSensors.Missing("正在初始化 CPU 传感器…");
@@ -148,6 +158,12 @@ internal sealed class SensorSession : IDisposable
         _reading = Task.Run(() => Loop(_stop.Token));
     }
 
+    public Task<PlatformSnapshot?> QueryPlatformAsync()
+    {
+        Interlocked.Exchange(ref _platformRequested, 1);
+        return _platform.Task;
+    }
+
     private async Task Loop(CancellationToken stop)
     {
         var start = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "TayaGioc.exe"))
@@ -164,13 +180,16 @@ internal sealed class SensorSession : IDisposable
             running = process.Start();
             while (!stop.IsCancellationRequested)
             {
-                await process.StandardInput.WriteLineAsync("sample");
+                bool query = Interlocked.Exchange(ref _platformRequested, 0) != 0;
+                await process.StandardInput.WriteLineAsync(query ? "platform" : "sample");
                 var line = await process.StandardOutput.ReadLineAsync(stop).AsTask().WaitAsync(TimeSpan.FromSeconds(12), stop);
                 var data = line is null ? null : JsonSerializer.Deserialize<CpuSensors>(line);
                 if (data is null) throw new InvalidDataException();
+                if (query) _platform.TrySetResult(data.Platform);
                 Interlocked.Exchange(ref _observed, Environment.TickCount64);
                 _current = data with
                 {
+                    Platform = null,
                     CorePowerW = CpuDetails.TotalCoreWatts(_physicalCores, data.Cores.Select(c => (c.Number, c.Watts)))
                 };
                 if (data.Note.Length != 0) return;
@@ -181,6 +200,7 @@ internal sealed class SensorSession : IDisposable
         catch (Exception) { _current = CpuSensors.Missing("CPU 采集进程未响应，可刷新重试。"); }
         finally
         {
+            _platform.TrySetResult(null);
             if (running)
             {
                 try

@@ -15,7 +15,7 @@ public partial class MainWindow
         catch (Exception ex) when (ex is not OutOfMemoryException) { details = new(null, [], [], []); }
         if (generation != _generation || !IsLive) return;
         _cpuDetails = details;
-        if (_page == 1) Navigate(1);
+        if (_page == 1 || _page == 2 && SupportsPlatform) Navigate(_page);
     }
 
     private void CpuDetailsPage(Snapshot data)
@@ -35,6 +35,7 @@ public partial class MainWindow
             return;
         }
 
+        CpuPlatformPage(details);
         var signature = details.Signature;
         string identity = signature is null ? "CPUID 不可用" :
             $"{signature.Vendor}   {signature.Family:X2}h / {signature.Model:X2}h / {signature.Stepping}";

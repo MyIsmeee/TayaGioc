@@ -36,7 +36,7 @@ public partial class App : Application
             {
                 var index = Array.IndexOf(e.Args, "--verify");
                 var folder = e.Args.ElementAtOrDefault(index + 1);
-                await VerifyAsync(window, folder, e.Args.Contains("--minute") ? 60 : 4);
+                await VerifyAsync(window, folder, e.Args.Contains("--minute") ? 60 : 4, e.Args.Contains("--platform"));
                 Shutdown(0);
                 return;
             }
@@ -55,7 +55,7 @@ public partial class App : Application
     }
 
     // Render without showing a window. Safe in a non-interactive SSH session.
-    private static async Task VerifyAsync(MainWindow window, string? folder, int samples)
+    private static async Task VerifyAsync(MainWindow window, string? folder, int samples, bool platform)
     {
         if (folder != null) Directory.CreateDirectory(folder);
         int rendered = 0;
@@ -81,6 +81,12 @@ public partial class App : Application
             window.SampleNow();
         }
         await window.VerifyLogAsync(samples + 1);
+        if (platform)
+        {
+            Page(1, "query-platform", compact: true, focus: true);
+            Page(2, "query-channels", compact: true, focus: true);
+            await window.QueryPlatformAsync().WaitAsync(TimeSpan.FromSeconds(20));
+        }
         var machine = window.Current ?? throw new InvalidOperationException("No live snapshot.");
         if (machine.PhysicalCores == 0 || machine.Cores.Count != machine.PhysicalCores ||
             machine.Dimms.Count == 0 || !window.HasLoad)
@@ -95,6 +101,13 @@ public partial class App : Application
         for (int page = 0; page < Desktop.MainWindow.PageCount; page++) Page(page, $"live-{page}");
         foreach (int page in new[] { 2, 4 }) Page(page, $"compact-{page}", compact: true);
         foreach (int page in new[] { 1, 2, 3, 6 }) Page(page, $"details-{page}", true);
+        if (platform)
+        {
+            Page(1, "cpu-platform", focus: true);
+            Page(2, "ddr-channels", focus: true);
+            Page(1, "compact-platform", compact: true, focus: true);
+            Page(2, "compact-channels", compact: true, focus: true);
+        }
         if (window.FirmwareText() is { } text && folder != null)
             File.WriteAllText(Path.Combine(folder, "timings.txt"), text);
         if (window.ShowExpoComparison()) Page(2, "expo");
@@ -108,6 +121,11 @@ public partial class App : Application
         Page(4, "sensor-detail");
         Page(4, "sensor-compact", compact: true);
         window.PreviewAppearance("light", false);
+        if (platform)
+        {
+            Page(1, "light-platform", focus: true);
+            Page(2, "light-channels", focus: true);
+        }
         Page(0, "light-overview");
         Page(0, "compact-overview", compact: true);
         Page(4, "light-sensor");
@@ -116,6 +134,7 @@ public partial class App : Application
         window.PreviewAppearance("dark", false);
         var loadOk = window.HasLoad;
         var monitoring = window.CheckMonitoring(folder);
+        window.VerifyPlatform(platform);
         var csv = window.VerificationCsv();
         var replay = MetricHistory.Replay.Parse(csv);
         if (replay.History.ToCsv() != csv) throw new InvalidDataException("CSV did not round trip.");
@@ -145,10 +164,14 @@ public partial class App : Application
         window.VerifySensorTable();
         window.PreviewAppearance("dark", false);
         replay.Seek(replay.Count - 1);
-        Draw(window.PreviewGraph("CpuPercent"), new Size(720, 380), folder, "graph");
-        rendered++;
+        window.VerifyGraph((root, name) =>
+        {
+            Draw(root, new Size(720, 380), folder, name);
+            rendered++;
+        });
         window.LoadSample();
         if (window.HasLoad || !window.NoLiveData) throw new InvalidDataException("Live data leaked into sample mode.");
+        await window.VerifyCsvCloseAsync(folder, csv);
         var report = JsonSerializer.Serialize(new
         {
             machine.CpuName, machine.PhysicalCores, machine.LogicalCount,
@@ -159,7 +182,7 @@ public partial class App : Application
         if (folder != null) File.WriteAllText(Path.Combine(folder, "verification.json"), report);
         Console.WriteLine(report);
 
-        void Page(int page, string name, bool bottom = false, bool compact = false)
+        void Page(int page, string name, bool bottom = false, bool compact = false, bool focus = false)
         {
             window.Navigate(page);
             var root = window.FrameRoot;
@@ -169,6 +192,11 @@ public partial class App : Application
             root.UpdateLayout();
             window.Scroll.ScrollToVerticalOffset(bottom ? window.Scroll.ScrollableHeight : 0);
             root.UpdateLayout();
+            if (focus)
+            {
+                window.ScrollToPlatform();
+                root.UpdateLayout();
+            }
             Draw(root, size, folder, name);
             rendered++;
         }

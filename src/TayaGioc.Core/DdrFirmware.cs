@@ -37,10 +37,10 @@ public sealed record DdrExpo(int ClockMHz, int Cas, Ddr5Profile Profile)
     {
         if (clockMHz is < 1 or > 20000 || cas is < 1 or > 255 ||
             Ddr5Spd.ReadExpo(block, index) is not { AaNs: decimal aa } profile) return null;
-        // The stored clock period is quantized to whole picoseconds. A tAA may fall
-        // just below the selected CAS interval, but not an entire cycle away.
+        // Only tCK is compared with a 1 ps tolerance. Use the reported MHz, not
+        // the quantized tCK, to find the first whole cycle that satisfies tAA.
         if (Math.Abs(1_000_000m / clockMHz - profile.ClockPeriodPs) > 1m ||
-            Math.Abs(aa * clockMHz / 1000m - cas) >= 1m) return null;
+            decimal.Ceiling(aa * clockMHz / 1000m) != cas) return null;
         return new(clockMHz, cas, profile);
     }
 }
