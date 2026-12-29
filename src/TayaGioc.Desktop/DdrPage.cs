@@ -51,7 +51,7 @@ public partial class MainWindow
                     Navigate(2);
                 });
             }
-            if (firmware.Timings.Count > 0) Add("导出时序", ExportFirmware);
+            if (firmware.Timings.Count > 0) Add("导出时序", () => ExportTimings(null));
             for (int i = 0; i < firmware.Expo.Count; i++)
             {
                 int slot = i;
@@ -134,33 +134,41 @@ public partial class MainWindow
         panel.Children.Add(Note("差值 = 固件周期按 MCLK 换算的时间 − EXPO 档案最小时间。数值相近不能证明已启用该档案或系统稳定。"));
     }
 
-    internal string? FirmwareText()
+    private static string TimingText(int? mclkMHz, int? fclkMHz, IReadOnlyDictionary<string, int> timings)
     {
-        if (_modules?.Ddr is not { Timings.Count: > 0 } ddr) return null;
         var values = new Dictionary<string, int>();
-        if (ddr.MclkMHz is int mclk) values.Add("MCLK", mclk);
-        if (ddr.FclkMHz is int fclk) values.Add("FCLK", fclk);
-        foreach (var pair in ddr.Timings) values.Add(pair.Key, pair.Value);
+        if (mclkMHz is int mclk) values.Add("MCLK", mclk);
+        if (fclkMHz is int fclk) values.Add("FCLK", fclk);
+        foreach (var pair in timings) values.Add(pair.Key, pair.Value);
         string text = string.Join("\r\n", values.Select(p => FormattableString.Invariant($"{p.Key}={p.Value}"))) + "\r\n";
         var check = ParseTimings(text);
         if (check.Count != values.Count || values.Any(kv => check[kv.Key] != kv.Value))
-            throw new InvalidDataException("固件时序未通过导出格式校验。");
+            throw new InvalidDataException("时序未通过导出格式校验。");
         return text;
     }
 
-    private void ExportFirmware()
+    internal string? FirmwareText() => _modules?.Ddr is { Timings.Count: > 0 } ddr
+        ? TimingText(ddr.MclkMHz, ddr.FclkMHz, ddr.Timings) : null;
+
+    // Do not mix clocks or missing values from other sources into a UMC record.
+    private static string ChannelText(DdrChannel channel) => TimingText(channel.MclkMHz, null, channel.Timings);
+
+    private void ExportTimings(DdrChannel? channel)
     {
+        string source = channel == null ? "固件" : $"UMC {channel.Controller} · P{channel.State}";
+        string tag = channel == null ? "" : $"UMC{channel.Controller}-P{channel.State}-";
         var dialog = new SaveFileDialog
         {
-            Filter = "固件时序记录 (*.txt)|*.txt", DefaultExt = ".txt",
-            FileName = $"TayaGioc-timings-{DateTime.Now:yyyyMMdd-HHmmss}.txt", OverwritePrompt = true
+            Title = $"导出{source}时序", Filter = "时序记录 (*.txt)|*.txt", DefaultExt = ".txt",
+            FileName = $"TayaGioc-timings-{tag}{DateTime.Now:yyyyMMdd-HHmmss}.txt", OverwritePrompt = true
         };
         if (dialog.ShowDialog(this) != true) return;
         try
         {
-            if (FirmwareText() is not { } text) return;
+            var text = channel == null ? FirmwareText() : ChannelText(channel);
+            if (text == null) return;
             File.WriteAllText(dialog.FileName, text);
-            Status.Text = "已导出固件时钟与时序    ·    " + Path.GetFileName(dialog.FileName);
+            Status.Text = $"已导出{source}时钟与时序    ·    " + Path.GetFileName(dialog.FileName);
         }
         catch (Exception ex) { Warn("时序导出失败 · " + ex.Message); }
     }

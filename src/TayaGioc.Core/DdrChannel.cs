@@ -8,7 +8,7 @@ public sealed record DdrChannel(int Controller, int State, int ChipSelectMask, i
     public static DdrChannel? Read(int controller, Func<uint, uint?> read)
     {
         if (controller is < 0 or > 1) return null;
-        var samples = new List<(uint Offset, uint? Value)>(17);
+        var samples = new List<(uint Offset, uint? Value)>(25);
         uint? ReadField(uint offset)
         {
             var value = read(offset);
@@ -50,35 +50,56 @@ public sealed record DdrChannel(int Controller, int State, int ChipSelectMask, i
         timings["tRAS"] = ras;
         timings["tRC"] = rc;
 
-        void Optional(string key, uint? register, int shift, int max)
+        void Optional(string key, uint? cycles, uint max = uint.MaxValue)
         {
-            if (register is not uint word) return;
-            int cycles = (int)(word >> shift & 0xFF);
-            if (cycles > 0 && cycles <= max) timings[key] = cycles;
+            if (cycles is uint value && value > 0 && value <= max) timings[key] = (int)value;
         }
         var row = Sample(bank + 0x0C);
-        Optional("tRRDS", row, 0, 31);
-        Optional("tRRDL", row, 8, 31);
-        Optional("tRTP", row, 24, 31);
-        Optional("tFAW", Sample(bank + 0x10), 0, 127);
+        Optional("tRRDS", row & 0xFFu, 31);
+        Optional("tRRDL", (row >> 8) & 0xFFu, 31);
+        Optional("tRTP", row >> 24, 31);
+        Optional("tFAW", Sample(bank + 0x10) & 0xFFu, 127);
         var turnaround = Sample(bank + 0x14);
-        Optional("tWTRS", turnaround, 8, 31);
-        Optional("tWTRL", turnaround, 16, 127);
+        Optional("tWTRS", (turnaround >> 8) & 0xFFu, 31);
+        Optional("tWTRL", (turnaround >> 16) & 0xFFu, 127);
+        Optional("tWR", Sample(bank + 0x18) & 0xFFu, 254);
+
+        // Bits 31:30 are separate controls. The same-DIMM fields have different
+        // widths for reads and writes, so do not treat each byte as a timing.
+        var reads = Sample(bank + 0x20);
+        Optional("tRDRDSCL", (reads >> 24) & 0x3Fu);
+        Optional("tRDRDSC", (reads >> 16) & 0xFu);
+        Optional("tRDRDSD", (reads >> 8) & 0xFu);
+        Optional("tRDRDDD", reads & 0xFu);
+        var writes = Sample(bank + 0x24);
+        Optional("tWRWRSCL", (writes >> 24) & 0x3Fu);
+        Optional("tWRWRSC", (writes >> 16) & 0xFu);
+        Optional("tWRWRSD", (writes >> 8) & 0x3Fu);
+        Optional("tWRWRDD", writes & 0xFu);
+        var direction = Sample(bank + 0x28);
+        Optional("tRDWR", (direction >> 8) & 0x3Fu);
+        Optional("tWRRD", direction & 0xFu);
 
         // Empty chip selects may carry believable defaults. Only report a channel-wide
         // refresh timing when every enabled chip select supplied the same value.
-        var refresh = new List<uint?>(4);
+        var allBank = new List<uint?>(4);
+        var sameBank = new List<uint?>(4);
         for (int cs = 0; cs < 4; cs++)
-            if ((mask & (1 << cs)) != 0) refresh.Add(Sample(bank + 0x60 + (uint)cs * 4));
-        void Refresh(string key, int shift)
         {
-            if (refresh[0] is not uint firstRank) return;
-            uint cycles = (firstRank >> shift) & 0xFFFF;
-            if (cycles is >= 64 and <= 4095 && refresh.All(v => ((v >> shift) & 0xFFFFu) == cycles))
+            if ((mask & (1 << cs)) == 0) continue;
+            allBank.Add(Sample(bank + 0x60 + (uint)cs * 4));
+            sameBank.Add(Sample(bank + 0xC0 + (uint)cs * 4));
+        }
+        void Refresh(string key, List<uint?> words, int shift, uint fieldMask)
+        {
+            if (words[0] is not uint firstRank) return;
+            uint cycles = (firstRank >> shift) & fieldMask;
+            if (cycles is >= 64 and <= 4095 && words.All(v => ((v >> shift) & fieldMask) == cycles))
                 timings[key] = (int)cycles;
         }
-        Refresh("tRFC", 0);
-        Refresh("tRFC2", 16);
+        Refresh("tRFC", allBank, 0, 0xFFFF);
+        Refresh("tRFC2", allBank, 16, 0xFFFF);
+        Refresh("tRFCsb", sameBank, 0, 0x7FF);
 
         // Read back in reverse so both passes over the bank are bracketed by the
         // same P-state and topology. Discard a changing or torn snapshot as a unit.

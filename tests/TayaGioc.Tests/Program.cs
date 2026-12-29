@@ -207,6 +207,7 @@ Check(SnapshotComparison.Compare(ambiguous, ambiguous with { Dimms = [updated, s
     "Ambiguous slots compare as multisets");
 DisplayTests.Run(Check);
 ReplayTests.Run(Check);
+ReplayBaselineTests.Run(Check);
 StorageTests.Run(Check);
 await WorkbenchTests.Run(Check);
 CpuDetailsTests.Run(Check);

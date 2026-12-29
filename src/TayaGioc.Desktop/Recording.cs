@@ -15,7 +15,9 @@ public partial class MainWindow
     private MetricLog? _log;
     private Task _logDrain = Task.CompletedTask;
     private Task _exportDrain = Task.CompletedTask;
-    private bool _closing, _closeFailed, _replayTable;
+    private bool _closing, _closeFailed;
+    private enum ReplayView { Timeline, Statistics, Comparison }
+    private ReplayView _replayView;
 
     private string MonitorStatus() => $"每 {_intervalMs / 1000} 秒采样    ·    " +
         (_log == null ? "配置按需刷新" : $"正在写入 CSV    /    {_log.Frames} 帧");
@@ -24,7 +26,8 @@ public partial class MainWindow
     {
         _playback.Stop();
         _replay = null;
-        _replayTable = false;
+        _replayView = ReplayView.Timeline;
+        ResetBaseline();
         _statGroup = _statOffset = 0;
         _query = "";
         foreach (var graph in _graphs.Values.ToArray()) graph.Close();
@@ -145,6 +148,7 @@ public partial class MainWindow
         Current = null;
         _mode = DataMode.Replay;
         _replay = replay;
+        _replayName = name;
         _history = replay.History;
         _history.SetWindow(_windowSeconds);
         replay.Seek(replay.Count - 1);

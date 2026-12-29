@@ -131,10 +131,11 @@ public partial class App : Application
         Page(4, "light-sensor");
         window.PreviewAppearance("light", true, hide: true);
         Page(2, "compact-light", compact: true);
+        if (platform) Page(2, "dense-channels", compact: true, focus: true);
         window.PreviewAppearance("dark", false);
         var loadOk = window.HasLoad;
         var monitoring = window.CheckMonitoring(folder);
-        window.VerifyPlatform(platform);
+        window.VerifyPlatform(platform, folder);
         var csv = window.VerificationCsv();
         var replay = MetricHistory.Replay.Parse(csv);
         if (replay.History.ToCsv() != csv) throw new InvalidDataException("CSV did not round trip.");
@@ -159,9 +160,11 @@ public partial class App : Application
         Page(4, "compact-replay", compact: true);
         window.PreviewAppearance("light", false);
         Page(4, "light-replay");
+        var baseline = await window.VerifyBaselineAsync(folder, (name, compact) => Page(4, name, compact: compact));
         window.SelectStatGroup(3);
         Page(4, "replay-table");
         window.VerifySensorTable();
+        Page(4, "compact-table", compact: true);
         window.PreviewAppearance("dark", false);
         replay.Seek(replay.Count - 1);
         window.VerifyGraph((root, name) =>
@@ -169,7 +172,7 @@ public partial class App : Application
             Draw(root, new Size(720, 380), folder, name);
             rendered++;
         });
-        window.LoadSample();
+        await window.VerifyBaselineResetAsync();
         if (window.HasLoad || !window.NoLiveData) throw new InvalidDataException("Live data leaked into sample mode.");
         await window.VerifyCsvCloseAsync(folder, csv);
         var report = JsonSerializer.Serialize(new
@@ -177,7 +180,7 @@ public partial class App : Application
             machine.CpuName, machine.PhysicalCores, machine.LogicalCount,
             Dimms = machine.Dimms.Count, machine.PowerPlans,
             PagesRendered = rendered, LiveMetrics = loadOk, machine.Warnings, monitoring,
-            Replay = new { replay.Count, replay.LoadPeakPosition, replay.TemperaturePeakPosition }
+            Replay = new { replay.Count, replay.LoadPeakPosition, replay.TemperaturePeakPosition, Baseline = baseline }
         });
         if (folder != null) File.WriteAllText(Path.Combine(folder, "verification.json"), report);
         Console.WriteLine(report);

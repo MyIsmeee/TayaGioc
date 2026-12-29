@@ -54,7 +54,7 @@ public partial class MainWindow
         ScrollToPlatform();
     }
 
-    internal void VerifyPlatform(bool requested)
+    internal void VerifyPlatform(bool requested, string? folder)
     {
         if (!requested)
         {
@@ -66,6 +66,18 @@ public partial class MainWindow
             SmuSlots.Count != 6 || Cppc.Count != 6 || _platform.Channels.Select(c => c.Controller).Distinct().Count() != 2)
             throw new InvalidOperationException("Incomplete 9600X platform read. Check CPU identity, SMU, CPPC and both DDR5 channels. " +
                 _platform?.CpuNote + _platform?.MemoryNote);
+        if (ChannelFields.Length != 26 || ChannelFields.Distinct().Count() != ChannelFields.Length ||
+            new ChannelReading("tCL", null, null, null).Matches || new ChannelReading("tCL", 32, null, 32).Differs ||
+            !new ChannelReading("tCL", null, 32, 34).Differs || !new ChannelReading("tCL", 32, 32, 32).Matches)
+            throw new InvalidOperationException("Invalid channel comparison or layout.");
+        foreach (var channel in _platform.Channels)
+        {
+            var text = ChannelText(channel);
+            if (channel.Controller is < 0 or > 1 || channel.Timings.Keys.Except(ChannelFields).Any())
+                throw new InvalidOperationException("Unmapped UMC timing or controller.");
+            if (folder != null)
+                System.IO.File.WriteAllText(System.IO.Path.Combine(folder, $"timings-umc{channel.Controller}.txt"), text);
+        }
     }
 
     internal void ScrollToPlatform()

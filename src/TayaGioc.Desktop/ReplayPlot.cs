@@ -18,6 +18,7 @@ public partial class MainWindow
         private readonly Action<int>? _seek;
         private readonly double _low, _high;
         private DrawingGroup? _chart;
+        public (int First, int Last)? Selection { get; init; }
         private bool Large => _seek != null;
         private double Left => Large ? 37 : 4;
         private double Top => Large ? 9 : 4;
@@ -37,8 +38,12 @@ public partial class MainWindow
             {
                 Cursor = Cursors.Cross;
                 Focusable = true;
-                System.Windows.Automation.AutomationProperties.SetName(this,
-                    metric == ReplayMetric.Load ? "处理器负载时间轴" : "处理器温度时间轴");
+                System.Windows.Automation.AutomationProperties.SetName(this, metric switch
+                {
+                    ReplayMetric.Load => "处理器负载时间轴",
+                    ReplayMetric.PackagePower => "封装功耗时间轴",
+                    _ => "处理器温度时间轴"
+                });
             }
             _low = 0;
             _high = 100;
@@ -69,6 +74,17 @@ public partial class MainWindow
                 DrawHistory(background);
             }
             dc.DrawDrawing(_chart);
+            if (Selection is { } selection)
+            {
+                double left = X(_data.FractionAt(selection.First));
+                double right = X(_data.FractionAt(selection.Last));
+                dc.PushOpacity(.12);
+                dc.DrawRectangle(Mint, null, new Rect(left, Top, right - left, PlotHeight));
+                dc.Pop();
+                var edge = new Pen(Mint, 1.5);
+                dc.DrawLine(edge, new(left, Top), new(left, Top + PlotHeight));
+                dc.DrawLine(edge, new(right, Top), new(right, Top + PlotHeight));
+            }
             double x = X(_data.FractionAt(_data.Position));
             var guide = new Pen(Muted, 1) { DashStyle = DashStyles.Dash };
             dc.DrawLine(guide, new(x, Top - 3), new(x, Top + PlotHeight + 2));

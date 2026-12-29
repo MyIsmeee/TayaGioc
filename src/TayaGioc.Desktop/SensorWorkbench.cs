@@ -44,7 +44,7 @@ public partial class MainWindow
 
     internal void SelectStatGroup(int group)
     {
-        if (_replay != null) _replayTable = true;
+        if (_replay != null) _replayView = ReplayView.Statistics;
         _statGroup = group;
         _statOffset = 0;
         Navigate(4);
@@ -58,7 +58,7 @@ public partial class MainWindow
             _query = "";
             if (!IncludeMetric(metric)) _statGroup = 3;
         }
-        if (_replay != null) _replayTable = true;
+        if (_replay != null) _replayView = ReplayView.Statistics;
         _sensorKey = key;
         _sensorDetailsOpen = true;
         Navigate(4);
@@ -223,14 +223,20 @@ public partial class MainWindow
         var actions = new StackPanel { Orientation = Orientation.Horizontal };
         if (_replay != null)
         {
-            foreach (var (label, table) in new[] { ("时间轴", false), ("统计表", true) })
+            foreach (var (label, view) in new[] { ("时间轴", ReplayView.Timeline), ("统计表", ReplayView.Statistics),
+                ("区间对照", ReplayView.Comparison) })
             {
-                var choice = SmallButton(label, _replayTable == table);
+                var choice = SmallButton(label, _replayView == view);
                 choice.Margin = new Thickness(actions.Children.Count == 0 ? 0 : 5, 0, 0, 0);
-                choice.Click += (_, _) => { _replayTable = table; Navigate(4); };
+                choice.Click += async (_, _) => await SwitchReplayView(view);
                 actions.Children.Add(choice);
             }
-            if (!_replayTable)
+            if (_replayView == ReplayView.Comparison)
+            {
+                BaselinePage(_replay, actions);
+                return;
+            }
+            if (_replayView == ReplayView.Timeline)
             {
                 Section(actions);
                 Section(ReplayControls(_replay));
@@ -292,7 +298,12 @@ public partial class MainWindow
             DockPanel.SetDock(controls, Dock.Top);
             viewport.Children.Add(controls);
         }
-        Toolbar(Line((filters, 0), (field, 1), (actions, 0)));
+        if (_replay != null)
+        {
+            Toolbar(actions);
+            Toolbar(Line((filters, 0), (field, 1)));
+        }
+        else Toolbar(Line((filters, 0), (field, 1), (actions, 0)));
         if (_replay != null) Toolbar(ReplayControls(_replay));
         Toolbar(SamplingControls(history));
         var tableView = new SensorTableView(this, history);

@@ -27,16 +27,22 @@ public sealed partial class MetricHistory
                 History.Append(_rows[i]);
         }
 
-        public static Replay Open(string path)
+        public static Replay Open(string path) => Open(path, CancellationToken.None);
+
+        public static Replay Open(string path, CancellationToken token)
         {
+            token.ThrowIfCancellationRequested();
             using var file = File.OpenRead(path);
             if (file.Length > MaxBytes) throw new InvalidDataException("CSV 超过 32 MiB。");
             var bytes = new byte[(int)file.Length];
             file.ReadExactly(bytes);
-            return Parse(new UTF8Encoding(false, true).GetString(bytes));
+            token.ThrowIfCancellationRequested();
+            return Parse(new UTF8Encoding(false, true).GetString(bytes), token);
         }
 
-        public static Replay Parse(string content)
+        public static Replay Parse(string content) => Parse(content, CancellationToken.None);
+
+        private static Replay Parse(string content, CancellationToken token)
         {
             if (content.Length > MaxBytes || Encoding.UTF8.GetByteCount(content) > MaxBytes)
                 throw new InvalidDataException("CSV 超过 32 MiB。");
@@ -44,9 +50,15 @@ public sealed partial class MetricHistory
             string header = reader.ReadLine()?.TrimStart('\uFEFF') ?? "";
             if (header.Length is 0 or > 65536) throw new InvalidDataException("缺少有效 CSV 表头。");
             var replay = new Replay(header);
-            while (reader.ReadLine() is string line) replay.AddLine(line);
+            while (reader.ReadLine() is string line)
+            {
+                token.ThrowIfCancellationRequested();
+                replay.AddLine(line);
+            }
             if (replay.Count == 0) throw new InvalidDataException("CSV 中没有采样数据。");
+            token.ThrowIfCancellationRequested();
             replay.IndexTimeline();
+            token.ThrowIfCancellationRequested();
             replay.Seek(replay.Count - 1);
             return replay;
         }
