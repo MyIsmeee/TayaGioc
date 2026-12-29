@@ -1,0 +1,69 @@
+<Window x:Class="TayaGioc.Desktop.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="TayaGioc" Width="1180" Height="808" MinWidth="880" MinHeight="540"
+        WindowStartupLocation="CenterScreen" Background="#0E131C"
+        FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="14" UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="ClearType">
+  <Grid x:Name="FrameRoot" Background="#0E131C">
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="196"/>
+      <ColumnDefinition/>
+    </Grid.ColumnDefinitions>
+    <Border Background="#121924" BorderBrush="#242E3D" BorderThickness="0,0,1,0" Padding="14,23,14,18">
+      <Grid>
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <StackPanel Orientation="Horizontal" Margin="9,3,0,35">
+          <Path Fill="#5FE6C1" VerticalAlignment="Center" Data="M0 1 L30 1 L26 8 L4 8 Z M6 12 L14 12 L14 31 L6 24 Z M18 12 L25 12 L18 23 Z"/>
+          <TextBlock Text="TayaGioc" FontSize="22" FontWeight="Bold" Margin="10,0,0,3"/>
+        </StackPanel>
+        <StackPanel Grid.Row="1">
+          <TextBlock Text="工作区" Foreground="#8597AD" FontSize="12" Margin="14,0,0,10"/>
+          <StackPanel x:Name="Navigation"/>
+        </StackPanel>
+        <StackPanel Grid.Row="2">
+          <TextBlock Text="数据来源" Foreground="#8597AD" FontSize="12" Margin="14,0,0,9"/>
+          <StackPanel x:Name="Sources"/>
+          <Border BorderThickness="0,1,0,0" BorderBrush="#273140" Margin="10,19,10,0" Padding="3,14,3,0">
+            <DockPanel>
+              <TextBlock Text="v0.1.0" FontSize="12" Foreground="{StaticResource Quiet}"/>
+              <TextBlock Text="只读模式" HorizontalAlignment="Right" Foreground="{StaticResource Quiet}" FontSize="12"/>
+            </DockPanel>
+          </Border>
+        </StackPanel>
+      </Grid>
+    </Border>
+    <Grid Grid.Column="1" Margin="28,24,28,17">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition/>
+        <RowDefinition Height="Auto"/>
+      </Grid.RowDefinitions>
+      <DockPanel Margin="0,0,0,21">
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+          <Button x:Name="Reload" Click="Refresh_Click" Margin="0,0,9,0" ToolTip="重新检测本机硬件"/>
+          <Button x:Name="Save" Click="Export_Click" Background="#5FE6C1" BorderBrush="#5FE6C1" Foreground="#0C2423" FontWeight="SemiBold"/>
+        </StackPanel>
+        <StackPanel>
+          <StackPanel Orientation="Horizontal">
+            <TextBlock x:Name="PageTitle" Text="硬件总览" FontSize="25" FontWeight="SemiBold"/>
+            <Border Background="#15332F" CornerRadius="6" Margin="13,0,0,0" Padding="9,4" VerticalAlignment="Center">
+              <TextBlock x:Name="ModeText" Foreground="{StaticResource Accent}" FontSize="12" Text="正在读取"/>
+            </Border>
+          </StackPanel>
+          <TextBlock x:Name="Subtitle" Foreground="{StaticResource Quiet}" FontSize="13" Margin="1,5,18,0"/>
+        </StackPanel>
+      </DockPanel>
+      <Border Grid.Row="1" x:Name="Notice" Visibility="Collapsed" Background="#362F21" Padding="13,10" CornerRadius="8" Margin="0,0,0,14">
+        <TextBlock x:Name="NoticeText" FontSize="13" TextWrapping="Wrap" Foreground="#F6CA85" MaxHeight="62"/>
+      </Border>
+      <ScrollViewer Grid.Row="2" x:Name="Scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+        <StackPanel x:Name="Body"/>
+      </ScrollViewer>
+      <DockPanel Grid.Row="3" Margin="1,15,0,0">
+        <TextBlock x:Name="Stamp" DockPanel.Dock="Right" FontSize="12" Foreground="#8497AE"/>
+        <TextBlock x:Name="Status" FontSize="12" Foreground="#92A4BA" Margin="0,0,12,0"/>
+      </DockPanel>
+    </Grid>
+  </Grid>
+</Window>

@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/TayaGioc.Core/TayaGioc.Core.csproj" />
+    <None Include="../../samples/demo.json" Link="demo.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

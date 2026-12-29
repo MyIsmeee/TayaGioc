@@ -1,0 +1,156 @@
+{
+  "capturedOn": "2026-01-01",
+  "inventory": {
+    "schemaVersion": 1,
+    "hardwareWrites": "not_evaluated",
+    "os": {
+      "status": "observed",
+      "data": [
+        {
+          "Caption": "Windows 11",
+          "BuildNumber": "26100"
+        }
+      ]
+    },
+    "cpu": {
+      "status": "observed",
+      "data": [
+        {
+          "Name": "AMD Ryzen 5 7600X 6-Core Processor",
+          "SocketDesignation": "AM5",
+          "NumberOfCores": 6,
+          "NumberOfLogicalProcessors": 12
+        }
+      ]
+    },
+    "board": {
+      "status": "observed",
+      "data": [
+        {
+          "Manufacturer": "Demo",
+          "Product": "B650"
+        }
+      ]
+    },
+    "firmware": {
+      "status": "observed",
+      "data": [
+        {
+          "SMBIOSBIOSVersion": "Demo 1.0"
+        }
+      ]
+    },
+    "power": {
+      "status": "observed",
+      "data": [
+        {
+          "IsActive": true
+        },
+        {
+          "IsActive": false
+        }
+      ]
+    },
+    "whea": {
+      "status": "observed",
+      "data": [
+        "Microsoft-Windows-WHEA-Logger"
+      ]
+    },
+    "amd": {
+      "acpiInstances": {
+        "status": "observed",
+        "data": [
+          {
+            "Active": true
+          }
+        ]
+      },
+      "dimmInventory": {
+        "status": "observed",
+        "data": [
+          {
+            "BankLabel": "Channel A",
+            "DeviceLocator": "DIMM 0",
+            "Manufacturer": "Demo",
+            "PartNumber": "DDR5-5600-TEST",
+            "Capacity": 8589934592,
+            "ConfiguredClockSpeed": 5200,
+            "SMBIOSMemoryType": 34,
+            "ConfiguredVoltage": 1100
+          },
+          {
+            "BankLabel": "Channel B",
+            "DeviceLocator": "DIMM 0",
+            "Manufacturer": "Demo",
+            "PartNumber": "DDR5-5600-TEST",
+            "Capacity": 8589934592,
+            "ConfiguredClockSpeed": 5200,
+            "SMBIOSMemoryType": 34,
+            "ConfiguredVoltage": 1100
+          }
+        ]
+      }
+    }
+  },
+  "topology": {
+    "physicalCores": 6,
+    "logicalCount": 12,
+    "cores": [
+      {
+        "Group": 0,
+        "WindowsCore": 0,
+        "LogicalProcessors": [
+          0,
+          1
+        ],
+        "CacheIndex": 0
+      },
+      {
+        "Group": 0,
+        "WindowsCore": 2,
+        "LogicalProcessors": [
+          2,
+          3
+        ],
+        "CacheIndex": 0
+      },
+      {
+        "Group": 0,
+        "WindowsCore": 4,
+        "LogicalProcessors": [
+          4,
+          5
+        ],
+        "CacheIndex": 0
+      },
+      {
+        "Group": 0,
+        "WindowsCore": 6,
+        "LogicalProcessors": [
+          6,
+          7
+        ],
+        "CacheIndex": 0
+      },
+      {
+        "Group": 0,
+        "WindowsCore": 8,
+        "LogicalProcessors": [
+          8,
+          9
+        ],
+        "CacheIndex": 0
+      },
+      {
+        "Group": 0,
+        "WindowsCore": 10,
+        "LogicalProcessors": [
+          10,
+          11
+        ],
+        "CacheIndex": 0
+      }
+    ]
+  }
+}

@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/TayaGioc.Core/TayaGioc.Core.csproj" />
+    <Project Path="src/TayaGioc.Windows/TayaGioc.Windows.csproj" />
+    <Project Path="src/TayaGioc.Desktop/TayaGioc.Desktop.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/TayaGioc.Tests/TayaGioc.Tests.csproj" />
+  </Folder>
+</Solution>

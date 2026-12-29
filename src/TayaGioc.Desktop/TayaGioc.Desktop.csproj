@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>TayaGioc</AssemblyName>
+    <RootNamespace>TayaGioc.Desktop</RootNamespace>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../TayaGioc.Core/TayaGioc.Core.csproj" />
+    <ProjectReference Include="../TayaGioc.Windows/TayaGioc.Windows.csproj" />
+    <EmbeddedResource Include="../../samples/demo.json" LogicalName="TayaGioc.Sample" />
+  </ItemGroup>
+</Project>

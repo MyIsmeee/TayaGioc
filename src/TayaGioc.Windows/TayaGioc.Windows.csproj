@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0-windows</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../TayaGioc.Core/TayaGioc.Core.csproj" />
+    <Compile Include="../../tools/CpuTopology.cs" Link="Probes/CpuTopology.cs" />
+  </ItemGroup>
+</Project>

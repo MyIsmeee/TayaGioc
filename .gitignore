@@ -1,0 +1,18 @@
+**/bin/
+**/obj/
+.vs/
+artifacts/
+*.user
+*.suo
+.env
+.env.*
+*.pfx
+*.key
+*.local.json
+/TestResults/
+# Local research notes and per-device exports
+/docs/*.md
+/samples/*
+!/samples/demo.json
+/TayaGioc-*.json
+/snapshots/

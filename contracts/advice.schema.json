@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "TayaGioc offline advisory response v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "snapshotId",
+    "decision",
+    "candidateId",
+    "evidenceIds",
+    "explanation"
+  ],
+  "properties": {
+    "version": {
+      "type": "integer",
+      "enum": [
+        1
+      ]
+    },
+    "snapshotId": {
+      "type": "string",
+      "pattern": "^s_[a-z0-9]{8,32}$"
+    },
+    "decision": {
+      "type": "string",
+      "enum": [
+        "recommend",
+        "collect",
+        "stop"
+      ]
+    },
+    "candidateId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^c_[a-z0-9]{1,32}$"
+    },
+    "evidenceIds": {
+      "type": "array",
+      "maxItems": 8,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^e_[a-z0-9]{1,32}$"
+      }
+    },
+    "explanation": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 600
+    }
+  },
+  "if": {
+    "properties": {
+      "decision": {
+        "const": "recommend"
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "candidateId": {
+        "type": "string"
+      },
+      "evidenceIds": {
+        "minItems": 1
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "candidateId": {
+        "type": "null"
+      }
+    }
+  }
+}

@@ -1,0 +1,233 @@
+using System.Globalization;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Microsoft.Win32;
+using TayaGioc.Core;
+using TayaGioc.Windows;
+
+namespace TayaGioc.Desktop;
+
+public partial class MainWindow : Window
+{
+    private enum DataMode { Live, Sample, File }
+    private static readonly string[] Titles = ["硬件总览", "处理器核心", "内存信息", "系统与主板"];
+    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private LoadSampler _sampler = new();
+    private readonly LoadTrace _cpuChart = new("#5FE6C1");
+    private readonly LoadTrace _memoryChart = new("#8EAFFF");
+    private readonly TextBlock _cpuValue = ValueLabel();
+    private readonly TextBlock _memoryValue = ValueLabel();
+    private readonly List<Button> _tabs = [];
+    private readonly List<Button> _sources = [];
+    private int _page;
+    private DataMode _mode;
+    private bool _reading;
+    internal Snapshot? Current { get; private set; }
+    internal bool HasLoad { get; private set; }
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        Width = Math.Min(Width, SystemParameters.WorkArea.Width);
+        Height = Math.Min(Height, SystemParameters.WorkArea.Height);
+        string[] icons = ["\uE80F", "\uE950", "\uE7F1", "\uE9F5"];
+        for (int i = 0; i < Titles.Length; i++)
+        {
+            int index = i;
+            _tabs.Add(AddLink(Navigation, icons[i], Titles[i], () => Navigate(index)));
+        }
+        _sources.Add(AddLink(Sources, "\uE7F4", "检测本机", async () => await LoadLiveAsync()));
+        _sources.Add(AddLink(Sources, "\uE8B7", "内置样本", LoadSample));
+        _sources.Add(AddLink(Sources, "\uE8E5", "打开快照", Import));
+        Reload.Content = LabelWithIcon("\uE72C", "刷新");
+        Save.Content = LabelWithIcon("\uE74E", "导出快照");
+        Save.IsEnabled = false;
+        _timer.Tick += (_, _) => SampleNow();
+        Closed += (_, _) => _timer.Stop();
+        SourceInitialized += (_, _) =>
+        {
+            if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000)) return;
+            int enable = 1;
+            DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, 20, ref enable, sizeof(int));
+        };
+        Navigate(0);
+    }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(nint window, int attribute, ref int value, int size);
+
+    private Button AddLink(Panel panel, string glyph, string caption, Action action)
+    {
+        var button = new Button { Content = LabelWithIcon(glyph, caption), Style = (Style)FindResource("Navigation") };
+        System.Windows.Automation.AutomationProperties.SetName(button, caption);
+        button.Click += (_, _) => action();
+        panel.Children.Add(button);
+        return button;
+    }
+
+    private static StackPanel LabelWithIcon(string icon, string caption)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        row.Children.Add(new TextBlock { Style = null, Text = icon, FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
+            FontSize = 16, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center });
+        row.Children.Add(new TextBlock { Style = null, Text = caption, VerticalAlignment = VerticalAlignment.Center });
+        return row;
+    }
+
+    private static void SelectLink(List<Button> buttons, int index)
+    {
+        for (int i = 0; i < buttons.Count; i++)
+        {
+            var selected = i == index;
+            buttons[i].Background = selected ? Paint("#193834") : Brushes.Transparent;
+            buttons[i].Foreground = selected ? Mint : Muted;
+            buttons[i].FontWeight = selected ? FontWeights.SemiBold : FontWeights.Normal;
+        }
+    }
+
+    internal void Navigate(int page)
+    {
+        _page = page;
+        PageTitle.Text = Titles[page];
+        SelectLink(_tabs, page);
+        Scroll.ScrollToTop();
+        Body.Children.Clear();
+        if (Current is not { } data)
+        {
+            Body.Children.Add(Text(_reading ? "正在读取本机配置…" : "可检测本机、打开快照或查看内置样本。", 15, Muted));
+            return;
+        }
+        // Load history stays alive when moving between pages.
+        Detach(_cpuChart, _memoryChart, _cpuValue, _memoryValue);
+        switch (page)
+        {
+            case 0: Overview(data); break;
+            case 1: CpuPage(data); break;
+            case 2: MemoryPage(data); break;
+            case 3: SystemPage(data); break;
+        }
+    }
+
+    private static void Detach(params FrameworkElement[] elements)
+    {
+        foreach (var element in elements)
+            if (element.Parent is Panel parent) parent.Children.Remove(element);
+    }
+
+    internal async Task LoadLiveAsync(bool throwOnError = false)
+    {
+        if (_reading) return;
+        _reading = true;
+        Reload.IsEnabled = Save.IsEnabled = Sources.IsEnabled = false;
+        Status.Text = "正在读取处理器、内存和系统配置…";
+        if (Current is null) Navigate(_page);
+        try
+        {
+            var snapshot = await Task.Run(MachineReader.Capture).WaitAsync(TimeSpan.FromSeconds(30));
+            if (!Dispatcher.HasShutdownStarted) Display(snapshot, DataMode.Live);
+        }
+        catch (Exception ex) when (!throwOnError)
+        {
+            Warn(ex is TimeoutException ? "硬件查询超时，请稍后重试。" : $"本机检测失败 · {ex.Message}");
+            Status.Text = Current is null ? "可查看内置样本" : "保留上次成功读取的配置";
+        }
+        finally
+        {
+            _reading = false;
+            Sources.IsEnabled = true;
+            Reload.IsEnabled = Current is null || _mode == DataMode.Live;
+            Save.IsEnabled = Current != null;
+            if (Current is null) { ModeText.Text = "读取失败"; Navigate(_page); }
+        }
+    }
+
+    internal void LoadSample() => Display(App.Sample(), DataMode.Sample);
+
+    private void Display(Snapshot data, DataMode mode)
+    {
+        SnapshotCodec.Validate(data);
+        bool live = mode == DataMode.Live;
+        _timer.Stop();
+        if (!live || _mode != DataMode.Live)
+        {
+            _cpuChart.Reset();
+            _memoryChart.Reset();
+            _sampler = new LoadSampler();
+            HasLoad = false;
+            _cpuValue.Text = _memoryValue.Text = "—";
+        }
+        Current = data;
+        _mode = mode;
+        SelectLink(_sources, (int)mode);
+        ModeText.Text = mode switch { DataMode.Live => "本机监测", DataMode.Sample => "模拟数据", _ => "本地快照" };
+        Subtitle.Text = string.Join("   /   ", new[] { ShortCpu(data.CpuName), data.Board }.Where(x => !string.IsNullOrWhiteSpace(x)));
+        var when = DateTimeOffset.TryParse(data.CapturedOn, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var time)
+            ? time.ToLocalTime().ToString(live ? "yyyy-MM-dd  HH:mm:ss" : "yyyy-MM-dd") : "未知";
+        Stamp.Text = "配置采集   " + when;
+        Save.IsEnabled = true;
+        Reload.IsEnabled = live;
+        Status.Text = live ? "负载每秒更新    ·    配置按需刷新" : "查看已保存的配置    ·    实时采样已暂停";
+        Warn(string.Join("  ·  ", data.Warnings));
+        Navigate(_page);
+        if (live)
+        {
+            SampleNow();
+            if (IsVisible) _timer.Start();
+        }
+    }
+
+    internal void SampleNow()
+    {
+        if (Current is null || _mode != DataMode.Live) return;
+        var sample = _sampler.Read();
+        HasLoad = sample.CpuPercent.HasValue && sample.MemoryPercent.HasValue;
+        _cpuValue.Text = Percent(sample.CpuPercent);
+        _memoryValue.Text = Percent(sample.MemoryPercent);
+        _cpuChart.Push(sample.CpuPercent);
+        _memoryChart.Push(sample.MemoryPercent);
+    }
+
+    private static string Percent(double? value) => value is double percent ? $"{percent:F1}%" : "—";
+
+    private void Warn(string message)
+    {
+        NoticeText.Text = message;
+        NoticeText.ToolTip = message;
+        Notice.Visibility = string.IsNullOrEmpty(message) ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private async void Refresh_Click(object sender, RoutedEventArgs e) => await LoadLiveAsync();
+
+    private void Import()
+    {
+        var dialog = new OpenFileDialog { Filter = "硬件快照 (*.json)|*.json", CheckFileExists = true };
+        if (dialog.ShowDialog(this) != true) return;
+        try
+        {
+            using var file = File.OpenRead(dialog.FileName);
+            if (file.Length > 2 * 1024 * 1024) throw new InvalidDataException("快照文件超过 2 MiB。");
+            using var reader = new StreamReader(file);
+            Display(SnapshotCodec.Parse(reader.ReadToEnd()), DataMode.File);
+        }
+        catch (Exception ex) { Warn($"快照未载入 · {ex.Message}"); }
+    }
+
+    private void Export_Click(object sender, RoutedEventArgs e)
+    {
+        if (Current == null) return;
+        var dialog = new SaveFileDialog { Filter = "硬件快照 (*.json)|*.json", DefaultExt = ".json",
+            FileName = $"TayaGioc-{DateTime.Now:yyyyMMdd-HHmmss}.json", OverwritePrompt = true };
+        if (dialog.ShowDialog(this) != true) return;
+        try
+        {
+            File.WriteAllText(dialog.FileName, SnapshotCodec.Serialize(Current));
+            Status.Text = $"已导出硬件配置    ·    {Path.GetFileName(dialog.FileName)}";
+        }
+        catch (Exception ex) { Warn($"导出失败 · {ex.Message}"); }
+    }
+}
