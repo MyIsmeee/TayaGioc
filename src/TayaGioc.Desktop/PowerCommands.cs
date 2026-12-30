@@ -3,6 +3,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Unicode;
 using TayaGioc.Core;
+using TayaGioc.Windows;
 
 namespace TayaGioc.Desktop;
 
@@ -21,6 +22,10 @@ internal static class PowerCommands
     public static async Task<int> RunAsync(string[] args)
     {
         string command = args[0].ToLowerInvariant();
+        if (args is ["--power-idle-probe", var idle] && !string.IsNullOrWhiteSpace(idle) &&
+            !idle.StartsWith("-", StringComparison.Ordinal))
+            return await Task.Factory.StartNew(() => Survey(idle), CancellationToken.None,
+                TaskCreationOptions.LongRunning, TaskScheduler.Default);
         if (args is ["--power-counter-probe" or "--power-slot-probe", var output] &&
             !string.IsNullOrWhiteSpace(output) && !output.StartsWith("-", StringComparison.Ordinal))
             return await Task.Factory.StartNew(() => CoreProbeReader.Run(output, command == "--power-slot-probe"),
@@ -34,7 +39,7 @@ internal static class PowerCommands
             "--power-template" or "--power-probe-reference" => 4,
             "--power-analysis" or "--power-probe-template" or "--power-core-map" or "--power-core-baseline" => 3,
             "--power-counters" or "--power-slots" or "--power-core-slots" => 3,
-            "--power-core-quality" => 3,
+            "--power-core-quality" or "--power-idle" => 3,
             "--power-timeline" when args.Length is 3 or 4 => args.Length,
             "--power-phases" or "--power-edc" when args.Length is >= 4 and <= 18 && args.Length % 2 == 0 => args.Length,
             "--power-response" or "--power-controls" when args.Length >= 4 && args.Length <= 2 + 2 * PowerResponse.MaxRuns &&
@@ -53,6 +58,8 @@ internal static class PowerCommands
                 "      --power-slots 槽位原码.json 新报告.json\n" +
                 "      --power-core-slots 单核原码.json 新报告.json\n" +
                 "      --power-core-quality 单核原码.json 新报告.json\n" +
+                "      --power-idle 空闲原码.json 新报告.json\n" +
+                "实机读取：--power-idle-probe 新原码.json（含进程名）\n" +
                 "实机读取：--power-counter-probe 或 --power-slot-probe 后接新原码.json\n" +
                 "      --power-timeline probe.json [phase.json 或 edc.json] 新报告.json\n" +
                 "      --power-edc probe.json edc.json [更多成对文件] 新报告.json\n" +
@@ -81,6 +88,7 @@ internal static class PowerCommands
                     "--power-slots" => CoreSlots.Open(args[1]),
                     "--power-core-slots" => TrialSlots(CoreTrialFile.Open(args[1])),
                     "--power-core-quality" => CoreWorkspace.Open(args[1]).Analysis(),
+                    "--power-idle" => IdleSurvey.Open(args[1]),
                     "--power-timeline" => PowerTimeline.Open(args[1], args.Length == 4 ? args[2] : null),
                     "--power-response" => PowerResponse.Analyze(args[1..^1]),
                     "--power-controls" => PowerControls.Analyze(args[1..^1]),
@@ -116,6 +124,23 @@ internal static class PowerCommands
     {
         SourceSha256 = file.Sha256, Baseline = SingleCoreBaseline.Analyze(file.Trial)
     };
+
+    private static int Survey(string path)
+    {
+        try
+        {
+            using var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            Console.WriteLine("开始约两分钟的空闲采样，文件含进程名。");
+            JsonSerializer.Serialize(file, IdleReader.Capture());
+            file.Flush(true);
+            return 0;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Console.Error.WriteLine("未完成空闲采样 · " + ex.Message);
+            return 1;
+        }
+    }
 
     private static int Probe(string path, bool split, bool includeEmi)
     {

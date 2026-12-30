@@ -68,6 +68,21 @@ dotnet .\TayaGioc.dll --power-core-slots trial.json trial-slots.json
 
 原码与分析文件均独立保存。输入限 UTF-8、2 MiB。报告保留原文件 SHA-256。采集或分析失败返回 1，参数数量错误返回 2。成功返回 0 只说明命令完成，判据通过情况和排除原因须查看报告。
 
+## 只读空闲监测
+
+在单组、六核十二线程的 Windows 机器上，从发布目录运行以下命令。第一条约两分钟，只读系统计时和进程信息，不访问 PM 或 EMI，不启动负载。第二条离线重算。两条都要指定新文件。**原码和报告含进程名**，分享前请检查。
+
+```powershell
+dotnet .\TayaGioc.dll --power-idle-probe idle.json
+dotnet .\TayaGioc.dll --power-idle idle.json idle-report.json
+```
+
+[采样器](src/TayaGioc.Windows/IdleReader.cs)从 Windows 拓扑取得同核两条 LP，每 250 ms 计划读取一次[逐 LP 计时](https://learn.microsoft.com/en-us/windows/win32/api/winternl/nf-winternl-ntquerysysteminformation)，共 481 次。错过的时点跳过并计数。[报告](src/TayaGioc.Core/IdleSurvey.cs)保留 UTF-8 原码（上限 2 MiB）的 SHA-256。
+
+- `WakeDelayMs` 是读取开始相对计划时点的延迟，按最近秩列出 P50、P95、P99 和最大值，包含定时器和调度开销。漏点、时长偏离超过 20%、端点读取超过 10 ms 或任一 LP 计时无效的区间留空。
+- `Processors` 按[前窗判据](#单线程基线与干扰)检查目标、同胞和合计忙时。`LongestQuietMs` 累计连续合格短窗的实测时长。`QuietFull` 用相距五个周期的端点重算约 1.25 秒的完整窗。`Predictions` 列出连续 1、2、4 个安静短窗后，紧接的完整窗有多少次可判读、多少次仍安静。相邻预测会重叠，不能作为独立重复测量。
+- `Sources` 仅列首尾都能按进程 ID、创建时间和名称匹配的 CPU 时间增量前 12 项及采样进程本身，按各自时段计算，单条 LP 为 100%。不保存进程 ID、路径或命令行。无法读取或匹配的进程按首尾分别计数。短命进程可能完全漏掉，无法据此定位某条 LP 的抢占者。
+
 ## 单核实验
 
 从「数据来源 → 单核实验」打开工作区，或在发布目录用 `TayaGioc.exe --core-trial` 直接查看模拟数据。追加文件路径可打开 9600X B0 单线程实验原码。工作区不启动负载，不改变处理器页的编号。普通 EMI 导出、配置快照和[两个只读探针](#分核能量与-smu-槽位)均缺少逐次绑定与工作记录，不能代替单核实验原码。
