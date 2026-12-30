@@ -8,15 +8,16 @@ namespace TayaGioc.Desktop;
 
 public partial class MainWindow
 {
-    private enum ExperimentView { Power, Difference, Exceptions }
+    private enum ExperimentView { Power, Difference, Exceptions, Phase }
     private PowerExperiment? _experiment;
+    private PowerPhases.Review? _phase;
     private CancellationTokenSource? _readingExperiment;
     private ExperimentView _experimentView;
     private int _experimentIndex;
 
     private void AddExperimentTabs()
     {
-        string[] titles = ["供电实验", "候选差值", "异常帧"];
+        string[] titles = ["供电实验", "候选差值", "异常帧", "相位对照"];
         foreach (var (index, title) in titles.Index())
         {
             var button = new Button { Content = title, Style = (Style)FindResource("PageTab") };
@@ -27,6 +28,13 @@ public partial class MainWindow
 
     private void SelectExperimentView(ExperimentView view)
     {
+        if (view == ExperimentView.Phase && _phase == null)
+        {
+            var dialog = new OpenFileDialog { Title = "关联当前 v2 报告的固定相位记录",
+                Filter = "相位记录 (*.json)|*.json", CheckFileExists = true };
+            if (dialog.ShowDialog(this) == true) _ = LoadExperimentAsync(null, dialog.FileName);
+            return;
+        }
         _experimentView = view;
         Navigate(0);
     }
@@ -42,20 +50,31 @@ public partial class MainWindow
         if (dialog.ShowDialog(this) == true) await LoadExperimentAsync(dialog.FileName);
     }
 
-    internal async Task LoadExperimentAsync(string? path)
+    internal async Task LoadExperimentAsync(string? path, string? phasePath = null)
     {
         if (_reading || _closing) return;
+        var current = path == null && phasePath != null ? _experiment : null;
         _readingExperiment?.Cancel();
         using var request = new CancellationTokenSource();
         _readingExperiment = request;
         try
         {
-            var data = await Task.Run(() => path == null ? PowerExperimentSample.Create() :
-                PowerExperiment.Open(path), request.Token);
+            var (data, phase) = await Task.Run(() =>
+            {
+                var experiment = current ?? (path == null ? PowerExperimentSample.Create() : PowerExperiment.Open(path));
+                request.Token.ThrowIfCancellationRequested();
+                return (experiment, phasePath == null ? null : PowerPhases.Attach(experiment.Probe, phasePath));
+            }, request.Token);
             if (request.IsCancellationRequested || _readingExperiment != request ||
                 _reading || _closing || Dispatcher.HasShutdownStarted) return;
             _readingExperiment = null;
-            ShowExperiment(data, path == null ? null : Path.GetFileName(path));
+            if (current == null) ShowExperiment(data, path == null ? null : Path.GetFileName(path));
+            if (phase != null)
+            {
+                Warn("");
+                _phase = phase;
+                SelectExperimentView(ExperimentView.Phase);
+            }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -76,6 +95,7 @@ public partial class MainWindow
         _readingExperiment?.Cancel();
         _readingExperiment = null;
         _experiment = null;
+        _phase = null;
         ExperimentTabs.Visibility = ExperimentActions.Visibility = Visibility.Collapsed;
         Navigation.Visibility = SourceActions.Visibility = Visibility.Visible;
     }
@@ -91,6 +111,8 @@ public partial class MainWindow
         _experimentIndex = data.Frames.FirstOrDefault(f => f.IsException)?.Index ?? 0;
         Navigation.Visibility = SourceActions.Visibility = Visibility.Collapsed;
         ExperimentTabs.Visibility = ExperimentActions.Visibility = Visibility.Visible;
+        ExperimentTabs.Children[(int)ExperimentView.Phase].Visibility =
+            name != null && data.SchemaVersion == 2 ? Visibility.Visible : Visibility.Collapsed;
         SelectLink(_sources, (int)_mode);
         Reload.IsEnabled = Save.IsEnabled = false;
         ExportAnalysis.IsEnabled = name != null;
@@ -108,12 +130,14 @@ public partial class MainWindow
     {
         if (_experiment is not { } data || _closing || !ExportAnalysis.IsEnabled) return;
         if (!_exportDrain.IsCompleted) { Warn("请等待文件保存完成。"); return; }
+        var phase = _experimentView == ExperimentView.Phase ? _phase : null;
+        string type = phase == null ? "power" : "phase";
         var dialog = new SaveFileDialog { Filter = "分析报告 (*.json)|*.json", DefaultExt = ".json",
-            FileName = $"TayaGioc-power-{data.Probe.Sha256[..10]}.json", OverwritePrompt = false };
+            FileName = $"TayaGioc-{type}-{data.Probe.Sha256[..10]}.json", OverwritePrompt = false };
         if (dialog.ShowDialog(this) != true || _experiment != data || _closing) return;
         Warn("");
         StartExport(dialog.FileName, file => MetricLog.ExportTextAsync(file,
-            () => PowerCommands.AnalysisJson(data.Probe)), "供电分析");
+            () => PowerCommands.AnalysisJson(data.Probe, phase)), phase == null ? "供电分析" : "相位分析");
     }
 
     private void ExperimentRail(PowerExperiment data)

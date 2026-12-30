@@ -46,6 +46,18 @@ public partial class App : Application
             var window = new MainWindow(verify);
             if (verify)
             {
+                if (e.Args is ["--verify", var output, "--experiment", var probe, var phase] &&
+                    !new[] { output, probe, phase }.Any(p => p.StartsWith("--", StringComparison.Ordinal)))
+                {
+                    Directory.CreateDirectory(output);
+                    await window.VerifyPhaseAsync(probe, phase, (name, compact) =>
+                    {
+                        var size = compact ? new Size(910, 600) : new Size(1210, 808);
+                        Draw(window.FrameRoot, size, output, name);
+                    });
+                    Shutdown(0);
+                    return;
+                }
                 int index = Array.FindIndex(e.Args, s => comparer.Equals(s, "--verify"));
                 string? folder = e.Args.ElementAtOrDefault(index + 1);
                 if (folder?.StartsWith("--", StringComparison.Ordinal) == true) folder = null;
@@ -70,9 +82,10 @@ public partial class App : Application
             window.Show();
             if (e.Args.Contains("--experiment", comparer))
             {
-                if (!comparer.Equals(e.Args[0], "--experiment") || e.Args.Length > 2)
-                    throw new ArgumentException("用法：--experiment [供电实验原始报告.json]");
-                await window.LoadExperimentAsync(e.Args.ElementAtOrDefault(1));
+                if (!comparer.Equals(e.Args[0], "--experiment") || e.Args.Length > 3 ||
+                    e.Args.Skip(1).Any(p => p.StartsWith("--", StringComparison.Ordinal)))
+                    throw new ArgumentException("用法：--experiment [供电实验原始报告.json [相位记录.json]]");
+                await window.LoadExperimentAsync(e.Args.ElementAtOrDefault(1), e.Args.ElementAtOrDefault(2));
             }
             else if (e.Args.Contains("--sample", comparer)) window.LoadSample();
             else await window.LoadLiveAsync();

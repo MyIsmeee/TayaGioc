@@ -45,6 +45,7 @@ Set-Location TayaGioc
 | 供电实验 | 对照 d[3]、d[26]、d[277] 和 EDC 候选 d[64]。图中各项量纲可能不同。选帧后单独列出 L3 CCX 整段、前后窗和相邻请求间均功率。v1 只提供整段，首帧没有上次请求 |
 | 候选差值 | 比较 P = d[3] − d[26]、Δ277 = d[277] − d[26] 和 E49、E48 两种估计。估计用 d[49] 或 d[48] 乘以 I = d[9] − d[50]，残差为对应差值减估计 |
 | 异常帧 | 上图保留全部原始索引。橙柱表示 E49 的绝对误差比预测零差更大，蓝柱表示更小。下表只列反例及排除帧。反号也算反例，平局单列。排除帧保留可算项和原因。反例只针对估计公式，不表示硬件故障 |
+| 相位对照 | 打开外部 v2 报告后，选择同组的[固定相位记录](#固定相位与早晚峰)。单击上表的预测行查看候选差值，单击下表的早峰或晚峰行查看省读终点的 d[64]。「导出相位」保存单组分析 |
 
 单击图或表格行定位。图表聚焦时可用左右方向键、Home 和 End。「下一反例」循环定位，切换视图保留索引。悬停在帧详情标题上可查看八个候选的十六进制原码和缺测原因。横轴按从零开始的帧索引等距排列，不代表实际时长。
 
@@ -231,6 +232,35 @@ dotnet .\TayaGioc.dll --power-controls probe0.json controls0.json probe1.json co
 - `Runs[].EndpointWindows` 对照终点与上一实际 PM 请求之间的 CCX 区间。`Read` 从 R 的中途请求算起，`Skip` 从 S 的高参照算起。`SkipFromSham` 假设 S 的空等也分隔了窗口，以空等后的计数另算一次，供同一终点比较。这项假设不向原始帧中插入虚构请求。
 - `Joint` 和 `Exceptions` 沿用联合差值检验，索引按输入顺序连续编号，每份 16 帧。来源、工作量和省略读取的声明仍需原始记录佐证。
 
+#### 固定相位与早晚峰
+
+用 `--experiment` 查看一组，用 `--power-phases` 按采集顺序汇总 1–8 组。两者都只处理指定文件。标准分窗报告本身没有额外的边界计数、负载时标和空读记录，不能单独用于这项检验。项目不提供启动负载的命令。
+
+```powershell
+.\TayaGioc.exe --experiment probe0.json phase0.json
+dotnet .\TayaGioc.dll --power-phases probe0.json phase0.json probe1.json phase1.json phases.json
+```
+
+每组含一份完整 v2 原始报告和一份 UTF-8 相位记录（最多 64 KiB）。程序检查 SHA-256、平台、组序、时钟、计数和工作量末值。以下字段区分大小写，不允许重复键。精确排程见[读取器](src/TayaGioc.Core/PowerPhaseFile.cs)，合成文件见[测试样例](tests/TayaGioc.Tests/PowerPhaseFileTests.cs)。
+
+| 字段 | 内容 |
+|---|---|
+| `schemaVersion`、`experimentId`、`workload`、`workers` | 版本 1、同次实验标识、`Integer-LCG-v1 2 workers`、2 |
+| `group`、`probeSha256`、`tickFrequency`、`originTick`、`spacingMs` | 组号 0–7、原始报告摘要、单调时钟频率、首个计划请求时标、1200 ms |
+| `pulses` | 六段，依次为两个 P 和按组轮换的 ER、ES、LR、LS。每段含 `group`、`kind`、`targetMs`，以及两线程各自的 `startTicks`、`stopTicks`、`iterations`、`sums` |
+| `boundary` | 前十帧各十条附加能量计数。每条含 `frame`、`leadMs`、`tick` 和十六进制 `raw`。依次提前 400、320、200、160、120、100、80、60、40、20 ms。另从 v2 取前窗起止两个计数 |
+| `shams` | ES、LS 各一条，将[空读记录](#核对空白对照与中途读取)中的 `group` 换为 `kind`，其余十个时标和原码字段相同 |
+
+**时间响应。** 前十帧由两段低位、上升、高位、下降、恢复组成。切换分别在上升和下降帧的计划请求前 30、70、95 或 170 ms 发生。同一相位重复四段。请求、切换和附加计数使用 10 ms 迟到容差，比较使用实测时标。额外短窗只参与边界积分，不更改单帧 CCX 的时长限制。
+
+`Timing` 用既有请求区间的过原点拟合值固定 τ = 94.3574 ms。按计数差复算各小段均功率，将前窗终点记作年龄零点。纯延迟积分取最近 τ 内的面积，低通积分按 exp(−年龄/τ) 加权，最早一段均值延伸到未观测尾部。两种预测均用前一次积分减本次积分，再除以真实请求间计数时长，比较 d[277]−d[26]。报告另列请求缺口和未观测尾部权重。
+
+`RelativeSupport` 只在 32 个升降沿齐全时判定。总体平均绝对误差须优于另一模型和零差，上升、下降分别优于另一模型，且赢得至少 6 组。未分出时为 `undetermined`，资料不足时为空。高位、恢复仅供辅助。相邻区间共享边界，这项比较不能确定固件实现。
+
+**中途请求。** 后四段各占两个 1200 ms 半程，起点沿用前一段终点。500 ms 脉冲居前半程（E）或后半程（L）。R 在中点请求 PM，S 只读计数，所以每组共 18 个时点、16 个 PM 帧。`Peak` 在同组内比较 S−R 终点差的早峰减晚峰，再用 R 中点和终点的最大值、按两半实测时长加权的均值分别预测 S 终点。两半 CCX 均功率各相差不超过 2 W 的配对另列。
+
+八组齐全时，至少六组 d[64] 早晚双差为正且中位为正，最大值预测的平均绝对误差更低，两个参考项 d[9]、d[26] 均由加权均值胜出，才相对支持按请求分段取峰。不同脉冲的瞬时峰值可能不同，不能由此确认 EDC 身份、保持时间或读取清零。
+
 #### 单次平台验收与外部转储
 
 **对照外部读回**　使用同一次[平台验收](#开发与验证)中保存的 `verification.json` 和 `snapshot.json`。先生成空白模板，再按已有的外部记录填写。没有同期读回时请保留空白模板。
@@ -293,7 +323,7 @@ dotnet .\TayaGioc.dll --power-dump meta.json pm_table_idle.bin pm_table_load.bin
 
 如需留存同期配置，在验证命令末尾加 `--save-snapshot`。此选项将本次采集的配置另存为 `snapshot.json`，不覆盖已有文件。验证目录中的 `workload-*.json` 与 `series.json` 使用模拟工作量，只用于核对回放流程。
 
-仅验证离线样本时，在发布后运行 `dotnet artifacts\win-x64\TayaGioc.dll --verify artifacts\sample --sample`。此模式检查样本界面、合成 CPPC 结果、功耗与供电候选的深浅主题及模拟 CPU 响应的 JSON 往返，随后退出，不启动本机采集。不能与 `--minute`、`--save-snapshot` 或 `--platform` 合用。
+仅验证离线样本时，在发布后运行 `dotnet artifacts\win-x64\TayaGioc.dll --verify artifacts\sample --sample`。此模式检查样本界面、合成 CPPC 结果、功耗与供电候选的深浅主题、模拟 CPU 响应的 JSON 往返，以及实验视图的帧定位和数据源隔离。另可用 `dotnet artifacts\win-x64\TayaGioc.dll --verify artifacts\phase --experiment probe.json phase.json` 对已保存的一组文件检查相位视图、错误关联和两种跳转。两种模式均不启动本机采集，不能与 `--minute`、`--save-snapshot` 或 `--platform` 合用。截图可能包含文件名和实测值，请使用独立的本地目录。
 
 仅在要验证上述 9600X 额外查询时，在实机验证命令末尾加 `--platform`。该选项检查六个核心的槽位、CPPC 能力和两个 DDR5 通道，并生成查询前后的界面截图。CAP2 逐线程核对值或缺测原因。普通 `verify` 不发起平台查询。
 

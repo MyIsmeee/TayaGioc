@@ -15,8 +15,8 @@ internal static class PowerCommands
             UnicodeRanges.CjkSymbolsandPunctuation, UnicodeRanges.HalfwidthandFullwidthForms, UnicodeRanges.Latin1Supplement)
     };
 
-    internal static string AnalysisJson(PowerProbeFile probe) =>
-        JsonSerializer.Serialize(PowerWindowAnalysis.Analyze(probe), Format);
+    internal static string AnalysisJson(PowerProbeFile probe, PowerPhases.Review? phase = null) =>
+        JsonSerializer.Serialize(phase?.Report ?? PowerWindowAnalysis.Analyze(probe), Format);
 
     public static async Task<int> RunAsync(string[] args)
     {
@@ -29,6 +29,7 @@ internal static class PowerCommands
             "--power-dump" or "--power-reference" => 5,
             "--power-template" or "--power-probe-reference" => 4,
             "--power-analysis" or "--power-probe-template" => 3,
+            "--power-phases" when args.Length is >= 4 and <= 18 && args.Length % 2 == 0 => args.Length,
             "--power-response" or "--power-controls" when args.Length >= 4 && args.Length <= 2 + 2 * PowerResponse.MaxRuns &&
                 args.Length % 2 == 0 => args.Length,
             _ => 0
@@ -41,6 +42,7 @@ internal static class PowerCommands
                 "      --power-analysis probe.json 新报告.json\n" +
                 "      --power-response probe.json steps.json [更多成对文件] 新报告.json\n" +
                 "      --power-controls probe.json controls.json [更多成对文件] 新报告.json\n" +
+                "      --power-phases probe.json phase.json [更多成对文件] 新报告.json\n" +
                 "      --power-probe-template probe.json 新模板.json\n" +
                 "      --power-probe-reference probe.json 读回.json 新报告.json\n" +
                 "实机读取：--power-probe 新报告.json 或 --power-probe-split 新报告.json");
@@ -59,6 +61,7 @@ internal static class PowerCommands
                     "--power-analysis" => PowerWindowAnalysis.Analyze(PowerProbeFile.Open(args[1])),
                     "--power-response" => PowerResponse.Analyze(args[1..^1]),
                     "--power-controls" => PowerControls.Analyze(args[1..^1]),
+                    "--power-phases" => PowerPhases.Analyze(args[1..^1]),
                     "--power-probe-template" => PowerProbeReference.Template(PowerProbeFile.Open(args[1])),
                     "--power-probe-reference" => PowerProbeReference.Compare(PowerProbeFile.Open(args[1]), args[2]),
                     _ => throw new InvalidOperationException()

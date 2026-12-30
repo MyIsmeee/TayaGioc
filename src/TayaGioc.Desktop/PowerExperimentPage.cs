@@ -29,6 +29,15 @@ public partial class MainWindow
             tab.FontWeight = active ? FontWeights.Medium : FontWeights.Normal;
         }
 
+        bool phase = _experimentView == ExperimentView.Phase;
+        ExportAnalysis.Content = phase ? "导出相位" : "导出分析";
+        if (ExportAnalysis.IsEnabled)
+            ExportAnalysis.ToolTip = phase ? "保存本组模型对照与峰值配对" : "保存原始报告的完整分帧分析";
+        if (phase && _phase != null)
+        {
+            PhasePage(_phase);
+            return;
+        }
         bool power = _experimentView == ExperimentView.Power;
         bool exceptions = _experimentView == ExperimentView.Exceptions;
         PowerLine[] lines = _experimentView switch
