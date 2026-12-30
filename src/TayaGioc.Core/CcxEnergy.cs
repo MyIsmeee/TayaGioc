@@ -4,7 +4,14 @@ namespace TayaGioc.Core;
 public sealed record CcxEnergy(int? Exponent, ulong? DeltaCounts, double? Joules, double? AverageWatts,
     string? Reason)
 {
-    public static CcxEnergy Measure(ulong? unit, ulong? before, ulong? after, double elapsedMs)
+    public static CcxEnergy Measure(ulong? unit, ulong? before, ulong? after, double elapsedMs) =>
+        Measure(unit, before, after, elapsedMs, 1000);
+
+    // Longer deltas are only for offline comparisons between two actual, consecutive PM requests.
+    internal static CcxEnergy BetweenRequests(ulong unit, ulong before, ulong after, double elapsedMs) =>
+        Measure(unit, before, after, elapsedMs, 5000);
+
+    private static CcxEnergy Measure(ulong? unit, ulong? before, ulong? after, double elapsedMs, int maximumMs)
     {
         static CcxEnergy Missing(string reason, int? exponent = null) => new(exponent, null, null, null, reason);
 
@@ -13,8 +20,8 @@ public sealed record CcxEnergy(int? Exponent, ulong? DeltaCounts, double? Joules
         if ((raw & ~0x000F_1F0FUL) != 0) return Missing("L3 CCX 单位寄存器保留位异常");
         int exponent = (int)((raw >> 8) & 31);
         if (exponent == 0) return Missing("L3 CCX 能量单位指数为零，无法确认");
-        if (!double.IsFinite(elapsedMs) || elapsedMs is < 100 or > 1000)
-            return Missing("L3 CCX 计时间隔须在 100–1000 ms 内", exponent);
+        if (!double.IsFinite(elapsedMs) || elapsedMs < 100 || elapsedMs > maximumMs)
+            return Missing($"L3 CCX 计时间隔须在 100–{maximumMs} ms 内", exponent);
         if (before is not ulong first || after is not ulong last)
             return Missing("L3 CCX 能量计数器读取失败", exponent);
         if (first is 0 or ulong.MaxValue || last is 0 or ulong.MaxValue)

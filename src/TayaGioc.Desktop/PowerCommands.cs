@@ -26,7 +26,7 @@ internal static class PowerCommands
             "--power-dump" or "--power-reference" => 5,
             "--power-template" or "--power-probe-reference" => 4,
             "--power-analysis" or "--power-probe-template" => 3,
-            "--power-response" when args.Length >= 4 && args.Length <= 2 + 2 * PowerResponse.MaxRuns &&
+            "--power-response" or "--power-controls" when args.Length >= 4 && args.Length <= 2 + 2 * PowerResponse.MaxRuns &&
                 args.Length % 2 == 0 => args.Length,
             _ => 0
         };
@@ -37,6 +37,7 @@ internal static class PowerCommands
                 "      --power-reference verification.json snapshot.json 读回.json 新报告.json\n" +
                 "      --power-analysis probe.json 新报告.json\n" +
                 "      --power-response probe.json steps.json [更多成对文件] 新报告.json\n" +
+                "      --power-controls probe.json controls.json [更多成对文件] 新报告.json\n" +
                 "      --power-probe-template probe.json 新模板.json\n" +
                 "      --power-probe-reference probe.json 读回.json 新报告.json\n" +
                 "实机读取：--power-probe 新报告.json 或 --power-probe-split 新报告.json");
@@ -54,6 +55,7 @@ internal static class PowerCommands
                     "--power-reference" => PowerReference.Compare(args[1], args[2], args[3]),
                     "--power-analysis" => PowerWindowAnalysis.Analyze(PowerProbeFile.Open(args[1])),
                     "--power-response" => PowerResponse.Analyze(args[1..^1]),
+                    "--power-controls" => PowerControls.Analyze(args[1..^1]),
                     "--power-probe-template" => PowerProbeReference.Template(PowerProbeFile.Open(args[1])),
                     "--power-probe-reference" => PowerProbeReference.Compare(PowerProbeFile.Open(args[1]), args[2]),
                     _ => throw new InvalidOperationException()

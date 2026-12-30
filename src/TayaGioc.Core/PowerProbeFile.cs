@@ -12,6 +12,16 @@ public sealed record PowerProbeFile(string Sha256, string CpuName, uint SmuVersi
     private static readonly JsonSerializerOptions Required = new() { RespectRequiredConstructorParameters = true };
     internal ulong EnergyUnit { get; init; }
 
+    // Counters were canonicalized as full-width uppercase hexadecimal by Decode.
+    internal bool Follows(PowerProbeFile previous) =>
+        previous.TickFrequency == TickFrequency && previous.DisabledMask == DisabledMask &&
+        previous.SmuVersion == SmuVersion && previous.TableVersion == TableVersion &&
+        previous.CpuName == CpuName && previous.EnergyUnit == EnergyUnit &&
+        string.CompareOrdinal(previous.Frames[^1].AfterRaw, Frames[0].BeforeRaw) <= 0 &&
+        previous.Frames[^1].AfterTick < Frames[0].BeforeTick &&
+        Frames[0].PmStartTick - previous.Frames[^1].PmEndTick >= TickFrequency &&
+        previous.Frames[^1].PmEnd < Frames[0].PmStart;
+
     public static PowerProbeFile Open(string path)
     {
         var (json, digest) = PowerReference.Read(path, 1024 * 1024);

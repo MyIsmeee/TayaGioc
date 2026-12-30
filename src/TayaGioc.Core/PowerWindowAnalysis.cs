@@ -61,6 +61,8 @@ public static class PowerWindowAnalysis
             Comparison = PowerComparison.Analyze(samples),
             Relations = PowerRelations.Analyze(samples),
             Joint = PowerJointAnalysis.Analyze(samples),
+            Exceptions = PowerExceptions.Analyze(samples),
+            Intervals = PowerRequestIntervals.Analyze([probe]),
             Peak = PowerPeakAnalysis.Analyze(probe)
         };
     }

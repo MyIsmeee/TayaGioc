@@ -35,6 +35,7 @@ public static class PowerResponse
         if (paths.Count < 2 || paths.Count > 2 * MaxRuns || paths.Count % 2 != 0)
             throw new InvalidDataException($"请按时序提供 1–{MaxRuns} 对分窗实验和阶跃记录。");
         List<object> runs = [];
+        List<PowerProbeFile> probes = [];
         List<Edge> edges = [];
         List<SmuPowerEvidence> samples = [];
         PowerProbeFile? previous = null;
@@ -54,14 +55,7 @@ public static class PowerResponse
                 current.Workers is < 1 or > 12 || pulses.GetArrayLength() != 4 ||
                 probe.Frames.Any(f => f.Split == null))
                 throw new InvalidDataException("阶跃记录需要完整的 v2 报告、原文件摘要、相同时钟频率和四段负载。");
-            // The probe decoder canonicalizes both counters as fixed-width uppercase hexadecimal.
-            if (previous != null && (protocol != current || previous.TickFrequency != probe.TickFrequency ||
-                previous.DisabledMask != probe.DisabledMask || previous.SmuVersion != probe.SmuVersion ||
-                previous.EnergyUnit != probe.EnergyUnit ||
-                string.CompareOrdinal(previous.Frames[^1].AfterRaw, probe.Frames[0].BeforeRaw) > 0 ||
-                previous.CpuName != probe.CpuName || previous.Frames[^1].AfterTick >= probe.Frames[0].BeforeTick ||
-                probe.Frames[0].PmStartTick - previous.Frames[^1].PmEndTick < probe.TickFrequency ||
-                previous.Frames[^1].PmEnd >= probe.Frames[0].PmStart))
+            if (previous != null && (protocol != current || !probe.Follows(previous)))
                 throw new InvalidDataException("请使用同一次实验、相同平台与负载，按时间顺序提供互不重叠的报告。");
 
             List<object> anchors = [];
@@ -70,6 +64,7 @@ public static class PowerResponse
             runs.Add(new { Index = i / 2, ProbeSha256 = probe.Sha256, StepsSha256 = digest,
                 Anchors = anchors, Peak = PowerPeakAnalysis.Analyze(probe) });
             samples.AddRange(probe.Frames.Select(f => f.Evidence!));
+            probes.Add(probe);
             previous = probe;
             protocol = current;
         }
@@ -82,10 +77,12 @@ public static class PowerResponse
                 "排除原因仅针对归一化。方向差要求 d[26]、d[277] 均正，按上升取前者减后者、下降反向，未扣基线偏差。d[64] 单列全部有效值。" +
                 "配对差按同一边沿 d[26] 的归一化进度减 d[277]。目标偏差为计划延时到实际时间范围的最短距离。" +
                 "来源、负载与时钟由文件声明，不能确认控制算法或测点。",
+            Intervals = PowerRequestIntervals.Analyze(probes),
             Runs = runs, Edges = edges,
             Groups = edges.GroupBy(e => (e.TargetMs, e.Direction)).OrderBy(g => g.Key.TargetMs)
                 .ThenBy(g => g.Key.Direction, StringComparer.Ordinal).Select(g => Summarize(g.ToArray())).ToArray(),
-            Relations = PowerRelations.Analyze(samples), Joint = PowerJointAnalysis.Analyze(samples)
+            Relations = PowerRelations.Analyze(samples), Joint = PowerJointAnalysis.Analyze(samples),
+            Exceptions = PowerExceptions.Analyze(samples)
         };
     });
 

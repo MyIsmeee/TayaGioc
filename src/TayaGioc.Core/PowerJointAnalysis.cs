@@ -24,7 +24,7 @@ public static class PowerJointAnalysis
         };
     }
 
-    private sealed record Row(int Index, string[] ExcludedReasons, double? D3Minus26, double? D277Minus26,
+    internal sealed record Row(int Index, string[] ExcludedReasons, double? D3Minus26, double? D277Minus26,
         double? D9Minus50, double? Estimate49, double? Estimate48)
     {
         public double? D3Residual49 => D3Minus26 - Estimate49;
@@ -33,7 +33,7 @@ public static class PowerJointAnalysis
         public double? D277Residual48 => D277Minus26 - Estimate48;
     }
 
-    private static Row Read(SmuPowerEvidence frame, int index)
+    internal static Row Read(SmuPowerEvidence frame, int index)
     {
         List<string> reasons = [];
         void Check(int i, float? value, string? reason)
