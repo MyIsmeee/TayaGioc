@@ -9,8 +9,8 @@ namespace TayaGioc.Core;
 // Neither establishes that an external reader is independent of the PM table.
 public static class PowerReference
 {
-    private sealed record Field(string Quantity, string Unit, int Index, bool Physical = false);
-    private static readonly Field[] Fields =
+    internal sealed record Field(string Quantity, string Unit, int Index, bool Physical = false);
+    internal static readonly Field[] Fields =
     [
         new("pptLimit", "W", 2), new("pptCurrent", "W", 3), new("pptCurrent", "W", 7),
         new("tdcLimit", "A", 8), new("tdcCurrent", "A", 9),
@@ -34,7 +34,7 @@ public static class PowerReference
     };
     private static readonly UTF8Encoding Utf8 = new(false, true);
 
-    private static object Validate(Func<object> read)
+    internal static object Validate(Func<object> read)
     {
         try { return read(); }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException
@@ -99,16 +99,7 @@ public static class PowerReference
             if (reading.EnumerateObject().Count() != 4 || !seen.Add(quantity) || matches.Length == 0 ||
                 matches[0].Unit != unit || sourceKind == "externalInstrument" && !matches[0].Physical)
                 throw new InvalidDataException("请核对物理量、单位、来源类别及重复字段。外部仪器只对照供电轨实测电压、电流与温度。");
-            double value = reading.GetProperty("value").GetDouble();
-            double uncertainty = reading.GetProperty("uncertainty").GetDouble();
-            // Screen likely unit mistakes without treating PM missing-value sentinels as instrument rules.
-            var (min, max) = unit switch
-            {
-                "W" or "A" => (0d, 2000d), "V" => (0d, 2.5d), "°C" => (-50d, 200d),
-                _ => throw new InvalidDataException("未知读回单位。")
-            };
-            if (!(value >= min && value <= max && uncertainty > 0 && uncertainty <= max - min))
-                throw new InvalidDataException($"读回值须在 {min} 至 {max} {unit} 之间，同单位绝对误差须为正且不超过 {max - min}。");
+            var (value, uncertainty) = Measurement(reading, unit);
             bool? InBand(SmuPowerCell cell) => cell.Value is float candidate
                 ? Math.Abs(candidate - value) <= uncertainty : null;
             if (quantity == "pptCurrent")
@@ -196,7 +187,22 @@ public static class PowerReference
             machine, $"0x{smu:X8}", $"0x{table:X8}", start, end, power);
     }
 
-    private static (string Json, string Hash) Read(string path, int limit)
+    internal static (double Value, double Uncertainty) Measurement(JsonElement reading, string unit)
+    {
+        double value = reading.GetProperty("value").GetDouble();
+        double uncertainty = reading.GetProperty("uncertainty").GetDouble();
+        // Screen likely unit mistakes without treating PM missing-value sentinels as instrument rules.
+        var (min, max) = unit switch
+        {
+            "W" or "A" => (0d, 2000d), "V" => (0d, 2.5d), "°C" => (-50d, 200d),
+            _ => throw new InvalidDataException("未知读回单位。")
+        };
+        if (!(value >= min && value <= max && uncertainty > 0 && uncertainty <= max - min))
+            throw new InvalidDataException($"读回值须在 {min} 至 {max} {unit} 之间，同单位绝对误差须为正且不超过 {max - min}。");
+        return (value, uncertainty);
+    }
+
+    internal static (string Json, string Hash) Read(string path, int limit)
     {
         using var file = File.OpenRead(path);
         long size = file.Length;
@@ -209,17 +215,17 @@ public static class PowerReference
         return (text[0] == '\uFEFF' ? text[1..] : text, Convert.ToHexString(SHA256.HashData(bytes)));
     }
 
-    private static JsonDocument Parse(string json) =>
+    internal static JsonDocument Parse(string json) =>
         JsonDocument.Parse(json, new JsonDocumentOptions { AllowDuplicateProperties = false, MaxDepth = 24 });
 
-    private static string Text(JsonElement root, string name)
+    internal static string Text(JsonElement root, string name)
     {
         var text = root.GetProperty(name).GetString();
         return text is { Length: > 0 and <= 512 } && text.Trim() == text && WorkloadResult.Visible(text)
             ? text : throw new InvalidDataException($"{name} 需要 1–512 个可见字符。");
     }
 
-    private static DateTimeOffset Time(JsonElement root, string name)
+    internal static DateTimeOffset Time(JsonElement root, string name)
     {
         var field = root.GetProperty(name);
         if (!Regex.IsMatch(field.GetString() ?? "",

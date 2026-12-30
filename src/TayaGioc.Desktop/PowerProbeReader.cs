@@ -9,12 +9,12 @@ using TayaGioc.Windows;
 
 namespace TayaGioc.Desktop;
 
-// Only entered by --power-probe in a dedicated, non-interactive invocation.
+// Only entered by the two explicit hardware probe commands.
 // Keep hardware queries synchronous on the lease-owning thread. Do not start
 // Computer.Open or the normal sensor loop, which perform their own MSR reads.
 internal static class PowerProbeReader
 {
-    internal static (object Report, bool Complete) Capture()
+    internal static (object Report, bool Complete) Capture(bool split)
     {
         var signature = CpuDetailsReader.CurrentSignature();
         if (signature is not { Stepping: 0 } || (uint)X86Base.CpuId(int.MinValue, 0).Eax < 0x80000007)
@@ -27,7 +27,8 @@ internal static class PowerProbeReader
             cores.SelectMany(c => c.LogicalProcessors).Distinct().Count() != 12)
             throw new InvalidDataException("需要单组 6 核 12 线程拓扑。");
 
-        using var lease = CpuTelemetryLease.TryAcquire() ?? throw new IOException("CPU 采集通道不可用。");
+        using var lease = CpuTelemetryLease.TryAcquire() ??
+            throw new IOException("CPU 采集通道被占用或无权访问，尚未打开 PawnIO。请先结束其他 TayaGioc 本机监测。");
         using var bus = new Mutex(false, @"Global\Access_PCI");
         T WithBus<T>(Func<T> operation)
         {
@@ -79,12 +80,13 @@ internal static class PowerProbeReader
                 var series = PowerProbeSeries.Collect(
                     () => amd.ReadMsr(0xC0010299, out ulong unit) ? unit : null,
                     () => amd.ReadMsr(0xC001029B, out ulong count) ? count : null,
-                    ReadCopy, TimeProvider.System, Thread.Sleep);
+                    ReadCopy, TimeProvider.System, Thread.Sleep, split);
                 bool complete = series.Frames.Count == PowerProbeSeries.Limit && series.StopReason == null &&
-                    series.EnergyPairs == PowerProbeSeries.Limit;
+                    series.EnergyPairs == PowerProbeSeries.Limit && (!split || series.Frames.All(f =>
+                        f.Split is { BeforeRequest.Joules: > 0, AfterRequest.Joules: > 0 }));
                 return (new
                 {
-                    ReportType = "TayaGioc.PowerProbe", SchemaVersion = 1, Complete = complete,
+                    ReportType = "TayaGioc.PowerProbe", SchemaVersion = split ? 2 : 1, Complete = complete,
                     CpuName = name, Signature = signature, SmuVersion = firmware, TableVersion = version,
                     DisabledMask = mask, series.UnitRaw, series.TickFrequency, series.Frames, series.Comparison,
                     series.EnergyPairs, series.PositiveEnergyD3PositiveD7Zero, series.Scope, series.StopReason

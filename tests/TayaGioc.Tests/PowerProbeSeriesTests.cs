@@ -26,7 +26,7 @@ static class PowerProbeSeriesTests
         public void Advance(int ms) => ticks += ms * TimeSpan.TicksPerMillisecond;
 
         public PowerProbeSeries Run(Func<int, SmuPowerEvidence?> table, Func<int, ulong?>? counter = null,
-            Func<ulong?>? unit = null, int? pause = null) => PowerProbeSeries.Collect(
+            Func<ulong?>? unit = null, int? pause = null, bool split = false) => PowerProbeSeries.Collect(
             () =>
             {
                 UnitCalls++;
@@ -44,7 +44,7 @@ static class PowerProbeSeriesTests
                 Advance(10);
                 return table(Requests.Count - 1);
             },
-            this, ms => Advance(ms == 840 && pause.HasValue ? pause.Value : ms));
+            this, ms => Advance(ms == 840 && pause.HasValue ? pause.Value : ms), split);
     }
 
     public static void Run(Action<bool, string> check)
@@ -67,6 +67,30 @@ static class PowerProbeSeriesTests
             f.PmEnd == DateTimeOffset.UnixEpoch.AddTicks(f.PmEndTick) &&
             (i == 0 || f.PmStartTick - series.Frames[i - 1].PmEndTick >= series.TickFrequency)).All(ok => ok),
             "Bracket each PM request with actual counter reads and space requests from the previous end");
+
+        var split = new Probe();
+        var windows = split.Run(_ => Sample(), split: true);
+        check(split.UnitCalls == 1 && split.Counters.Count == 64 && split.Requests.Count == 16 &&
+            series.Frames.All(f => f.Split == null) && windows.Frames.Count == 16 &&
+            windows.Frames.All(f => f.Split is { BeforeRequest.AverageWatts: 5, AfterRequest.AverageWatts: 5 } &&
+                f.Split.PreEndTick == f.PmStartTick && f.Split.PostStartTick == f.PmEndTick &&
+                f.Energy.Joules == 3),
+            "Only explicit split mode reads two additional counters per request and excludes the intervening joule");
+        var innerFailure = new Probe();
+        var missing = innerFailure.Run(_ => Sample(), n => n == 1 ? null : First + ((ulong)n << 16), split: true);
+        check(innerFailure.Counters.Count == 64 && missing.Frames[0] is { Energy.Joules: 3,
+            Split: { PreEndRaw: null, BeforeRequest.Reason: not null, AfterRequest.Joules: 1 } },
+            "A missing inner counter remains missing despite a valid outer bracket, without retries");
+        var counterReset = new Probe();
+        var reset = counterReset.Run(_ => Sample(), n => n == 2 ? First : First + ((ulong)n << 16), split: true);
+        check(counterReset.Counters.Count == 4 && counterReset.Requests.Count == 1 &&
+            reset is { StopReason: not null, Frames.Count: 1, EnergyPairs: 0 },
+            "Stop on rollback between the two internal counter readings");
+        var gapReset = new Probe();
+        var between = gapReset.Run(_ => Sample(), n => First + (ulong)(n % 4), split: true);
+        check(gapReset.Counters.Count == 5 && gapReset.Requests.Count == 1 &&
+            between is { StopReason: not null, Frames.Count: 1 },
+            "Stop before a second request when the counter moved back across the gap");
 
         // The two 200 ms brackets and a shortened pause put the next request exactly on either side.
         var early = new Probe();

@@ -18,13 +18,14 @@ internal static class PowerCommands
     public static async Task<int> RunAsync(string[] args)
     {
         string command = args[0].ToLowerInvariant();
-        if (args is ["--power-probe", var path] && !string.IsNullOrWhiteSpace(path) &&
+        if (args is ["--power-probe" or "--power-probe-split", var path] && !string.IsNullOrWhiteSpace(path) &&
             !path.StartsWith("-", StringComparison.Ordinal))
-            return await Task.Run(() => Probe(path));
+            return await Task.Run(() => Probe(path, command == "--power-probe-split"));
         int count = command switch
         {
             "--power-dump" or "--power-reference" => 5,
-            "--power-template" => 4,
+            "--power-template" or "--power-probe-reference" => 4,
+            "--power-analysis" or "--power-probe-template" => 3,
             _ => 0
         };
         if (args.Length != count || args.Skip(1).Any(s => s.StartsWith("--", StringComparison.Ordinal)))
@@ -32,7 +33,10 @@ internal static class PowerCommands
             Console.Error.WriteLine("用法：--power-dump meta.json pm_table_idle.bin pm_table_load.bin 新报告.json\n" +
                 "      --power-template verification.json snapshot.json 新模板.json\n" +
                 "      --power-reference verification.json snapshot.json 读回.json 新报告.json\n" +
-                "实机读取：--power-probe 新报告.json");
+                "      --power-analysis probe.json 新报告.json\n" +
+                "      --power-probe-template probe.json 新模板.json\n" +
+                "      --power-probe-reference probe.json 读回.json 新报告.json\n" +
+                "实机读取：--power-probe 新报告.json 或 --power-probe-split 新报告.json");
             return 2;
         }
         try
@@ -45,6 +49,9 @@ internal static class PowerCommands
                     "--power-dump" => Dump(SmuDump.Open(args[1], args[2], args[3])),
                     "--power-template" => PowerReference.Template(args[1], args[2]),
                     "--power-reference" => PowerReference.Compare(args[1], args[2], args[3]),
+                    "--power-analysis" => PowerWindowAnalysis.Analyze(PowerProbeFile.Open(args[1])),
+                    "--power-probe-template" => PowerProbeReference.Template(PowerProbeFile.Open(args[1])),
+                    "--power-probe-reference" => PowerProbeReference.Compare(PowerProbeFile.Open(args[1]), args[2]),
                     _ => throw new InvalidOperationException()
                 };
                 return JsonSerializer.Serialize(result, Format);
@@ -59,7 +66,7 @@ internal static class PowerCommands
         }
     }
 
-    private static int Probe(string path)
+    private static int Probe(string path, bool split)
     {
         try
         {
@@ -67,11 +74,11 @@ internal static class PowerCommands
             using var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
             object report;
             bool complete;
-            try { (report, complete) = PowerProbeReader.Capture(); }
+            try { (report, complete) = PowerProbeReader.Capture(split); }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 complete = false;
-                report = new { ReportType = "TayaGioc.PowerProbe", SchemaVersion = 1, Complete = false,
+                report = new { ReportType = "TayaGioc.PowerProbe", SchemaVersion = split ? 2 : 1, Complete = false,
                     StopReason = ex.Message };
             }
             JsonSerializer.Serialize(output, report, Format);
@@ -96,6 +103,7 @@ internal static class PowerCommands
         ReportType = "TayaGioc.SmuDump", SchemaVersion = 1,
         TableVersion = SmuLayout.TableVersion,
         Comparison = PowerComparison.Analyze([dump.Idle, dump.Load]),
+        Relations = PowerRelations.Analyze([dump.Idle, dump.Load]),
         Dump = dump
     };
 }
