@@ -24,6 +24,7 @@ public partial class MainWindow
 
     private void StopWorkbench()
     {
+        ResetExperiment();
         _playback.Stop();
         _replay = null;
         _replayView = ReplayView.Timeline;
@@ -126,6 +127,7 @@ public partial class MainWindow
         if (_reading) return;
         var dialog = new OpenFileDialog { Filter = "TayaGioc 传感器记录 (*.csv)|*.csv", CheckFileExists = true };
         if (dialog.ShowDialog(this) != true) return;
+        _readingExperiment?.Cancel();
         _reading = true;
         Sources.IsEnabled = Reload.IsEnabled = false;
         try

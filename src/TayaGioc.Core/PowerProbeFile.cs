@@ -24,7 +24,19 @@ public sealed record PowerProbeFile(string Sha256, string CpuName, uint SmuVersi
 
     public static PowerProbeFile Open(string path)
     {
-        var (json, digest) = PowerReference.Read(path, 1024 * 1024);
+        using var file = File.OpenRead(path);
+        return Read(file);
+    }
+
+    public static PowerProbeFile Parse(byte[] utf8)
+    {
+        using var file = new MemoryStream(utf8, writable: false);
+        return Read(file);
+    }
+
+    private static PowerProbeFile Read(Stream file)
+    {
+        var (json, digest) = PowerReference.Read(file, 1024 * 1024);
         try
         {
             using var doc = PowerReference.Parse(json);

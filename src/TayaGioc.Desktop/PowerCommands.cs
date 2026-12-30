@@ -15,6 +15,9 @@ internal static class PowerCommands
             UnicodeRanges.CjkSymbolsandPunctuation, UnicodeRanges.HalfwidthandFullwidthForms, UnicodeRanges.Latin1Supplement)
     };
 
+    internal static string AnalysisJson(PowerProbeFile probe) =>
+        JsonSerializer.Serialize(PowerWindowAnalysis.Analyze(probe), Format);
+
     public static async Task<int> RunAsync(string[] args)
     {
         string command = args[0].ToLowerInvariant();

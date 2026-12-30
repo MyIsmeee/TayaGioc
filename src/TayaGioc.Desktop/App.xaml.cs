@@ -68,7 +68,13 @@ public partial class App : Application
             ShutdownMode = ShutdownMode.OnMainWindowClose;
             MainWindow = window;
             window.Show();
-            if (e.Args.Contains("--sample", comparer)) window.LoadSample();
+            if (e.Args.Contains("--experiment", comparer))
+            {
+                if (!comparer.Equals(e.Args[0], "--experiment") || e.Args.Length > 2)
+                    throw new ArgumentException("用法：--experiment [供电实验原始报告.json]");
+                await window.LoadExperimentAsync(e.Args.ElementAtOrDefault(1));
+            }
+            else if (e.Args.Contains("--sample", comparer)) window.LoadSample();
             else await window.LoadLiveAsync();
         }
         catch (Exception ex)
@@ -134,6 +140,7 @@ public partial class App : Application
         window.PreviewAppearance("light", true);
         window.VerifyPowerCards((card, name) => SampleCard(card, name + "-light"));
         window.PreviewAppearance("dark", false);
+        await window.VerifyExperimentAsync((name, compact, bottom) => Page(0, name, compact: compact, bottom: bottom));
         if (!window.NoLiveData) throw new InvalidOperationException("Sample mode started live monitoring.");
         if (sampleOnly)
         {

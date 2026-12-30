@@ -232,6 +232,7 @@ PowerJointAnalysisTests.Run(Check);
 PowerPeakAnalysisTests.Run(Check);
 PowerResponseTests.Run(Check);
 PowerExceptionsTests.Run(Check);
+PowerExperimentTests.Run(Check);
 PowerReadEffectTests.Run(Check);
 PowerControlsTests.Run(Check);
 PowerRequestIntervalsTests.Run(Check);

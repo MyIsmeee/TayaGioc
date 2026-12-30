@@ -3,6 +3,24 @@ namespace TayaGioc.Core;
 /// <summary>Inspect counterexamples to the unscaled d[49] estimate on the joint analysis frame set.</summary>
 public static class PowerExceptions
 {
+    internal sealed record Verdict(bool OppositeSigns, double ExcessAbsoluteError, double ResidualRoundingBound,
+        double ExcessErrorRoundingBound, bool ResidualExceedsBound, bool ComparisonExceedsBound);
+
+    // The desktop and the exported report classify exactly the same seven-positive-word frame set.
+    internal static Verdict? Classify(SmuPowerEvidence frame, PowerJointAnalysis.Row row)
+    {
+        if (row.ExcludedReasons.Length != 0) return null;
+        double Cell(int index) => frame.Power.Cells.Single(c => c.Index == index).Value!.Value;
+        double p = row.D3Minus26!.Value, i = row.D9Minus50!.Value, v = Cell(49);
+        double residual = row.D3Residual49!.Value, loss = Math.Abs(residual) - Math.Abs(p);
+        double dp = HalfStep(Cell(3)) + HalfStep(frame.Cells.Single(c => c.Index == 26).Value!.Value);
+        double di = HalfStep(Cell(9)) + HalfStep(Cell(50)), dv = HalfStep(v);
+        double residualBound = dp + (v + dv) * di + Math.Abs(i) * dv;
+        double lossBound = residualBound + dp;
+        return new(p * i < 0, loss, residualBound, lossBound,
+            Math.Abs(residual) > residualBound, Math.Abs(loss) > lossBound);
+    }
+
     public static object Analyze(IReadOnlyList<SmuPowerEvidence> frames)
     {
         if (frames.Count == 0) throw new InvalidDataException("没有可核对的 PM 样本。");
@@ -14,19 +32,13 @@ public static class PowerExceptions
         var rows = common.Select(r =>
         {
             var frame = frames[r.Index];
-            double Cell(int index) => frame.Power.Cells.Single(c => c.Index == index).Value!.Value;
-            double p = r.D3Minus26!.Value, i = r.D9Minus50!.Value, v = Cell(49);
-            double residual = r.D3Residual49!.Value, loss = Math.Abs(residual) - Math.Abs(p);
+            var verdict = Classify(frame, r)!;
+            double p = r.D3Minus26!.Value, i = r.D9Minus50!.Value;
 
             // For v > 0, |p - v*i| < |p| iff p*i > 0 and v*|i| < 2*|p|.
             // Test the endpoints without division. A tie at either end prevents a strict verdict.
             bool alwaysBetter = p * i > 0 && voltages.Maximum * Math.Abs(i) < 2 * Math.Abs(p);
             bool alwaysWorse = i != 0 && (p * i <= 0 || voltages.Minimum * Math.Abs(i) > 2 * Math.Abs(p));
-
-            double dp = HalfStep(Cell(3)) + HalfStep(frame.Cells.Single(c => c.Index == 26).Value!.Value);
-            double di = HalfStep(Cell(9)) + HalfStep(Cell(50)), dv = HalfStep(v);
-            double residualBound = dp + (v + dv) * di + Math.Abs(i) * dv;
-            double lossBound = residualBound + dp;
 
             var missing = frame.Cells.Where(c => c.Index is >= 20 and <= 25 && !c.Value.HasValue)
                 .Select(c => $"d[{c.Index}] {c.Reason}").ToArray();
@@ -37,12 +49,11 @@ public static class PowerExceptions
             return new
             {
                 r.Index, r.D3Minus26, r.D9Minus50, r.Estimate49, r.Estimate48, r.D3Residual49, r.D3Residual48,
-                OppositeSigns = p * i < 0, ExcessAbsoluteError = loss,
+                verdict.OppositeSigns, verdict.ExcessAbsoluteError,
                 PositiveMultiplierTie = p * i > 0 ? 2 * p / i : (double?)null,
                 EstimateCloserThroughout = alwaysBetter, ZeroCloserThroughout = alwaysWorse,
-                ResidualRoundingBound = residualBound, ExcessErrorRoundingBound = lossBound,
-                ResidualExceedsBound = Math.Abs(residual) > residualBound,
-                ComparisonExceedsBound = Math.Abs(loss) > lossBound,
+                verdict.ResidualRoundingBound, verdict.ExcessErrorRoundingBound,
+                verdict.ResidualExceedsBound, verdict.ComparisonExceedsBound,
                 MissingComponents = missing, frame.Sum20To25, frame.D3MinusSum,
                 D26MinusSum = d26MinusSum, D3MinusSumMinusEstimate = d3Corrected,
                 D20MinusVI = component, D3Remainder = a, D26Remainder = b

@@ -82,6 +82,11 @@ public partial class MainWindow
             button.ToolTip = label.Text;
         }
         if (hidden) return;
+        if (_experiment != null)
+        {
+            ExperimentRail(_experiment);
+            return;
+        }
         var title = Caption(_replay != null ? "文件回放" : IsLive && _page != 0 ? "设备   /   60 秒" : "设备清单");
         title.Margin = new Thickness(11, 3, 0, 9);
         Devices.Children.Add(title);

@@ -205,6 +205,11 @@ public static class PowerReference
     internal static (string Json, string Hash) Read(string path, int limit)
     {
         using var file = File.OpenRead(path);
+        return Read(file, limit);
+    }
+
+    internal static (string Json, string Hash) Read(Stream file, int limit)
+    {
         long size = file.Length;
         if (size == 0 || size > limit) throw new InvalidDataException($"文件为空或超过 {limit / 1024} KiB。");
         var bytes = new byte[(int)size];

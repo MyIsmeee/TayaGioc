@@ -14,7 +14,7 @@ namespace TayaGioc.Desktop;
 
 public partial class MainWindow : Window
 {
-    private enum DataMode { Live, Sample, File, Replay }
+    private enum DataMode { Live, Sample, File, Replay, Experiment }
     private static readonly string[] Titles = ["硬件总览", "处理器核心", "内存信息", "显卡监测", "传感器统计", "硬件错误", "系统与主板"];
     internal static int PageCount => Titles.Length;
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
@@ -54,6 +54,12 @@ public partial class MainWindow : Window
         _sources.Add(AddLink(Sources, "\uE8B7", "内置样本", LoadSample));
         _sources.Add(AddLink(Sources, "\uE8E5", "打开快照", Import));
         _sources.Add(AddLink(Sources, "\uE916", "回放 CSV", ImportCsv));
+        _sources.Add(AddLink(Sources, "\uE9D9", "供电实验", () =>
+        {
+            if (_experiment == null) _ = LoadExperimentAsync(null);
+            else ImportExperiment();
+        }));
+        AddExperimentTabs();
         _playback.Tick += (_, _) => AdvanceReplay();
         Closing += FlushBeforeClose;
         Reload.Content = LabelWithIcon("\uE72C", "刷新");
@@ -108,6 +114,11 @@ public partial class MainWindow : Window
         _page = page;
         if (page != 6) _focusNetwork = false;
         _adapterSection = null;
+        if (_experiment != null)
+        {
+            DrawExperiment(_experiment);
+            return;
+        }
         PageTitle.Text = _replay == null ? Titles[page] : "传感器回放";
         for (int i = 0; i < _tabs.Count; i++)
         {
@@ -155,10 +166,11 @@ public partial class MainWindow : Window
     internal async Task LoadLiveAsync(bool throwOnError = false)
     {
         if (_reading) return;
+        _readingExperiment?.Cancel();
         _reading = true;
         Reload.IsEnabled = Save.IsEnabled = Sources.IsEnabled = false;
         Status.Text = "正在读取处理器、内存和系统配置…";
-        if (Current is null) Navigate(_page);
+        if (Current is null && _experiment == null) Navigate(_page);
         try
         {
             var snapshot = await Task.Run(MachineReader.Capture).WaitAsync(TimeSpan.FromSeconds(30));
@@ -167,7 +179,7 @@ public partial class MainWindow : Window
         catch (Exception ex) when (!throwOnError)
         {
             Warn(ex is TimeoutException ? "硬件查询超时，请稍后重试。" : $"本机检测失败 · {ex.Message}");
-            Status.Text = Current is null ? "可查看内置样本" : "保留上次成功读取的配置";
+            Status.Text = _experiment != null ? "保留离线实验" : Current is null ? "可查看内置样本" : "保留上次成功读取的配置";
         }
         finally
         {
@@ -175,7 +187,7 @@ public partial class MainWindow : Window
             Sources.IsEnabled = true;
             Reload.IsEnabled = _replay == null && (Current is null || _mode == DataMode.Live);
             Save.IsEnabled = Current != null;
-            if (Current is null && _replay == null) { ModeText.Text = "读取失败"; Navigate(_page); }
+            if (Current is null && _replay == null && _experiment == null) { ModeText.Text = "读取失败"; Navigate(_page); }
         }
     }
 
