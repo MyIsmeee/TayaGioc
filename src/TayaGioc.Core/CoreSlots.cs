@@ -18,7 +18,7 @@ public sealed record CoreSlotReport(string? Sha256, string CpuName, CpuSignature
     public int SchemaVersion => 1;
     public int CacheMismatches => Windows.Count(w => w.PriorMatchesPrevious == false);
     public string Selection => (Low == null ? "首份作基线，前后各 16 窗。" :
-        "低窗取空闲至工作前，高窗取工作前至结束后。前两轮选序，第三轮检查。v3 低窗从独立 PM 起点核对，旧版首个低窗无前序。") +
+        "低窗取空闲至工作前，高窗取工作前至结束后。前两轮选序，后续轮检查。v3 起低窗从独立 PM 起点核对，旧版首个低窗无前序。") +
         "逐窗等权，六项均有效才纳入。缓存与前次副本不符或 EMI 设备时长偏离主机结束间隔超过 5% 时排除该窗。" +
         "固定顺序为 EMI Core0–5 对 d[302..307]，另按平均绝对差比较全部 720 种排列。并列时不指定唯一顺序。";
     public string Scope => "原值及乘 0.98304 后的数值各自减 EMI 设备区间均功率。仅测试计量尺度假设，不更改 EMI 单位。" +

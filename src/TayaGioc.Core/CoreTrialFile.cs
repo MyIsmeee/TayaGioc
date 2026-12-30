@@ -23,7 +23,9 @@ public sealed record CoreTrialFile(CoreTrial Trial, string Sha256)
         4, 10, 0, 6, 2, 8, 5, 11, 1, 7, 3, 9
     ];
 
-    public static int LogicalAt(int index) => Order[index];
+    // Index is a position in the plan, including LPs skipped after qualification.
+    public static int LogicalAt(int index) => index is >= 0 and < 60
+        ? Order[index % Order.Length] : throw new ArgumentOutOfRangeException(nameof(index));
 
     public static CoreTrialFile Open(string path)
     {
@@ -43,9 +45,10 @@ public sealed record CoreTrialFile(CoreTrial Trial, string Sha256)
 
     public static void Validate(CoreTrial trial)
     {
-        if (trial is not { SchemaVersion: 1 or 2 or 3, Workload: "Integer-LCG-v1 1 worker",
-            TickFrequency: >= 1000 and <= 10_000_000_000, Pulses.Length: 36 })
-            throw new InvalidDataException("需要同一轮单线程整数实验的完整三组记录。");
+        if (trial is not { SchemaVersion: 1 or 2 or 3 or 4, Workload: "Integer-LCG-v1 1 worker",
+            TickFrequency: >= 1000 and <= 10_000_000_000, Pulses.Length: >= 24 and <= 60 } ||
+            trial.SchemaVersion < 4 && trial.Pulses.Length != 36)
+            throw new InvalidDataException("需要同一会话的完整单线程整数实验记录。");
         CoreMapping.ValidateIdentity(trial);
         long hz = trial.TickFrequency;
         long last = 0, previousRequest = 0, sequence = 0;
@@ -105,19 +108,28 @@ public sealed record CoreTrialFile(CoreTrial Trial, string Sha256)
             Next(b.End);
             CheckSpan(b.Start, b.End, 0, 100);
         }
-        foreach (var (i, p) in trial.Pulses.Index())
+        bool adaptive = trial.SchemaVersion == 4;
+        int[] counts = new int[12];
+        int cursor = 0;
+        void SkipQualified()
         {
-            if (p.Round != i / 12 || p.Logical != Order[i] || p.Iterations is <= 0 or > 20_000_000_000 ||
+            while (cursor < 60 && counts[LogicalAt(cursor)] == 2) cursor++;
+        }
+        foreach (var p in trial.Pulses)
+        {
+            if (adaptive) SkipQualified();
+            if (cursor >= 60 || p.Round != cursor / 12 || p.Logical != LogicalAt(cursor) || p.Iterations is <= 0 or > 20_000_000_000 ||
                 p.Iterations % 16384 != 0 || PowerPhaseFile.Advance(1, p.Iterations) != p.Checksum)
                 throw new InvalidDataException("请核对组序、逻辑处理器、工作量与整数末值。");
 
+            cursor++;
             if ((trial.SchemaVersion >= 2) != (p.IdleWindow != null) ||
-                (trial.SchemaVersion == 3) != (p.Preparation != null))
+                (trial.SchemaVersion >= 3) != (p.Preparation != null) || adaptive != (p.Background != null))
                 throw new InvalidDataException("前窗计时或独立 PM 起点与单核实验版本不符。");
             if (p.Preparation is { } prep)
             {
                 Next(prep.WaitStart);
-                if (prep.SkippedWindows is < 0 or > 10)
+                if (prep.SkippedWindows is < 0 or > 10 || adaptive && prep.SkippedWindows > 9)
                     throw new InvalidDataException("空闲候选窗数量超出计划。");
                 Copy(prep.Anchor, true);
                 CheckSpan(prep.WaitStart, prep.Anchor.Start, (prep.SkippedWindows + 1) * 1000, 600000);
@@ -155,8 +167,25 @@ public sealed record CoreTrialFile(CoreTrial Trial, string Sha256)
             {
                 Temperature(p.Preparation.After);
                 CheckSpan(p.Stop, last, 0, 250);
-                CheckSpan(trial.Pulses[0].Preparation!.WaitStart, last, 0, 600000);
+                CheckSpan(trial.Pulses[0].Preparation!.WaitStart, last, 0, adaptive ? 900000 : 600000);
             }
+            if (adaptive)
+            {
+                // Up to 12 processors in 100 ns units, with the same 5% accounting tolerance.
+                if (p.Background!.Length > 5 || p.Background.Any(x =>
+                    x is not { Name.Length: > 0 and <= 256, Observer: false, Before100ns: >= 0 } ||
+                    x.Name.Any(char.IsControl) || x.Start < p.IdleWindow!.End || x.Start > p.Start ||
+                    x.End < p.Stop || x.End > p.Preparation!.After.Tick || x.After100ns <= x.Before100ns ||
+                    (Int128)(x.After100ns - x.Before100ns) * hz * 100 > (Int128)(x.End - x.Start) * 12 * 10_000_000 * 105))
+                    throw new InvalidDataException("后台进程记录未包围工作时段或计时无效。");
+                int partner = trial.Initial.Single(c => c.Logical.Contains(p.Logical)).Logical.Single(n => n != p.Logical);
+                if (CoreQuality.Qualifies(p, partner, hz)) counts[p.Logical]++;
+            }
+        }
+        if (adaptive)
+        {
+            SkipQualified();
+            if (cursor != 60) throw new InvalidDataException("缺少尚未取得两次合格测量的计划段。");
         }
     }
 }

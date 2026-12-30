@@ -20,7 +20,7 @@ public partial class MainWindow
             return;
         }
         CoreSlotSummary[] sets = [report.All, report.Training, report.Check, report.Low!, report.High!];
-        string[] labels = ["全部", "前两轮", "第三轮", "空闲窗", "工作窗"];
+        string[] labels = ["全部", "前两轮", "后续轮", "空闲窗", "工作窗"];
         var choices = new WrapPanel();
         foreach (var (i, name) in labels.Index())
         {
@@ -67,9 +67,9 @@ public partial class MainWindow
         }
         Section(Card(panel));
         string State(bool? passed) => passed switch { true => "复现", false => "未复现", _ => "未定" };
-        var results = Column(Heading("前两轮选序    /    第三轮复核", "固定顺序 E0–E5 对 S1–S6"));
+        var results = Column(Heading("前两轮选序    /    后续轮复核", "固定顺序 E0–E5 对 S1–S6"));
         double[] metrics = [1.4, 1.3, 1.3, 1.3, 1.1];
-        results.Children.Add(CoreRow(metrics, ["候选", "前两轮最优", "第三轮沿用", "第三轮最优", "唯一最优"], heading: true));
+        results.Children.Add(CoreRow(metrics, ["候选", "前两轮最优", "后续轮沿用", "后续轮最优", "唯一最优"], heading: true));
         void Add(string name, CoreSlotFit? train, CoreSlotFit? check)
         {
             results.Children.Add(CoreRow(metrics, [name, CoreNumber(train?.BestMae, "0.00000"),

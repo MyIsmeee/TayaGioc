@@ -241,6 +241,7 @@ EdcAnalysisTests.Run(Check, Reject);
 CoreTrialTests.Run(Check, Reject);
 IdleSurveyTests.Run(Check, Reject);
 CoreSyncTests.Run(Check, Reject);
+AdaptiveTrialTests.Run(Check, Reject);
 CoreMappingTests.Run(Check);
 SingleCoreBaselineTests.Run(Check);
 CoreCounterTests.Run(Check);

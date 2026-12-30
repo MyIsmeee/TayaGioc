@@ -51,24 +51,40 @@ public partial class MainWindow
         await LoadCoreAsync(path);
         var data = _coreData ?? throw new InvalidDataException(NoticeText.Text);
         Require(ExportCore.IsEnabled == (path != null), "导出状态");
+        if (data.Trial.SchemaVersion >= 4)
+        {
+            Require(_coreView == 4, "自适应记录先显示基线检查");
+            SelectCorePulse(0, 0);
+        }
         Screenshot("matrix");
         SelectCorePulse(0, 4);
         Screenshot("readiness");
         Inspect("CoreIssues", "interference");
+        if (CoreInterference.Leaders(data.Trial, data.Baseline).FirstOrDefault() is { } leader)
+        {
+            Inspect("CoreLeaders", "sources");
+            Click("ProcessExample0");
+            Require(_corePulseIndex == leader.Example && _coreView == 1, "后台进程示例定位");
+            Screenshot("process");
+            SelectCorePulse(0, 4);
+            FrameRoot.UpdateLayout();
+        }
         if (data.Quality.Interference.WorstTail is int tail)
         {
             Click("InspectTail");
             Require(_corePulseIndex == tail && _coreView == 1, "尾延迟定位");
             Screenshot("tail");
+            Inspect("WorkDiagnostics", "background");
         }
         SelectCorePulse(0, 0);
         FrameRoot.UpdateLayout();
         Require(Element("CoreRepeatCount") != null &&
             data.Quality.Processors.Sum(p => p.Synchronized) == data.Quality.Synchronized, "同步覆盖");
         Require(Children(Body).Count(e => AutomationProperties.GetAutomationId(e)
-            .StartsWith("CorePulse", StringComparison.Ordinal)) == 36, "矩阵数量");
-        Click("CorePulse35");
-        Require(_corePulseIndex == 35 && ((TextBlock)Element("CoreSelection")).Text.Contains("#35"), "联动选择");
+            .StartsWith("CorePulse", StringComparison.Ordinal)) == data.Trial.Pulses.Length, "矩阵数量");
+        int last = data.Trial.Pulses.Length - 1;
+        Click($"CorePulse{last}");
+        Require(_corePulseIndex == last && ((TextBlock)Element("CoreSelection")).Text.Contains($"#{last}"), "联动选择");
         if (data.Baseline.Pulses.Any(CoreConflict))
         {
             Click("CoreNextConflict");
@@ -143,6 +159,7 @@ public partial class MainWindow
         FrameRoot.UpdateLayout();
         Click("CoreOpenRepeat");
         Screenshot("repeat-compact", true);
+        Inspect("WorkDiagnostics", "background-compact", true);
         Inspect("CoreRepeatErrors", "errors-compact", true);
         Inspect("CoreCoverage", "coverage-compact", true);
         Click("CoreOpenRaw");
@@ -157,7 +174,7 @@ public partial class MainWindow
         }
         else
         {
-            Require(data.Quality.IdleKnown == 36 && data.Quality.Comparable is > 0 and < 36 &&
+            Require(data.Quality.IdleKnown == data.Trial.Pulses.Length && data.Quality.Comparable is > 0 and <= 24 &&
                 data.Baseline.Pulses.Any(CoreConflict), "模拟数据异常");
         }
         var pending = LoadCoreAsync(path);

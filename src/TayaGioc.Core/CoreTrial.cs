@@ -26,6 +26,10 @@ public sealed record CorePulse(int Round, int Logical, EmiFrame Idle, CoreCopy L
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public CoreIdleWindow? IdleWindow { get; init; }
 
+    // v4 stores only the leading background processes over the work envelope.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ProcessActivity[]? Background { get; init; }
+
     // v3 resets the PM reference after waiting. Each skipped idle window consumed one EMI frame.
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public CorePreparation? Preparation { get; init; }

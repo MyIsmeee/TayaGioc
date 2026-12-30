@@ -13,7 +13,7 @@ internal sealed record CoreWorkspace(CoreTrial Trial, string? Sha256, CoreMappin
     public static CoreWorkspace Open(string? path, CancellationToken token = default)
     {
         var file = path == null ? null : CoreTrialFile.Open(path);
-        var trial = file?.Trial ?? CoreTrialSample.Create();
+        var trial = file?.Trial ?? CoreTrialSample.Create(adaptive: true);
         token.ThrowIfCancellationRequested();
         var map = CoreMapping.Analyze(trial);
         var quality = CoreQuality.Analyze(trial, out var baseline);
@@ -64,7 +64,7 @@ public partial class MainWindow
     private void ImportCore()
     {
         if (_reading || _closing) return;
-        var dialog = new OpenFileDialog { Title = "打开单核实验原码 · CoreTrial v1–v3",
+        var dialog = new OpenFileDialog { Title = "打开单核实验原码 · CoreTrial v1–v4（可能含进程名）",
             Filter = "单核实验原码 (*.json)|*.json", CheckFileExists = true };
         if (dialog.ShowDialog(this) == true) _ = LoadCoreAsync(dialog.FileName);
     }
@@ -87,7 +87,7 @@ public partial class MainWindow
             Current = null;
             _mode = DataMode.CoreTrial;
             _coreData = data;
-            _coreView = 0;
+            _coreView = data.Trial.SchemaVersion >= 4 ? 4 : 0;
             _slotPartition = 0;
             _slotScaled = false;
             _slotFocus = null;
@@ -100,7 +100,7 @@ public partial class MainWindow
             ExportCore.ToolTip = path == null ? "模拟实验仅供预览" : "导出完整的映射、基线、质量与槽位分析";
             UpdateRail();
             ModeText.Text = path == null ? "模拟数据" : "离线文件";
-            Subtitle.Text = $"{(path == null ? "模拟三轮" : Path.GetFileName(path))}    /    CoreTrial v{data.Trial.SchemaVersion}    /    36 段";
+            Subtitle.Text = $"{(path == null ? "模拟测量" : Path.GetFileName(path))}    /    CoreTrial v{data.Trial.SchemaVersion}    /    {data.Trial.Pulses.Length} 段";
             Stamp.Text = "本机采样已暂停";
             Status.Text = "按原始采集索引联动    ·    通道能量包含同核其他活动";
             Warn("");
@@ -171,8 +171,8 @@ public partial class MainWindow
             Devices.Children.Add(item);
         }
         Item("处理器", ShortCpu(data.Trial.CpuName));
-        Item("工作窗低干扰", $"{data.Baseline.LowInterferencePulseCount} / 36 段", Cyan);
-        Item("双窗合格", data.Quality.IdleKnown == 0 ? "—" : $"{data.Quality.Comparable} / 36 段",
+        Item("工作窗低干扰", $"{data.Baseline.LowInterferencePulseCount} / {data.Trial.Pulses.Length} 段", Cyan);
+        Item("双窗合格", data.Quality.IdleKnown == 0 ? "—" : $"{data.Quality.Comparable} / {data.Trial.Pulses.Length} 段",
             Mint, data.Quality.Selection);
         Item("至少两次双窗合格", data.Quality.IdleKnown == 0 ? "—" : $"{data.Quality.RepeatedProcessors} / 12 LP");
         Item("有效频率中位数", $"{CoreNumber(data.Baseline.All.EffectiveMHz.Median, "0.00")} MHz", Violet,

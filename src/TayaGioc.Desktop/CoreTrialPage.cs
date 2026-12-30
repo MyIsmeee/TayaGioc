@@ -20,13 +20,16 @@ public partial class MainWindow
             Button Round(int round)
             {
                 int index = Array.FindIndex(data.Baseline.Pulses, p => p.Logical == pulse.Logical && p.Round == round);
-                var button = SmallButton($"第 {round + 1} 轮", round == pulse.Round);
+                var button = SmallButton(data.Trial.SchemaVersion >= 4 ? $"{round + 1} 轮" : $"第 {round + 1} 轮", round == pulse.Round);
                 button.Margin = new Thickness(5, 0, 0, 0);
                 button.Click += (_, _) => SelectCorePulse(index);
                 AutomationProperties.SetAutomationId(button, $"CoreRound{round}");
                 return button;
             }
-            Section(Line((CoreSelection(pulse, _corePulseIndex), 1), (Round(0), 0), (Round(1), 0), (Round(2), 0),
+            var rounds = new StackPanel { Orientation = Orientation.Horizontal };
+            foreach (var p in data.Baseline.Pulses.Where(p => p.Logical == pulse.Logical))
+                rounds.Children.Add(Round(p.Round));
+            Section(Line((CoreSelection(pulse, _corePulseIndex), 1), (rounds, 0),
                 (CoreJump("返回矩阵", "CoreBack", 0), 0),
                 (view == 1 ? CoreJump("查看原码", "CoreOpenRaw", 2) : CoreJump("重复统计", "CoreOpenRepeat", 1), 0)));
             if (view == 1) CoreRepeats(data, pulse);
@@ -85,13 +88,17 @@ public partial class MainWindow
     private static string CoreVote(string domain, int? winner, bool? agrees) =>
         domain + (winner?.ToString() ?? "—") + (agrees == false ? "!" : "");
 
-    private Button CoreMatrixButton(Observation p, int index, CorePulseQuality quality)
+    private Button CoreMatrixButton(Observation p, int index, CorePulseQuality quality, bool dense)
     {
         var check = p.OrderCheck;
         bool quiet = p.Activity.LowInterference;
         TextBlock Vote(string domain, int? winner, bool? agrees, Brush tint) =>
             CoreCell(CoreVote(domain, winner, agrees), agrees == false ? Thermal : agrees == true ? tint : Muted);
-        var cells = Line((Text(quality.Comparable ? "◆" : quiet ? "●" : "×", 13,
+        var cells = dense ? Line((Text(quality.Comparable ? "◆" : quiet ? "●" : "×", 13,
+                quality.Comparable ? Mint : quiet ? Cyan : Muted), -14),
+            (CoreCell(CoreNumber(p.Clock.EffectiveMHz, "0"), Ink), 1),
+            (Text(CoreConflict(p) ? "!" : "·", 12, CoreConflict(p) ? Thermal : Brushes.Transparent), -9)) :
+            Line((Text(quality.Comparable ? "◆" : quiet ? "●" : "×", 13,
                 quality.Comparable ? Mint : quiet ? Cyan : Muted), -15),
             (CoreCell(CoreNumber(p.Clock.EffectiveMHz, "0"), p.Clock.EffectiveMHz.HasValue ? Ink : Muted), 1.1),
             (Vote("E", check.EmiWinner, check.EmiAgrees, Blue), 1),
@@ -140,17 +147,26 @@ public partial class MainWindow
             cell.TextAlignment = TextAlignment.Center;
             return cell;
         }
-        static Grid Columns(UIElement lp, UIElement a, UIElement b, UIElement c, UIElement count) =>
-            Line((lp, -38), (a, 1), (b, 1), (c, 1), (count, -52));
-        var header = Line((Center("Win 核", Muted), -48), (Columns(Center("LP", Muted), Center("第 1 轮", Muted),
-            Center("第 2 轮", Muted), Center("第 3 轮", Muted), Center("双窗", Muted)), 1));
+        int rounds = pulses.Max(p => p.Round) + 1;
+        bool dense = rounds > 3;
+        Grid Columns(UIElement lp, UIElement[] row, UIElement count)
+        {
+            List<(UIElement, double)> parts = [(lp, -38)];
+            for (int col = 0; col < rounds; col++)
+                parts.Add((col < row.Length ? row[col] : Center("未安排", Muted), 1));
+            parts.Add((count, -52));
+            return Line(parts.ToArray());
+        }
+        var header = Line((Center("Win 核", Muted), -48), (Columns(Center("LP", Muted),
+            [.. Enumerable.Range(1, rounds).Select(n => Center($"第 {n} 轮", Muted))], Center("双窗", Muted)), 1));
         header.Height = Compact ? 26 : 32;
         matrix.Children.Add(header);
 
         // Matrix order follows Windows cores and sibling pairs. All navigation keeps the original pulse index.
         var byLp = Enumerable.Range(0, pulses.Length).ToLookup(i => pulses[i].Logical);
-        int[] order = data.Mapping.Cores.SelectMany(c => c.Logical).SelectMany(lp => byLp[lp]).ToArray();
-        var buttons = pulses.Select((p, i) => CoreMatrixButton(p, i, data.Quality.Pulses[i])).ToArray();
+        int[] lpOrder = data.Mapping.Cores.SelectMany(c => c.Logical).ToArray();
+        int[] order = lpOrder.SelectMany(lp => byLp[lp]).ToArray();
+        var buttons = pulses.Select((p, i) => CoreMatrixButton(p, i, data.Quality.Pulses[i], dense)).ToArray();
         usable.Click += (_, _) =>
         {
             var rows = data.Quality.Pulses;
@@ -171,10 +187,10 @@ public partial class MainWindow
             {
                 var row = byLp[lp].Select(i => buttons[i]).ToArray();
                 var quality = data.Quality.Processors[lp];
-                var count = CoreCell(data.Quality.IdleKnown == 0 ? "—" : $"{quality.Comparable} / 3", quality.Repeated ? Mint : Muted);
+                var count = CoreCell(data.Quality.IdleKnown == 0 ? "—" : $"{quality.Comparable} / {row.Length}", quality.Repeated ? Mint : Muted);
                 count.ToolTip = $"工作低干扰 {quality.LowInterference}    双窗合格 {quality.Comparable}    同步子集 {quality.Synchronized}";
                 count.Margin = new Thickness(0, 0, 6, 0);
-                pair.Children.Add(Columns(Center($"{lp}", Ink, 13), row[0], row[1], row[2], count));
+                pair.Children.Add(Columns(Center($"{lp}", Ink, 13), row, count));
             }
             var name = Center($"{core.WindowsCore}", Cyan, 16);
             name.ToolTip = $"Windows 组 {core.Group} 核 {core.WindowsCore}    AMD {core.AmdCore}    推导槽 {core.DerivedSlot}";
@@ -188,18 +204,26 @@ public partial class MainWindow
             button.PreviewKeyDown += (_, e) =>
             {
                 if (e.Key == Key.Enter) { e.Handled = true; SelectCorePulse(index, 2); return; }
+                var p = pulses[index];
+                int row = Array.IndexOf(lpOrder, p.Logical);
+                int Vertical(int offset)
+                {
+                    int dest = row + offset;
+                    if (dest < 0 || dest >= lpOrder.Length) return index;
+                    var group = byLp[lpOrder[dest]];
+                    return group.ElementAt(Math.Min(p.Round, group.Count() - 1));
+                }
                 int to = e.Key switch
                 {
-                    Key.Left => pos % 3 == 0 ? pos : pos - 1,
-                    Key.Right => pos % 3 == 2 ? pos : pos + 1,
-                    Key.Up => pos < 3 ? pos : pos - 3,
-                    Key.Down => pos >= order.Length - 3 ? pos : pos + 3,
-                    Key.Home => 0, Key.End => order.Length - 1, _ => -1
+                    Key.Left => p.Round == 0 ? index : order[pos - 1],
+                    Key.Right => p.Round + 1 == byLp[p.Logical].Count() ? index : order[pos + 1],
+                    Key.Up => Vertical(-1), Key.Down => Vertical(1),
+                    Key.Home => order[0], Key.End => order[^1], _ => -1
                 };
                 if (to < 0) return;
                 e.Handled = true;
-                Seek(order[to]);
-                buttons[order[to]].Focus();
+                Seek(to);
+                buttons[to].Focus();
             };
         }
         var legend = Line((Text("◆ 双窗合格", 12, Mint), 0), (Center("● 低干扰", Cyan), 1), (Center("× 排除", Muted), 1),
@@ -207,10 +231,10 @@ public partial class MainWindow
             (Center("E  通道", Blue), 1), (Center("S  槽位", Violet), 1),
             (Center("!  排序反例", Thermal), 1.25), (Caption("—  缺测或无强响应"), 0));
         legend.Margin = new Thickness(0, 7, 0, 0);
-        matrix.Children.Add(legend);
+        matrix.Children.Add(dense ? Note("◆ 双窗合格    ● 工作低干扰    × 排除    数字为有效 MHz    ! 排序反例    悬停查看 EMI 与 SMU 响应") : legend);
         var coverage = Note(data.Quality.IdleKnown == 0 ? "缺少前窗计时，无法判断双窗复现。" :
-            $"双窗合格 {data.Quality.Comparable} / 36    ·    至少两次合格 {data.Quality.RepeatedProcessors} / 12 LP" +
-            (data.Trial.SchemaVersion == 3 ? $"    ·    同步子集 {data.Quality.Synchronized} 段    ·    至少两次同步 {data.Quality.RepeatedSynchronized} / 12 LP" :
+            $"双窗合格 {data.Quality.Comparable} / {pulses.Length}    ·    至少两次合格 {data.Quality.RepeatedProcessors} / 12 LP" +
+            (data.Trial.SchemaVersion >= 3 ? $"    ·    同步子集 {data.Quality.Synchronized} 段    ·    至少两次同步 {data.Quality.RepeatedSynchronized} / 12 LP" :
             "    ·    无独立 PM 起点"));
         AutomationProperties.SetAutomationId(coverage, "CoreRepeatCount");
         matrix.Children.Add(coverage);

@@ -33,6 +33,42 @@ public sealed record CoreQualityReport(CorePulseQuality[] Pulses, CoreProcessorQ
 
 public static class CoreQuality
 {
+    private static (double? Total, double? Target, double? Sibling, bool? Quiet) Idle(
+        CorePulse pulse, int partner, long hz, List<string> reasons)
+    {
+        double? sum = null, target = null, sibling = null;
+        bool? quiet = null;
+        if (pulse.IdleWindow is { } idle)
+        {
+            double ms = (idle.End - idle.Start) * 1000d / hz;
+            sum = 0;
+            foreach (var (lp, a) in idle.Before.Index())
+            {
+                var b = idle.After[lp];
+                double? busy = SingleCoreBaseline.Busy(a, b, ms, out string? error);
+                if (error != null) reasons.Add($"前窗 LP {lp} {error}");
+                if (lp == pulse.Logical) target = busy;
+                if (lp == partner) sibling = busy;
+                sum += busy;
+            }
+            if (sum > 50) reasons.Add("前窗合计忙时超过 50%");
+            if (target > 10) reasons.Add("前窗目标 LP 忙时超过 10%");
+            if (sibling > 10) reasons.Add("前窗同胞忙时超过 10%");
+            if (sum.HasValue) quiet = reasons.Count == 0;
+        }
+        else reasons.Add("缺少前窗逐 LP 时间记录");
+        return (sum, target, sibling, quiet);
+    }
+
+    // Use exactly the same selection for scheduling and retrospective analysis.
+    public static bool Qualifies(CorePulse pulse, int sibling, long hz)
+    {
+        double ms = (pulse.Stop - pulse.Start) * 1000d / hz;
+        return Idle(pulse, sibling, hz, []).Quiet == true &&
+            SingleCoreBaseline.Occupancy(pulse, sibling, hz, ms).LowInterference &&
+            SingleCoreBaseline.Frequency(pulse, hz).EffectiveMHz.HasValue;
+    }
+
     public static CoreQualityReport Analyze(CoreTrial trial) => Analyze(trial, out _);
 
     public static CoreQualityReport Analyze(CoreTrial trial, out SingleCoreBaseline.Report baseline)
@@ -41,27 +77,7 @@ public static class CoreQuality
         var pulses = report.Pulses.Select((p, i) =>
         {
             List<string> reasons = [];
-            double? sum = null, target = null, sibling = null;
-            bool? quiet = null;
-            if (trial.Pulses[i].IdleWindow is { } idle)
-            {
-                double ms = (idle.End - idle.Start) * 1000d / trial.TickFrequency;
-                sum = 0;
-                foreach (var (lp, a) in idle.Before.Index())
-                {
-                    var b = idle.After[lp];
-                    double? busy = SingleCoreBaseline.Busy(a, b, ms, out string? error);
-                    if (error != null) reasons.Add($"前窗 LP {lp} {error}");
-                    if (lp == p.Logical) target = busy;
-                    if (lp == p.Activity.Sibling) sibling = busy;
-                    sum += busy;
-                }
-                if (sum > 50) reasons.Add("前窗合计忙时超过 50%");
-                if (target > 10) reasons.Add("前窗目标 LP 忙时超过 10%");
-                if (sibling > 10) reasons.Add("前窗同胞忙时超过 10%");
-                if (sum.HasValue) quiet = reasons.Count == 0;
-            }
-            else reasons.Add("缺少前窗逐 LP 时间记录");
+            var (sum, target, sibling, quiet) = Idle(trial.Pulses[i], p.Activity.Sibling, trial.TickFrequency, reasons);
             reasons.AddRange(p.Activity.Exclusions);
             if (p.Clock.Reason != null) reasons.Add(p.Clock.Reason);
             return new CorePulseQuality(i, p.Logical, p.Round, sum, target, sibling, quiet, reasons.Count == 0,

@@ -10,7 +10,8 @@ internal static class CoreTrialTests
         void Bad(CorePulse change, string label) =>
             reject(() => CoreTrialFile.Validate(sample with { Pulses = [change, .. sample.Pulses[1..]] }), label);
 
-        reject(() => CoreTrialFile.Validate(sample with { SchemaVersion = 4 }), "Unknown core trial version");
+        reject(() => CoreTrialFile.Validate(sample with { SchemaVersion = 5 }), "Unknown core trial version");
+        reject(() => CoreTrialFile.Validate(sample with { SchemaVersion = 4 }), "No adaptive metadata in v1");
         reject(() => CoreTrialFile.Validate(sample with { Pulses = sample.Pulses[..^1] }), "Partial run");
         reject(() => CoreTrialFile.Validate(sample with { Workload = "unknown" }), "Different workload");
         reject(() => CoreTrialFile.Validate(sample with { TickFrequency = long.MaxValue }), "Clock overflow");

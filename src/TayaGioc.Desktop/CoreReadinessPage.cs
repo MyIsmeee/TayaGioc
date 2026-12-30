@@ -67,5 +67,30 @@ public partial class MainWindow
         issues.Children.Add(Note($"尾延迟超过 10 ms 有 {report.LongTails} / {report.Timed} 段。点击延迟行定位最慢的一段。" +
             "这项统计包含全部设备，不替代逐通道计量。"));
         Section(Card(issues));
+        if (data.Trial.SchemaVersion < 4) return;
+        var leaders = CoreInterference.Leaders(data.Trial, data.Baseline);
+        var background = Column(Heading("同一时段的后台进程", $"工作窗未通过 {report.Work.Length - data.Baseline.LowInterferencePulseCount} 段"));
+        AutomationProperties.SetAutomationId(background, "CoreLeaders");
+        background.Children.Add(Note("按每段 CPU 时间增量最大的进程统计，同名合并。并列和缺测不计，不能据此判断谁抢占了目标核心。"));
+        foreach (var (i, leader) in leaders.Take(5).Index())
+        {
+            var jump = SmallButton("查看示例");
+            AutomationProperties.SetAutomationId(jump, $"ProcessExample{i}");
+            jump.Click += (_, _) =>
+            {
+                SelectCorePulse(leader.Example, 1);
+                FrameRoot.UpdateLayout();
+                var target = Body.Children.OfType<Border>().Single(b => b.Child is FrameworkElement child &&
+                    AutomationProperties.GetAutomationId(child) == "WorkDiagnostics");
+                Scroll.ScrollToVerticalOffset(target.TranslatePoint(new Point(), Body).Y);
+            };
+            var name = Text(leader.Name, 14, Cyan, true);
+            name.TextTrimming = TextTrimming.CharacterEllipsis;
+            var line = Line((name, 1.3), (Text($"{leader.Count} 段居首", 13), 1), (jump, 0));
+            line.Margin = new Thickness(0, 5, 0, 5);
+            background.Children.Add(line);
+        }
+        if (leaders.Length == 0) background.Children.Add(Note("没有可单独列出的进程。"));
+        Section(Card(background));
     }
 }

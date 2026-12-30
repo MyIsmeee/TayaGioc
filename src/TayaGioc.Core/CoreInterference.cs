@@ -7,6 +7,8 @@ public sealed record WorkTrace(int Index, int Logical, int? BusiestOther, double
 public sealed record CoreReadiness(int WindowsCore, int[] Logical, int[] Qualified, int[] Synchronized,
     int Needed, int? FirstGap, int? FirstConflict);
 
+public sealed record BackgroundLeader(string Name, int Count, int Example);
+
 /// <summary>Account for work and device latency separately, using the original host clock.</summary>
 public sealed record CoreInterference(WorkTrace[] Work, CoreReadiness[] Cores, int OtherBusy, int SiblingBusy,
     int LowConflicts, int HighConflicts, double? TailP95Ms, int? WorstTail)
@@ -15,6 +17,22 @@ public sealed record CoreInterference(WorkTrace[] Work, CoreReadiness[] Cores, i
     public int Needed => Cores.Sum(c => c.Needed);
     public int LongTails => Work.Count(w => w.TailMs > 10);
     public int Timed => Work.Count(w => w.TailMs != null);
+
+    // Keep names out of the serialized report. A tie between processes has no unique leader.
+    public static BackgroundLeader[] Leaders(CoreTrial trial, SingleCoreBaseline.Report baseline)
+    {
+        List<(int Index, string Name)> leaders = [];
+        foreach (var (index, p) in trial.Pulses.Index())
+        {
+            if (baseline.Pulses[index].Activity.LowInterference || p.Background is not { Length: > 0 } sources) continue;
+            long max = sources.Max(s => s.After100ns - s.Before100ns);
+            var top = sources.Where(s => s.After100ns - s.Before100ns == max).ToArray();
+            if (top.Length == 1) leaders.Add((index, top[0].Name));
+        }
+        return leaders.GroupBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(g => new BackgroundLeader(g.Key, g.Count(), g.First().Index))
+            .OrderByDescending(g => g.Count).ThenBy(g => g.Example).ToArray();
+    }
     public string Scope => "两条同核 LP 各至少两次双窗合格才有核心重复基线。EMI 尾延迟从工作结束到最后一台设备调用结束，" +
         "含等待和串行读取。单次调用也包含被调度出去的时间。最忙的其他 LP 排除目标和同胞，无法识别进程。缓存变化无法确定读取者。";
 

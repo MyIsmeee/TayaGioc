@@ -24,7 +24,7 @@ public static class SingleCoreBaseline
             "核心能量涵盖同核其他活动及首尾开销，不能归因于工作线程。" +
             "线程 CPU 时间与逐 LP 忙时均为累计差，无法还原每次抢占。低干扰筛选独立于频率、能量与候选值。" +
             "OrderCheck 将强响应对照 AMD Core ID 的升序位置和推导槽位，低干扰子集不改变全量映射。" +
-            "d[64] 仅比较同次高低读数完整且无缓存冲突的记录。v3 核对独立起点，旧版首个低读数无前序。" +
+            "d[64] 仅比较同次高低读数完整且无缓存冲突的记录。v3 起核对独立起点，旧版首个低读数无前序。" +
             "至少两次时比较高减低中位数和高值两两绝对差中位数。" +
             "全局统计按各 LP 的可用中位数等权汇总，缺测不补零。";
     }
@@ -133,7 +133,7 @@ public static class SingleCoreBaseline
         return error == null ? 100 * (total - idle) / total : null;
     }
 
-    private static Activity Occupancy(CorePulse p, int sibling, long hz, double workMs)
+    internal static Activity Occupancy(CorePulse p, int sibling, long hz, double workMs)
     {
         var a = p.Begin;
         var b = p.Finish;
@@ -163,7 +163,7 @@ public static class SingleCoreBaseline
         return new(begin, finish, thread, target, sibling, partner, other, reasons.ToArray());
     }
 
-    private static Clock Frequency(CorePulse p, long hz)
+    internal static Clock Frequency(CorePulse p, long hz)
     {
         var a = p.Begin;
         var b = p.Finish;

@@ -3,7 +3,7 @@ namespace TayaGioc.Core;
 /// <summary>Deterministic, synthetic counters. No threads, hardware access or workload.</summary>
 public static class CoreTrialSample
 {
-    public static CoreTrial Create()
+    public static CoreTrial Create(bool adaptive = false)
     {
         const long hz = 10_000_000, duration = 12_000_000;
         var session = new Guid("3357e217-7f60-4317-9cca-12a20827ecc7");
@@ -12,13 +12,16 @@ public static class CoreTrialSample
         uint[] prior = new uint[334];
         var energy = new ulong[6];
         var loads = Enumerable.Repeat(new ProcessorTime(0, 0, 0), 12).ToArray();
-        var pulses = new CorePulse[36];
+        List<CorePulse> pulses = [];
+        int[] passed = new int[12];
         long sequence = 0;
-        for (int i = 0; i < pulses.Length; i++)
+        for (int slot = 0; slot < (adaptive ? 60 : 36); slot++)
         {
-            int lp = CoreTrialFile.LogicalAt(i), core = lp / 2, round = i / 12;
+            int lp = CoreTrialFile.LogicalAt(slot), core = lp / 2, round = slot / 12;
+            if (adaptive && passed[lp] >= 2) continue;
+            int i = pulses.Count;
             int mhz = 5220 + (lp * 17 + round * 23) % 128;
-            bool noisy = i % 5 == 2 || i == 0;
+            bool noisy = i % 5 == 2 || i == 0 || adaptive && lp == 4 && round < 3;
             int other = (core + 2) % 6;
             long start = (i + 1) * hz * 4, stop = start + duration;
             var identity = new CpuThreadId(0, lp, (uint)lp, core, 0);
@@ -72,17 +75,20 @@ public static class CoreTrialSample
             var end = new CoreBoundary(stop, identity,
                 Advance(duration, k => k == lp ? 100 : noisy && k == other * 2 ? 85 : 1),
                 0, duration, i == 11 ? null : (ulong)mhz * 1_200_000 + 1_000_000, stop, 4_560_000_000, stop);
-            pulses[i] = new(round, lp, Frame(idleStart + 100, false), Copy(start - 100_000, false),
+            var pulse = new CorePulse(round, lp, Frame(idleStart + 100, false), Copy(start - 100_000, false),
                 Frame(start - 100, false), begin, start, Copy(start + 11_920_000, true), stop, end,
                 Frame(stop + 100, true), count, PowerPhaseFile.Advance(1, count))
             {
                 IdleWindow = idle,
+                Background = adaptive ? [new("模拟进程", false, idle.End, stop + 300, 0, noisy ? 9_000_000 : 300_000)] : null,
                 Preparation = new(idleStart - 11_000_000, 0, anchor,
                     new(idle.End, (uint)(448 + i % 20) << 21), new(stop + 500, (uint)(504 + i % 16) << 21))
             };
+            pulses.Add(pulse);
+            if (adaptive && CoreQuality.Qualifies(pulse, lp ^ 1, hz)) passed[lp]++;
             Advance(16_000_000 - 100, _ => 0);
         }
-        return new(3, "Integer-LCG-v1 1 worker", "AMD Ryzen 5 9600X", new("AuthenticAMD", 26, 68, 0),
-            0x00625700, SmuLayout.TableVersion, hz, map, [.. map], pulses);
+        return new(adaptive ? 4 : 3, "Integer-LCG-v1 1 worker", "AMD Ryzen 5 9600X", new("AuthenticAMD", 26, 68, 0),
+            0x00625700, SmuLayout.TableVersion, hz, map, [.. map], [.. pulses]);
     }
 }

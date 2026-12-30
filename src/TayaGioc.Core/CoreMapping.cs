@@ -10,9 +10,9 @@ public sealed record CoreMappingReport(string CpuName, CpuSignature Signature, u
     public int SchemaVersion => 1;
     public string Selection => "EMI 按设备计数计算两个区间的均功率。任一核心缺测或设备时长偏离主机读取结束间隔超过 5%，" +
         "该次 EMI 不投票。最大功率增量须至少 2 W 且领先至少 1 W。SMU 时钟最大增量须至少 0.2 GHz 且领先至少 0.1 GHz。" +
-        "两条 LP 各三次中至少两次指向同一项，且无其他强响应。两类对应关系分别要求六核一一匹配。";
+        "两条 LP 各至少两次指向同一项，且无其他强响应。两类对应关系分别要求六核一一匹配。";
     public string Scope => "DerivedSlot 按 AMD Core ID 与启用槽的排序推导。EmiCore 和 SmuSlot 仅表示本次实验的响应对应关系。" +
-        "不能据此确认 BIOS 或物理核心编号。更新前缓存与前次副本是否一致单列，v3 低位对照同段独立起点。";
+        "不能据此确认 BIOS 或物理核心编号。更新前缓存与前次副本是否一致单列，v3 起低位对照同段独立起点。";
 }
 
 public sealed record CoreMappingRow(int Group, int WindowsCore, int[] Logical, uint[] Apic, int AmdCore, uint Die,
