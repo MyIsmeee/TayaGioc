@@ -58,6 +58,14 @@ public partial class MainWindow
             panel.Children.Add(Note($"等待 {timing.WaitMs:0} ms    ·    跳过 {timing.SkippedWindows} 个候选窗    ·    工作前后 Tctl " +
                 $"{CoreNumber(timing.BeforeC)} / {CoreNumber(timing.AfterC)} °C"));
         Section(Card(panel));
+        var trace = data.Quality.Interference.Work[_corePulseIndex];
+        var diagnostics = Column(Heading("工作期间的干扰", $"第 {p.Round + 1} 轮    /    LP {p.Logical}"));
+        var busiest = trace.BusiestOther is int id ? $"LP {id}    {CoreNumber(trace.BusiestPercent, "0.0")}%" :
+            activity.OtherSumPercent == 0 ? "无忙时" : "无法判断";
+        diagnostics.Children.Add(Note($"除目标和同胞外最忙    {busiest}    ·    其余合计 {CoreNumber(activity.OtherSumPercent, "0.0")}%"));
+        diagnostics.Children.Add(Note($"工作结束至首读 {CoreNumber(trace.StartDelayMs)} ms    ·    读取跨度 {CoreNumber(trace.ReadMs)} ms    ·    合计 {CoreNumber(trace.TailMs)} ms"));
+        diagnostics.Children.Add(Note($"最慢 EMI 调用    设备 {trace.SlowDevice?.ToString() ?? "—"}    {CoreNumber(trace.SlowCallMs)} ms。调用时间包含调度等待。"));
+        Section(Card(diagnostics));
         Section(CoreRepeatErrors(lpQuality, data.Trial.SchemaVersion));
         Section(CoreStatistics($"LP {p.Logical}    /    重复统计", processor.All, processor.LowInterference));
         Section(CoreCoverage(data, p));

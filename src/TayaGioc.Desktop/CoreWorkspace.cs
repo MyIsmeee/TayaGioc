@@ -50,7 +50,7 @@ public partial class MainWindow
             if (_coreData == null) _ = LoadCoreAsync(null);
             else ImportCore();
         }));
-        string[] names = ["单核矩阵", "重复与干扰", "能量与原码", "槽位对照"];
+        string[] names = ["单核矩阵", "重复与干扰", "能量与原码", "槽位对照", "基线检查"];
         foreach (var (index, name) in names.Index())
         {
             var tab = new Button { Content = name, Style = (Style)FindResource("PageTab") };
@@ -153,7 +153,8 @@ public partial class MainWindow
             tab.Foreground = active ? Ink : Muted;
             tab.FontWeight = active ? FontWeights.Medium : FontWeights.Normal;
         }
-        if (_coreView == 3) CoreSlotPage(data);
+        if (_coreView == 4) CoreReadinessPage(data);
+        else if (_coreView == 3) CoreSlotPage(data);
         else CoreTrialPage(data, _coreView);
     }
 

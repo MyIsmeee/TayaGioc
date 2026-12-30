@@ -52,6 +52,17 @@ public partial class MainWindow
         var data = _coreData ?? throw new InvalidDataException(NoticeText.Text);
         Require(ExportCore.IsEnabled == (path != null), "导出状态");
         Screenshot("matrix");
+        SelectCorePulse(0, 4);
+        Screenshot("readiness");
+        Inspect("CoreIssues", "interference");
+        if (data.Quality.Interference.WorstTail is int tail)
+        {
+            Click("InspectTail");
+            Require(_corePulseIndex == tail && _coreView == 1, "尾延迟定位");
+            Screenshot("tail");
+        }
+        SelectCorePulse(0, 0);
+        FrameRoot.UpdateLayout();
         Require(Element("CoreRepeatCount") != null &&
             data.Quality.Processors.Sum(p => p.Synchronized) == data.Quality.Synchronized, "同步覆盖");
         Require(Children(Body).Count(e => AutomationProperties.GetAutomationId(e)
@@ -124,6 +135,12 @@ public partial class MainWindow
         }
         SelectCorePulse(cursor, 0);
         Screenshot("matrix-compact", true);
+        SelectCorePulse(cursor, 4);
+        Screenshot("readiness-compact", true);
+        Click("InspectCore0");
+        Require(_coreView == 1, "分核定位");
+        SelectCorePulse(cursor, 0);
+        FrameRoot.UpdateLayout();
         Click("CoreOpenRepeat");
         Screenshot("repeat-compact", true);
         Inspect("CoreRepeatErrors", "errors-compact", true);

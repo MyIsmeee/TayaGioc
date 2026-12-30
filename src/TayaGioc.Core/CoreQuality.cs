@@ -15,7 +15,8 @@ public sealed record CoreProcessorQuality(int Logical, int LowInterference, int 
     public int Needed => Math.Max(0, 2 - Comparable);
 }
 
-public sealed record CoreQualityReport(CorePulseQuality[] Pulses, CoreProcessorQuality[] Processors)
+public sealed record CoreQualityReport(CorePulseQuality[] Pulses, CoreProcessorQuality[] Processors,
+    CoreInterference Interference)
 {
     public int IdleKnown => Pulses.Count(p => p.IdleQuiet.HasValue);
     public int IdleQuiet => Pulses.Count(p => p.IdleQuiet == true);
@@ -78,6 +79,6 @@ public static class CoreQuality
                 RepeatMetric.Measure(rows.Select(q => (double?)q.Iterations)),
                 RepeatMetric.Measure(rows.Select(q => q.Energy.Joules)),
                 CoreRepeatError.Measure(rows, matches.Select(q => q.Timing).ToArray()), matches.Count(q => q.Synchronized));
-        }).ToArray());
+        }).ToArray(), CoreInterference.Measure(trial, report, pulses));
     }
 }

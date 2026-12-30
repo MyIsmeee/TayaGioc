@@ -11,6 +11,18 @@ internal static class CoreQualityTests
             p.IdleQuiet == null && p.Reasons.Length > 0), "v1 cannot supply pre-work activity");
         var quiet = CoreTrialTests.WithIdle(sample);
         var quality = CoreQuality.Analyze(quiet);
+        check(quality.Interference is { Ready: 6, Needed: 0, TailP95Ms: 0, Timed: 36, OtherBusy: 0 },
+            "Two repeats are required per sibling");
+        var firstPulse = quiet.Pulses[0];
+        var late = firstPulse with { After = firstPulse.After with
+            { Readings = firstPulse.After.Readings.Select((r, i) => i == 5 ? r with
+                { EndQpc = r.EndQpc + 120000 } : r).ToArray() } };
+        var tail = CoreQuality.Analyze(quiet with { Pulses = [late, .. quiet.Pulses[1..]] }).Interference;
+        check(tail is { WorstTail: 0, LongTails: 1, TailP95Ms: 0 } &&
+            tail.Work[0] is { TailMs: 12, ReadMs: 12, SlowCallMs: 12, SlowDevice: 0 }, "Slow last device and nearest rank");
+        var missingFrame = firstPulse with { After = firstPulse.After with { Readings = [], Reason = "未读取" } };
+        var absent = CoreQuality.Analyze(quiet with { Pulses = [missingFrame, .. quiet.Pulses[1..]] }).Interference;
+        check(absent.Timed == 35 && absent.Work[0].TailMs == null, "Missing calls have no latency");
         check(quality.IdleQuiet == 36 && quality.Comparable == 36 && quality.RepeatedProcessors == 12 &&
             quality.Processors.All(p => p is { EffectiveMHz.Median: 5000, EnergyWindows: 18 }),
             "Count work, pre-work and EMI coverage independently");
@@ -32,6 +44,9 @@ internal static class CoreQualityTests
             "Unmeasured idle time cannot be treated as quiet");
         var demo = CoreTrialSample.Create();
         var result = CoreQuality.Analyze(demo);
+        check(result.Interference.Needed == result.Processors.Sum(p => p.Needed) &&
+            result.Interference.Work[0].BusiestOther == 4 && result.Interference.OtherBusy > 0,
+            "Identify competing LP without counting the worker or its sibling");
         check(result.IdleKnown == 36 && result.Comparable is > 0 and < 36 &&
             result.Processors.Sum(p => p.ValidClocks) == 35 && !result.Pulses[11].Comparable,
             "Synthetic example includes interference and a missing performance counter");
