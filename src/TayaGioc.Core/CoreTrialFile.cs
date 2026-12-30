@@ -1,0 +1,121 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace TayaGioc.Core;
+
+/// <summary>One complete, offline 9600X single-worker experiment. No executable input or nested paths.</summary>
+public sealed record CoreTrialFile(CoreTrial Trial, string Sha256)
+{
+    private static readonly JsonSerializerOptions Required = new()
+    {
+        RespectRequiredConstructorParameters = true,
+        RespectNullableAnnotations = true,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        AllowDuplicateProperties = false,
+        MaxDepth = 16
+    };
+
+    // Each pass visits both hardware threads, with a different starting point and order.
+    private static ReadOnlySpan<byte> Order =>
+    [
+        0, 6, 2, 8, 4, 10, 1, 7, 3, 9, 5, 11,
+        9, 3, 11, 5, 7, 1, 8, 2, 10, 4, 6, 0,
+        4, 10, 0, 6, 2, 8, 5, 11, 1, 7, 3, 9
+    ];
+
+    public static int LogicalAt(int index) => Order[index];
+
+    public static CoreTrialFile Open(string path)
+    {
+        var (json, hash) = PowerReference.Read(path, 2 * 1024 * 1024);
+        try
+        {
+            var trial = JsonSerializer.Deserialize<CoreTrial>(json, Required)
+                ?? throw new InvalidDataException("缺少单核实验记录。");
+            Validate(trial);
+            return new(trial, hash);
+        }
+        catch (JsonException ex)
+        {
+            throw new InvalidDataException("请检查单核实验的字段、类型、重复键和必需原码。", ex);
+        }
+    }
+
+    public static void Validate(CoreTrial trial)
+    {
+        if (trial is not { SchemaVersion: 1, Workload: "Integer-LCG-v1 1 worker",
+            TickFrequency: >= 1000 and <= 10_000_000_000, Pulses.Length: 36 })
+            throw new InvalidDataException("需要同一轮单线程整数实验的完整三组记录。");
+        CoreMapping.ValidateIdentity(trial);
+        long hz = trial.TickFrequency;
+        long last = 0, previousRequest = 0, sequence = 0;
+        Guid? session = null;
+        void Next(long tick)
+        {
+            if (tick < last) throw new InvalidDataException("单核实验的主机时标逆序或时段重叠。");
+            last = tick;
+        }
+        void CheckSpan(long start, long end, int minMs, int maxMs)
+        {
+            if (end < start || (Int128)(end - start) * 1000 < minMs * hz ||
+                (Int128)(end - start) * 1000 > maxMs * hz)
+                throw new InvalidDataException("单核实验的采样或工作时长超出计划。");
+        }
+        void Frame(EmiFrame frame)
+        {
+            EmiEnergy.Validate(frame);
+            session ??= frame.SessionId;
+            if (frame.SessionId != session || frame.Frequency != hz || frame.Sequence != ++sequence ||
+                frame.Readings.Length > 32 || frame.Readings.Any(r => r.Name.Length > 128))
+                throw new InvalidDataException("EMI 会话、序号、时钟或通道不符合单核实验约定。");
+            // A device with no metadata has no host measurement window.
+            var timed = frame.Readings.Where(r => r.Name.Length != 0).ToArray();
+            if (timed.Length == 0) return;
+            long first = timed.Min(r => r.StartQpc), end = timed.Max(r => r.EndQpc);
+            Next(first);
+            Next(end);
+            CheckSpan(first, end, 0, 100);
+        }
+        void Copy(CoreCopy copy)
+        {
+            Next(copy.Start);
+            Next(copy.End);
+            CheckSpan(copy.Start, copy.End, 0, 100);
+            if (previousRequest != 0) CheckSpan(previousRequest, copy.Start, 1000, 5000);
+            previousRequest = copy.End;
+        }
+        void Boundary(CoreBoundary b)
+        {
+            if (b.Processors?.Length != 12 || b.Kernel < 0 || b.User < 0 ||
+                b.Processors.Any(t => t is not { Idle: >= 0, User: >= 0, Kernel: >= 0 } || t.Kernel < t.Idle))
+                throw new InvalidDataException("需要十二个逻辑处理器和工作线程的完整计时原码。");
+            Next(b.Start);
+            Next(b.AperfTick);
+            Next(b.End);
+            CheckSpan(b.Start, b.End, 0, 100);
+        }
+        foreach (var (i, p) in trial.Pulses.Index())
+        {
+            if (p.Round != i / 12 || p.Logical != Order[i] || p.Iterations is <= 0 or > 20_000_000_000 ||
+                p.Iterations % 16384 != 0 || PowerPhaseFile.Advance(1, p.Iterations) != p.Checksum)
+                throw new InvalidDataException("请核对组序、逻辑处理器、工作量与整数末值。");
+
+            Frame(p.Idle);
+            if (p.Idle.Readings.Any(r => r.Name.Length != 0)) CheckSpan(last, p.Low.Start, 1000, 1500);
+            Copy(p.Low);
+            Frame(p.Before);
+            Boundary(p.Begin);
+            Next(p.Start);
+            CheckSpan(p.Low.End, p.Start, 0, 150);
+            CheckSpan(p.Begin.End, p.Start, 0, 10);
+            Copy(p.High);
+            CheckSpan(p.Start, p.High.Start, 1000, 1199);
+            Next(p.Stop);
+            CheckSpan(p.Start, p.Stop, 1200, 1250);
+            Boundary(p.Finish);
+            CheckSpan(p.Stop, p.Finish.Start, 0, 10);
+            Frame(p.After);
+            CheckSpan(p.Stop, last, 0, 150);
+        }
+    }
+}

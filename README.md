@@ -38,11 +38,27 @@ Set-Location TayaGioc
 
 ## Windows EMI 能量计
 
-在「检测本机 → 处理器」查看系统已有的 [EMI 设备](https://learn.microsoft.com/en-us/windows-hardware/drivers/powermeter/energy-meter-interface)。后台按采样周期读取各设备，同设备一次读取全部通道。只对名称明确的 RAPL 封装和核心通道计算增量。P0 和核心编号来自通道名，尚未与 APIC、SMU 槽位或 BIOS 编号逐一确认。封装和核心能量不可相加。
+在「检测本机 → 处理器」查看系统已有的 [EMI 设备](https://learn.microsoft.com/en-us/windows-hardware/drivers/powermeter/energy-meter-interface)。后台按采样周期读取各设备，同设备一次读取全部通道。只对名称明确的 RAPL 封装和核心通道计算增量。P0 和核心编号来自通道名，不能按设备枚举顺序对应 Windows 核心。可用[单核实验](#单核实验)单独检查响应。封装和核心能量不可相加。
 
 首轮等待基线。随后按同会话、同设备、同通道的相邻两轮[设备计数](https://learn.microsoft.com/en-us/windows/win32/api/emi/ns-emi-emi_channel_measurement_data)相减，能量差为 ΔpWh × 3.6 × 10⁻⁹ J，均功率为 0.036 × ΔpWh / Δ100ns W。设备时间未前进、计数回退、重名、通道改变或读取失败会显示原因。时间有效时保留零能量增量。悬停可看原码与主机调用时段。
 
 「保存两轮原码」输出一份独立 JSON，不改变传感器 CSV、配置快照或原有封装功率来源。无可用 EMI 设备时其余监测继续。此接口不要求额外安装驱动。
+
+## 单核实验
+
+从发布目录对已有的 9600X B0 单线程实验原码执行离线分析。程序不生成负载，也不改变处理器页的编号。普通 EMI 两轮导出、配置快照和供电探针文件都缺少这项实验所需的逐次绑定与工作记录。
+
+```powershell
+dotnet .\TayaGioc.dll --power-core-map trial.json mapping.json
+```
+
+输入为一份 UTF-8 [CoreTrial v1](src/TayaGioc.Core/CoreTrial.cs)，最大 2 MiB。完整合成样例见 [CoreTrialTests](tests/TayaGioc.Tests/CoreTrialTests.cs)。[读取器](src/TayaGioc.Core/CoreTrialFile.cs)按固定顺序核对三轮，每轮 12 个逻辑处理器（LP）各一次。每次约 1.2 秒，保存起止时标、线程与逐 LP 的累计时间、APERF 与 MPERF、工作量及整数末值。另需同一会话三轮 EMI 原码和两次 PM 请求各自更新前后的 334 个 32 位字。输出到新文件，保留输入 SHA-256。分析结果不能重新作为原码导入。
+
+在 `Mapping.Cores` 中按 `WindowsCore` 查看同核两条 `Logical` 及其对应的完整 `Apic`。实验前后拓扑与工作线程起止身份须一致。程序按 AMD Core ID 顺序推导 `DerivedSlot`，另在 `Mapping.Pulses` 中独立比较六个核心通道和六个活动时钟槽。
+
+- **EMI**　按设备时间分别计算空闲窗和工作窗的均功率，比较工作减空闲。最大增量须达到 2 W 且领先至少 1 W。任一核缺测，或任一区间的设备时长与主机读取结束间隔相差超过 5%，本次不计票。
+- **SMU**　对 PM 表 `0x00620105` 的 d[325] 至 d[332] 按禁用位图筛选。工作中减工作前的最大时钟增量须达到 0.2 GHz 且领先至少 0.1 GHz。两次请求间是否出现缓存变化单列。
+- **判读**　同核两条 LP 各至少两次指向相同目标，且没有相反的强响应。各来源须独立形成六核一一对应，才分别填写 `EmiCore` 和 `SmuSlot`。否则保留局部候选、票数和原因。结果仅适用于这份记录，无法证明 BIOS 编号或其他机器的槽位。
 
 ## 供电实验工作区
 
