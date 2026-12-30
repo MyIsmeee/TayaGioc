@@ -3,7 +3,6 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Media;
 using TayaGioc.Core;
 
 namespace TayaGioc.Desktop;
@@ -11,13 +10,21 @@ namespace TayaGioc.Desktop;
 public partial class CurvePage : UserControl
 {
     private readonly CurveDraft _draft;
+    private readonly CurveSession _session;
     private readonly List<Editor> _rows = [];
-    private sealed record Editor(CurveTarget Target, TextBox Input, TextBlock Delta, int? Current);
+    private sealed record Editor(CurveTarget Target, TextBox Input, TextBlock Delta, int? Current, TextBlock Reference);
 
     internal CurvePage(CurveDraft draft, Func<Task> query, Action monitor)
     {
         InitializeComponent();
         _draft = draft;
+        _session = new CurveSession(draft);
+        PlanName.Text = _session.Name;
+        PlanName.TextChanged += (_, _) =>
+        {
+            _session.Name = PlanName.Text;
+            RefreshPreview();
+        };
         Query.Click += async (_, _) => await query();
         Monitor.Click += (_, _) => monitor();
         All.TextChanged += (_, _) => RefreshPreview();
@@ -34,14 +41,29 @@ public partial class CurvePage : UserControl
         return label;
     }
 
+    private void FitRows(double width)
+    {
+        var narrow = width < 760;
+        for (int i = 0; i < Table.Children.Count; i++)
+            ((Border)Table.Children[i]).Height = i == 0 ? (narrow ? 24 : 28) : (narrow ? 31 : 38);
+    }
+
+    protected override Size MeasureOverride(Size constraint)
+    {
+        FitRows(constraint.Width);
+        return base.MeasureOverride(constraint);
+    }
+
     private void AddRow(bool header, params FrameworkElement[] items)
     {
-        var grid = new Grid { Height = header ? 28 : 37 };
-        double[] weights = [1.15, 1.1, 1.35, 1, 1.1, 1.1, 1.05];
+        var grid = new Grid();
+        double[] weights = [1.12, 1.06, 1.29, 1.02, .96, .9, 1.12, 1.03];
         for (int i = 0; i < items.Length; i++)
         {
             var item = items[i];
-            grid.ColumnDefinitions.Add(new() { Width = new GridLength(weights[i], GridUnitType.Star) });
+            var column = new ColumnDefinition { Width = new GridLength(weights[i], GridUnitType.Star) };
+            if (i == 5) _referenceColumns.Add(column);
+            grid.ColumnDefinitions.Add(column);
             Grid.SetColumn(item, i);
             if (header && item is TextBlock title) title.FontSize = 12;
             grid.Children.Add(item);
@@ -68,21 +90,23 @@ public partial class CurvePage : UserControl
         {
             ShowLimits(config, snapshot!.Layout!.PowerCandidates);
             int valid = config.Margins.Count(m => m.Steps.HasValue);
-            status = $"SMU  {snapshot.SmuQueryEnd:HH:mm:ss}    ·    CO 已读 {valid} / 6 槽    ·    按启用位推导核心对应关系，未核对 BIOS 编号。";
+            string missing = valid < 6 ? "悬停缺测项查看原因。" : "";
+            status = $"SMU  {snapshot.SmuQueryEnd:HH:mm:ss}    ·    CO 已读 {valid} / 6 槽    ·    按启用位推导核心对应关系，未核对 BIOS 编号。{missing}";
         }
         Source.Text = status;
         Query.Visibility = canQuery ? Visibility.Visible : Visibility.Collapsed;
         Table.Children.Clear();
         _rows.Clear();
+        _referenceColumns.Clear();
         AddRow(true, Label("物理核心", "Quiet"), Label("组 / 索引", "Quiet"), Label("CPPC 最高", "Quiet"),
-            Label("槽位 · 推导", "Quiet"), Label("当前 CO", "Quiet", true), Label("候选", "Quiet", true),
+            Label("槽位 · 推导", "Quiet"), Label("当前 CO", "Quiet", true), Label("对照", "Violet", true), Label("候选", "Quiet", true),
             Label("差值", "Quiet", true));
         foreach (var target in _draft.Targets)
         {
             var key = target.Key;
             var core = details?.Map.FirstOrDefault(m => m.Group == key.Group && m.WindowsCore == key.WindowsCore);
             var name = core?.AmdCore is int id ? $"核心 {id}" : $"组 {key.Group} / {key.WindowsCore}";
-            var identity = Label(core?.AmdCore != null ? name : "—", "Cyan");
+            var identity = Label(core?.AmdCore != null ? name : $"第 {_rows.Count + 1} 核", "Cyan");
             identity.ToolTip = core == null ? "离线拓扑按 Windows 组和索引标识核心" :
                 $"AMD Core ID   {core.AmdCore}    LP   {string.Join(" / ", core.Logical)}    APIC   {string.Join(" / ", core.Apic)}";
             var preferred = CurveDraft.Preferred(key.WindowsCore, caps);
@@ -90,7 +114,7 @@ public partial class CurvePage : UserControl
                 ? cap.Highest + (preferred ? "  优选" : "") : "—", preferred ? "Accent" : "Ink");
             score.ToolTip = "CPPC CAP1 最高等级，并列最高均标为优选。不能据此推断负压余量。";
             var slot = slots.TryGetValue(key.WindowsCore, out int physical) ? physical.ToString() : "—";
-            var margin = config?.Margins.Single(m => m.Slot == physical);
+            var margin = slot == "—" ? null : config?.Margins.SingleOrDefault(m => m.Slot == physical);
             int? current = margin?.Steps;
             var observed = Label(current?.ToString() ?? (margin == null ? "未读" : "缺测"),
                 current.HasValue ? "Blue" : "Quiet", true);
@@ -100,7 +124,8 @@ public partial class CurvePage : UserControl
                 Text = target.Text, ToolTip = "输入 -50 至 0 的整数，↑ ↓ 微调，清空表示不调整。" };
             AutomationProperties.SetName(input, name + " 候选 CO");
             var delta = Label("", "Accent", true);
-            _rows.Add(new(target, input, delta, current));
+            var reference = Label("", "Violet", true);
+            _rows.Add(new(target, input, delta, current, reference));
             input.TextChanged += (_, _) =>
             {
                 target.Text = input.Text;
@@ -114,7 +139,8 @@ public partial class CurvePage : UserControl
                 input.SelectAll();
                 e.Handled = true;
             };
-            AddRow(false, identity, Label($"{key.Group} / {key.WindowsCore}"), score, Label(slot, "Blue"), observed, input, delta);
+            AddRow(false, identity, Label($"{key.Group} / {key.WindowsCore}"), score, Label(slot, "Blue"), observed,
+                reference, input, delta);
         }
         RefreshPreview();
     }
@@ -156,24 +182,44 @@ public partial class CurvePage : UserControl
         });
     }
 
+    private readonly List<ColumnDefinition> _referenceColumns = [];
+
     private void RefreshPreview()
     {
+        var comparison = _session.Comparison;
+        bool comparing = comparison != null;
+        ComparisonBar.Visibility = comparing ? Visibility.Visible : Visibility.Collapsed;
+        Compared.Text = $"对照方案    {_session.ComparedName}    ·    {_session.Changed} 核不同";
+        Compared.ToolTip = Compared.Text;
+        foreach (var column in _referenceColumns)
+            column.Width = comparing ? new GridLength(.9, GridUnitType.Star) : new GridLength(0);
+        Hint.Text = "仅编辑方案，不写硬件。候选范围 -50 至 0 步，留空表示不调整。差值为候选减" +
+            (comparing ? "对照方案。" : "当前 CO。");
+        Modified.Text = _session.Modified ? "未保存" : "";
+        bool validName = CurvePlan.ValidName(_session.Name);
+        PlanName.SetResourceReference(BorderBrushProperty, validName ? "ControlLine" : "Thermal");
         bool invalid = All.Text.Length != 0 && CurveTarget.Parse(All.Text) == null;
+        SavePlan.IsEnabled = MakeCopy.IsEnabled = validName && _draft.Invalid == 0 && !invalid;
         Fill.IsEnabled = All.Text.Length > 0 && !invalid;
         All.SetResourceReference(BorderBrushProperty, invalid ? "Thermal" : "ControlLine");
         foreach (var row in _rows)
         {
             var target = row.Target;
             row.Input.SetResourceReference(BorderBrushProperty, target.Invalid ? "Thermal" : "ControlLine");
-            var diff = target.Difference(row.Current);
-            row.Delta.Text = target.Invalid ? "无效" : target.Steps == null ? "—" :
+            int? baseline = comparison == null ? row.Current : comparison[target.Key];
+            row.Reference.Text = comparing ? baseline?.ToString() ?? "留空" : "";
+            var diff = target.Difference(baseline);
+            row.Delta.Text = target.Invalid ? "无效" :
+                comparing && target.Steps.HasValue != baseline.HasValue ? (baseline.HasValue ? "移除" : "新增") :
+                target.Steps == null ? "—" :
                 diff?.ToString("+0;-0;相同", CultureInfo.InvariantCulture) ?? "待核对";
             row.Delta.SetResourceReference(TextBlock.ForegroundProperty,
-                target.Invalid ? "Thermal" : diff is null or 0 ? "Quiet" : "Accent");
+                target.Invalid ? "Thermal" : (comparing ? target.Steps != baseline : diff is not (null or 0)) ? "Accent" : "Quiet");
         }
-        bool error = invalid || _draft.Invalid > 0;
+        bool error = !validName || invalid || _draft.Invalid > 0;
         Summary.SetResourceReference(TextBlock.ForegroundProperty, error ? "Thermal" : "Accent");
-        Summary.Text = error ? "请输入 -50 至 0 的整数" :
+        Summary.Text = !validName ? "请检查方案名称" : error ? "请输入 -50 至 0 的整数" :
+            comparing ? $"已填 {_draft.Edited} / {_rows.Count} 核    ·    与方案比较" :
             $"已填 {_draft.Edited} / {_rows.Count} 核    ·    可比 {_rows.Count(r => r.Target.Difference(r.Current) != null)} 核";
     }
 
@@ -183,31 +229,6 @@ public partial class CurvePage : UserControl
     }
 
     private void ClearAll(object sender, RoutedEventArgs e) => Populate("");
-
-    internal void VerifyEditing()
-    {
-        if (Query.IsVisible || Query.Visibility != Visibility.Collapsed || _rows.Count != 6)
-            throw new InvalidOperationException("离线页面不应提供查询入口。");
-        All.Text = "-15";
-        Fill.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        _rows[2].Input.Text = "1";
-        if (_draft.Invalid != 1 || _rows[2].Delta.Text != "无效") throw new InvalidOperationException();
-        Clear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        if (_draft.Edited != 0 || _draft.Invalid != 0) throw new InvalidOperationException();
-        All.Text = "-12";
-        Fill.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        _rows[0].Input.Text = "0";
-        _rows[3].Input.Text = "-8";
-        _rows[5].Input.Text = "";
-        VerifyTargets();
-    }
-
-    internal void VerifyTargets()
-    {
-        if (!_rows.Select(r => r.Input.Text).SequenceEqual(["0", "-12", "-12", "-8", "-12", ""]) ||
-            _rows.Count(r => r.Delta.Text == "待核对") != 5 || _draft.Edited != 5)
-            throw new InvalidOperationException("分核草案或未知基线预览不一致。");
-    }
 
     private void Populate(string value)
     {

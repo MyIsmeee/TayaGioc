@@ -8,7 +8,7 @@ public partial class MainWindow
 {
     private CpuDetails? _cpuDetails;
 
-    internal void VerifyCurve(Action<string, bool> draw)
+    internal async Task VerifyCurveAsync(Action<string, bool> draw)
     {
         if (!_verifying || !NoLiveData) throw new InvalidOperationException();
         Navigate(1);
@@ -20,8 +20,18 @@ public partial class MainWindow
         draw("curve-compact", true);
         PreviewAppearance("dark", false);
         page.VerifyTargets();
+        await page.VerifyFilesAsync(draw);
+        var canceled = page.VerifyCancellationAsync();
         LoadSample();
+        await canceled;
         if (ReferenceEquals(page, _curve)) throw new InvalidOperationException("切源后复用了旧页面。");
+    }
+
+    internal void VerifyCurveReadback(Action<string, bool> draw)
+    {
+        if (!_verifying || !IsLive || _platform?.Configuration == null) return;
+        var page = _curve ?? throw new InvalidOperationException();
+        page.VerifyReadback(_platform.Configuration, SmuSlots, draw);
     }
 
     private async Task LoadCpuDetails(Snapshot data, int generation)

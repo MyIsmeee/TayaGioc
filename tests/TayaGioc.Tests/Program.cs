@@ -19,6 +19,7 @@ var json = File.ReadAllText(path);
 var sample = SnapshotCodec.Parse(json);
 CurveTests.Run(sample, Check, Reject);
 ConfigurationTests.Run(Check);
+CurvePlanTests.Run(sample, Check, Reject);
 Check(sample.CpuName.Contains("7600X") && sample.Socket == "AM5", "Processor identification");
 Check(sample.PhysicalCores == 6 && sample.LogicalCount == 12, "SMT");
 Check(sample.Cores.Select(c => c.WindowsCore).SequenceEqual([0, 2, 4, 6, 8, 10]), "Non-contiguous OS indices");

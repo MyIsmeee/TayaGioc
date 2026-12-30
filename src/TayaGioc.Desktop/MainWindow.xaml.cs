@@ -205,6 +205,11 @@ public partial class MainWindow : Window
     private void Display(Snapshot data, DataMode mode)
     {
         SnapshotCodec.Validate(data);
+        if (!CanLeaveCurve())
+        {
+            if (_reading) Status.Text = "已取消切换，保留当前方案与会话";
+            return;
+        }
         bool live = mode == DataMode.Live;
         _timer.Stop();
         StopMonitoring();

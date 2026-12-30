@@ -167,7 +167,7 @@ public partial class App : Application
         bool hasPower = false;
         window.LoadSample();
         for (int page = 0; page < Desktop.MainWindow.PageCount; page++) Page(page, $"sample-{page}");
-        window.VerifyCurve((name, compact) => Page(1, name, compact: compact));
+        await window.VerifyCurveAsync((name, compact) => Page(1, name, compact: compact));
         window.LoadTimingText("MCLK=2400\nUCLK 2400\nFCLK: 2000\ntCL=40\ntRFC=500");
         window.LoadComparisonText("MCLK=2600\ntCL=42\ntRRD_S=6\ntRFC=520");
         try
@@ -185,6 +185,8 @@ public partial class App : Application
             rendered++;
         }
         window.VerifyCppcCards(SampleCard);
+        Draw(CurvePage.VerifyMixed(Sample()), new Size(650, 625), folder, "curve-mixed");
+        rendered++;
         window.VerifyPowerSerialization();
         window.VerifyPowerCards(SampleCard);
         window.PreviewAppearance("light", true);
@@ -248,6 +250,7 @@ public partial class App : Application
         {
             Page(1, "cpu-platform", focus: true);
             Page(1, "curve-live-compact", compact: true);
+            window.VerifyCurveReadback((name, compact) => Page(1, name, compact: compact));
             Page(1, "cpu-power", power: true);
             Page(2, "ddr-channels", focus: true);
             Page(1, "compact-platform", compact: true, focus: true);

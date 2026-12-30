@@ -50,7 +50,27 @@
                 </DockPanel>
                 <TextBlock x:Name="Source" Foreground="{DynamicResource Quiet}" Margin="0,7,0,0"
                            TextWrapping="Wrap" FontSize="12"/>
-                <DockPanel Margin="0,12,0,5">
+                <DockPanel Margin="0,11,0,0">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <Button Content="新建" Click="NewPlan"/>
+                        <Button Content="打开" Click="OpenPlan"/>
+                        <Button x:Name="MakeCopy" Content="复制" Click="CopyPlan" ToolTip="制作未保存的副本，与复制前的候选比较"/>
+                        <Button Content="比较" Click="ComparePlan" ToolTip="只加载对照值，不替换编辑中的候选"/>
+                        <Button x:Name="SavePlan" Content="保存方案" Click="SavePlanFile"
+                                Background="{DynamicResource Selected}" Foreground="{DynamicResource Accent}"
+                                BorderBrush="{DynamicResource AccentLine}"/>
+                    </StackPanel>
+                    <TextBlock Text="方案名称" Margin="0,0,10,0"/>
+                    <TextBlock x:Name="Modified" DockPanel.Dock="Right" Foreground="{DynamicResource Thermal}" Margin="6,0,0,0"/>
+                    <TextBox x:Name="PlanName" HorizontalContentAlignment="Left" MaxLength="48"
+                             AutomationProperties.Name="方案名称" ToolTip="1 至 48 个字符"/>
+                </DockPanel>
+                <DockPanel x:Name="ComparisonBar" Margin="0,7,0,0" Visibility="Collapsed">
+                    <Button Content="结束比较" DockPanel.Dock="Right" Click="StopComparison"/>
+                    <TextBlock x:Name="Compared" Foreground="{DynamicResource Violet}"/>
+                </DockPanel>
+                <TextBlock x:Name="FileStatus" Visibility="Collapsed" Margin="0,6,0,0" TextWrapping="Wrap" FontSize="12"/>
+                <DockPanel Margin="0,9,0,5">
                     <TextBlock Text="全核候选" Margin="0,0,10,0"/>
                     <TextBox x:Name="All" Width="62" AutomationProperties.Name="全核候选"
                              ToolTip="输入 -50 到 0 的整数。仅编辑草案，单位为 CO 步数。"/>
@@ -61,7 +81,7 @@
                 <StackPanel x:Name="Table"/>
                 <TextBlock x:Name="Hint" Foreground="{DynamicResource Quiet}" FontSize="12"
                            TextWrapping="Wrap" Margin="0,9,0,0"
-                           Text="仅编辑草案，不写硬件。候选范围 -50 至 0 步，留空表示不调整。刷新或切换来源会清空草案。"/>
+                           Text="仅编辑方案，不写硬件。候选范围 -50 至 0 步，留空表示不调整。差值为候选减当前 CO。"/>
             </StackPanel>
         </Border>
         <Border x:Name="Limits" Visibility="Collapsed" Style="{StaticResource Panel}" Margin="0,10,0,0">

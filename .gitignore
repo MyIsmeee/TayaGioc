@@ -18,3 +18,4 @@ artifacts/
 /TayaGioc-*.csv
 /snapshots/
 /TayaGioc-timings-*.txt
+*.co.json

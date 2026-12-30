@@ -41,6 +41,7 @@ public partial class MainWindow
     private async void FlushBeforeClose(object? sender, CancelEventArgs args)
     {
         if (_closing) { args.Cancel = true; return; }
+        if (IsEnabled && !CanLeaveCurve()) { args.Cancel = true; return; }
         if (_log == null && _logDrain.IsCompleted && _exportDrain.IsCompleted) return;
         args.Cancel = true;
         _closing = true;
@@ -147,6 +148,7 @@ public partial class MainWindow
 
     internal void ShowReplay(MetricHistory.Replay replay, string name)
     {
+        if (!CanLeaveCurve()) return;
         _timer.Stop();
         StopMonitoring();
         Current = null;
