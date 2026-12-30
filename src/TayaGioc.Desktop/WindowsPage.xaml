@@ -1,0 +1,59 @@
+<UserControl x:Class="TayaGioc.Desktop.WindowsPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Height" Value="29"/>
+            <Setter Property="Padding" Value="9,0"/>
+        </Style>
+        <Style TargetType="TextBox">
+            <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+            <Setter Property="Background" Value="{DynamicResource InputSurface}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource ControlLine}"/>
+            <Setter Property="CaretBrush" Value="{DynamicResource Accent}"/>
+            <Setter Property="Height" Value="27"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="TextAlignment" Value="Center"/>
+        </Style>
+    </UserControl.Resources>
+    <StackPanel>
+        <DockPanel>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button x:Name="Refresh" Content="重读设置" Click="RefreshClick" ToolTip="仅重读 12 项设置并检查原值变化"/>
+                <Button x:Name="Open" Content="打开备份" Margin="6,0,0,0" Click="OpenClick" ToolTip="与已保存的记录比较，不替换当前目标"/>
+                <Button x:Name="Save" Content="保存备份" Margin="6,0,0,0" Click="SaveClick"
+                        Background="{DynamicResource Selected}" Foreground="{DynamicResource Accent}"
+                        BorderBrush="{DynamicResource AccentLine}" ToolTip="保存本次读取的原值、存储状态及预览目标，不会修改系统"/>
+            </StackPanel>
+            <TextBlock x:Name="Summary" FontSize="15" FontWeight="Medium" Margin="0,0,8,0"/>
+        </DockPanel>
+        <TextBlock x:Name="Origin" Foreground="{DynamicResource Quiet}" Margin="0,6,0,0" FontSize="12" TextWrapping="Wrap"/>
+        <TextBlock x:Name="Message" TextWrapping="Wrap" FontSize="12" Visibility="Collapsed" Margin="0,6,0,0"/>
+        <WrapPanel x:Name="Groups" Margin="0,12,0,10"/>
+        <Border Style="{StaticResource Panel}" x:Name="ListPanel" Margin="0,8,0,0">
+            <StackPanel>
+                <DockPanel x:Name="ReviewHeader" Visibility="Collapsed" Margin="0,0,0,7">
+                    <Button x:Name="Reset" Content="清空目标" DockPanel.Dock="Right" Click="ResetClick"/>
+                    <Button x:Name="ShowAll" DockPanel.Dock="Right" Click="ToggleAll" Margin="0,0,6,0" Visibility="Collapsed"/>
+                    <TextBlock x:Name="ReviewTitle" FontSize="14" FontWeight="Medium" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                </DockPanel>
+                <TextBlock x:Name="Difference" Foreground="{DynamicResource Thermal}" Visibility="Collapsed"
+                           FontSize="12" TextWrapping="Wrap" Margin="0,0,0,7"/>
+                <StackPanel x:Name="Rows"/>
+            </StackPanel>
+        </Border>
+        <Border x:Name="Details" Style="{StaticResource Panel}" Margin="0,10,0,0">
+            <StackPanel>
+                <DockPanel>
+                    <TextBlock x:Name="Code" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Blue}"/>
+                    <TextBlock x:Name="Title" FontSize="15" FontWeight="Medium"/>
+                </DockPanel>
+                <TextBlock x:Name="Impact" TextWrapping="Wrap" Margin="0,7,0,0" LineHeight="20"/>
+                <TextBlock x:Name="Evidence" TextWrapping="Wrap" Margin="0,6,0,0" FontSize="12"
+                           Foreground="{DynamicResource Quiet}" LineHeight="19"/>
+                <TextBlock x:Name="Recovery" TextWrapping="Wrap" Margin="0,4,0,0" FontSize="12"
+                           Foreground="{DynamicResource Quiet}" LineHeight="19"/>
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

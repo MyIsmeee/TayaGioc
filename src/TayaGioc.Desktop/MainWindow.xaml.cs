@@ -15,7 +15,7 @@ namespace TayaGioc.Desktop;
 public partial class MainWindow : Window
 {
     private enum DataMode { Live, Sample, File, Replay, Experiment, CoreTrial }
-    private static readonly string[] Titles = ["硬件总览", "处理器核心", "内存信息", "显卡监测", "传感器统计", "硬件错误", "系统与主板"];
+    private static readonly string[] Titles = ["硬件总览", "处理器核心", "内存信息", "显卡监测", "传感器统计", "硬件错误", "系统与主板", "Windows 手动优化"];
     internal static int PageCount => Titles.Length;
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private LoadSampler _sampler = new();
@@ -39,7 +39,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         Width = Math.Min(Width, SystemParameters.WorkArea.Width);
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);
-        string[] labels = ["总览", "处理器", "内存", "显卡", "传感器", "硬件错误", "系统"];
+        string[] labels = ["总览", "处理器", "内存", "显卡", "传感器", "硬件错误", "系统", "优化"];
         for (int i = 0; i < Titles.Length; i++)
         {
             int index = i;
@@ -66,6 +66,7 @@ public partial class MainWindow : Window
         Reload.Content = LabelWithIcon("\uE72C", "刷新");
         Csv.Content = LabelWithIcon("\uE896", "导出 CSV");
         Save.Content = LabelWithIcon("\uE74E", "导出快照");
+        Save.ToolTip = "仅导出硬件快照。Windows 优化原值请用「保存备份」。";
         Save.IsEnabled = false;
         _timer.Tick += (_, _) => SampleNow();
         Closed += (_, _) =>
@@ -114,6 +115,13 @@ public partial class MainWindow : Window
     {
         _page = page;
         if (page != 6) _focusNetwork = false;
+        bool optimization = page == 7 && _mode is DataMode.Live or DataMode.Sample && Current != null &&
+            _coreData == null && _experiment == null && _replay == null;
+        bool showGroups = optimization && !_preferences.HideDevices;
+        OptimizationSearch.Visibility = optimization ? Visibility.Visible : Visibility.Collapsed;
+        OptimizationRail.Visibility = showGroups ? Visibility.Visible : Visibility.Collapsed;
+        DeviceScroll.Visibility = showGroups ? Visibility.Collapsed : Visibility.Visible;
+        if (!optimization) OptimizationSearch.Content = OptimizationRail.Content = null;
         _adapterSection = null;
         if (_coreData != null)
         {
@@ -125,6 +133,7 @@ public partial class MainWindow : Window
             DrawExperiment(_experiment);
             return;
         }
+        SourceActions.Visibility = optimization ? Visibility.Collapsed : Visibility.Visible;
         PageTitle.Text = _replay == null ? Titles[page] : "传感器回放";
         for (int i = 0; i < _tabs.Count; i++)
         {
@@ -159,6 +168,18 @@ public partial class MainWindow : Window
             case 4: StatisticsPage(); break;
             case 5: EventsPage(); break;
             case 6: SystemPage(data); break;
+            case 7:
+                if (_mode == DataMode.File)
+                    Section(Note("硬件快照不含 Windows 偏好。请检测本机读取当前值，或选择内置样本演练。"));
+                else
+                {
+                    _windows ??= new WindowsPage(IsLive);
+                    OptimizationSearch.Content = _windows.SearchBar;
+                    OptimizationRail.Content = _windows.Sidebar;
+                    _windows.UseRail(showGroups);
+                    Section(_windows);
+                }
+                break;
         }
         UpdateVisibleFields();
     }
@@ -205,7 +226,7 @@ public partial class MainWindow : Window
     private void Display(Snapshot data, DataMode mode)
     {
         SnapshotCodec.Validate(data);
-        if (!CanLeaveCurve())
+        if (!CanLeaveDrafts())
         {
             if (_reading) Status.Text = "已取消切换，保留当前方案与会话";
             return;

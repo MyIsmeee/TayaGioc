@@ -167,6 +167,7 @@ public partial class App : Application
         bool hasPower = false;
         window.LoadSample();
         for (int page = 0; page < Desktop.MainWindow.PageCount; page++) Page(page, $"sample-{page}");
+        await window.VerifyWindowsAsync(false, folder, (name, compact) => Page(7, name, compact: compact));
         await window.VerifyCurveAsync((name, compact) => Page(1, name, compact: compact));
         window.LoadTimingText("MCLK=2400\nUCLK 2400\nFCLK: 2000\ntCL=40\ntRFC=500");
         window.LoadComparisonText("MCLK=2600\ntCL=42\ntRRD_S=6\ntRFC=520");
@@ -243,6 +244,7 @@ public partial class App : Application
         await window.ReadEvents(1);
         await window.ReadEvents(30);
         await window.ReadEvents(7);
+        await window.VerifyWindowsAsync(true, folder, (name, compact) => Page(7, name, compact: compact));
         for (int page = 0; page < Desktop.MainWindow.PageCount; page++) Page(page, $"live-{page}");
         foreach (int page in new[] { 2, 4 }) Page(page, $"compact-{page}", compact: true);
         foreach (int page in new[] { 1, 2, 3, 6 }) Page(page, $"details-{page}", true);

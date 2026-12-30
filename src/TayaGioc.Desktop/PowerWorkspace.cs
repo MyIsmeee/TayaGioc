@@ -71,7 +71,7 @@ public partial class MainWindow
             }, request.Token);
             if (request.IsCancellationRequested || _readingExperiment != request ||
                 _reading || _closing || Dispatcher.HasShutdownStarted) return;
-            if (current == null && (!CanLeaveCurve() || request.IsCancellationRequested || _readingExperiment != request)) return;
+            if (current == null && (!CanLeaveDrafts() || request.IsCancellationRequested || _readingExperiment != request)) return;
             _readingExperiment = null;
             if (current == null) ShowExperiment(data, path == null ? null : Path.GetFileName(path));
             _timeline = timeline;

@@ -80,7 +80,7 @@ public partial class MainWindow
         try
         {
             var data = await Task.Run(() => CoreWorkspace.Open(path, request.Token), request.Token);
-            if (Obsolete() || !CanLeaveCurve() || Obsolete()) return;
+            if (Obsolete() || !CanLeaveDrafts() || Obsolete()) return;
             _readingExperiment = null;
             _timer.Stop();
             StopMonitoring();

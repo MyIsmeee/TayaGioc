@@ -54,6 +54,9 @@ Reject(() => SnapshotCodec.Validate(groups with { Cores = [new(0, 0, [0], 0), ne
 Reject(() => SnapshotCodec.Validate(groups with { Cores = [new(0, 0, [64], 0), new(1, 0, [0], 0)] }), "Thread out of range");
 Reject(() => SnapshotCodec.Serialize(sample with { Dimms = [sample.Dimms[0] with { CapacityBytes = -1 }] }), "Negative capacity");
 Console.WriteLine($"Snapshot checks passed: {checks}");
+var beforePreferences = checks;
+WindowsPreferenceTests.Run(Check, Reject);
+Console.WriteLine($"Windows preference checks passed: {checks - beforePreferences}");
 
 var beforeWhea = checks;
 var until = new DateTimeOffset(2026, 12, 29, 14, 0, 0, TimeSpan.FromHours(8));

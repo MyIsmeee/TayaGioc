@@ -48,7 +48,9 @@ public partial class MainWindow
         _ = ReadEvents(_days);
     }
 
-    private bool CanLeaveCurve() => _verifying || _curve == null || _curve.CanLeave(this);
+    private WindowsPage? _windows;
+    private bool CanLeaveDrafts() => _verifying ||
+        ((_windows?.CanLeave(this) ?? true) && (_curve?.CanLeave(this) ?? true));
 
     private void StopMonitoring()
     {
@@ -79,6 +81,8 @@ public partial class MainWindow
         _cpuDetails = null;
         _curve?.EndSession();
         _curve = null;
+        _windows?.EndSession();
+        _windows = null;
         _platform = null;
         _platformPending = _platformFailed = false;
         _history = null;

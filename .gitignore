@@ -19,3 +19,4 @@ artifacts/
 /snapshots/
 /TayaGioc-timings-*.txt
 *.co.json
+*.winplan.json

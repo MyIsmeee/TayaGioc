@@ -36,9 +36,11 @@
       <Border x:Name="Rail" Width="202" Background="{DynamicResource Chrome}" BorderBrush="{DynamicResource Stroke}" BorderThickness="0,0,1,0" Padding="10,13,10,10">
         <Grid>
           <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-          <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+          <ScrollViewer x:Name="DeviceScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
             <StackPanel x:Name="Devices"/>
           </ScrollViewer>
+          <ScrollViewer x:Name="OptimizationRail" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                        Visibility="Collapsed" Focusable="False"/>
           <StackPanel Grid.Row="1">
             <Border BorderBrush="{DynamicResource Stroke}" BorderThickness="0,1,0,0" Margin="5,6,5,4"/>
             <TextBlock Text="数据来源" x:Name="SourceHeading" Foreground="{DynamicResource Quiet}" FontSize="12" Margin="12,6,0,5"/>
@@ -49,6 +51,7 @@
       <Grid Grid.Column="1" x:Name="Workspace" Margin="20,16,20,12">
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
         <DockPanel Margin="0,0,0,15">
+          <ContentControl x:Name="OptimizationSearch" DockPanel.Dock="Right" VerticalAlignment="Center" Visibility="Collapsed"/>
           <StackPanel x:Name="SourceActions" DockPanel.Dock="Right" Orientation="Horizontal">
             <Button x:Name="Reload" Click="Refresh_Click" Margin="0,0,8,0" ToolTip="重新检测本机硬件"/>
             <Button x:Name="Csv" Click="Csv_Click" Margin="0,0,8,0" ToolTip="导出统计窗口内的传感器记录" IsEnabled="False"/>
