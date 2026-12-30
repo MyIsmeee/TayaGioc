@@ -13,6 +13,8 @@ internal sealed record PlatformSnapshot(DateTimeOffset Time, uint? SmuVersion, u
     // Host-side bounds on the SMU query, not a firmware sample timestamp.
     public DateTimeOffset? SmuQueryStart { get; init; }
     public DateTimeOffset? SmuQueryEnd { get; init; }
+    public SmuConfiguration? Configuration { get; init; }
+    public string ConfigurationNote { get; init; } = "";
 }
 
 // One explicit request in the existing, lease-holding CPU process. No address,
@@ -25,13 +27,14 @@ internal static class PlatformReader
         var amd = new AmdFamily17();
         Dictionary<uint, ulong> caps = [];
         Dictionary<uint, ulong?> maxima = [];
+        CpuCoreMap[] map = [];
         PlatformSnapshot Unavailable(string reason) =>
             new(DateTimeOffset.Now, null, null, null, caps, maxima, [], reason, reason);
         try
         {
             try
             {
-                (caps, maxima) = CpuDetailsReader.ReadCppc(name,
+                (caps, maxima, map) = CpuDetailsReader.ReadCppc(name,
                     () => amd.ReadMsr(0xc00102b0, out ulong v) ? v : null,
                     () => amd.ReadMsr(0xc00102b2, out ulong v) ? v : null);
             }
@@ -51,7 +54,8 @@ internal static class PlatformReader
             try
             {
                 var smuStart = DateTimeOffset.Now;
-                var (firmware, table, layout, note) = ReadSmu(amd);
+                var (firmware, table, layout, note) = ReadSmu(amd, name, new(signature, [], [], map),
+                    out var config, out var configNote);
                 var smuEnd = DateTimeOffset.Now;
                 if (layout != null && signature.Stepping != 0) layout = layout with { PowerCandidates = null };
                 List<DdrChannel> channels = [];
@@ -68,7 +72,8 @@ internal static class PlatformReader
                 string memory = channels.Count == 2 ? "" : "缺失通道未启用、无法读取或两次读数不一致。";
                 return new(DateTimeOffset.Now, firmware, table, layout, caps, maxima, channels.ToArray(), note, memory)
                 {
-                    SmuQueryStart = smuStart, SmuQueryEnd = smuEnd
+                    SmuQueryStart = smuStart, SmuQueryEnd = smuEnd,
+                    Configuration = config, ConfigurationNote = configNote
                 };
             }
             finally { bus.ReleaseMutex(); }
@@ -80,8 +85,11 @@ internal static class PlatformReader
         finally { amd.Close(); }
     }
 
-    private static (uint? Firmware, uint? Version, SmuLayout? Layout, string Note) ReadSmu(AmdFamily17 amd)
+    private static (uint? Firmware, uint? Version, SmuLayout? Layout, string Note) ReadSmu(AmdFamily17 amd,
+        string name, CpuDetails details, out SmuConfiguration? configuration, out string configurationNote)
     {
+        configuration = null;
+        configurationNote = "";
         RyzenSmu? smu = null;
         uint? firmware = null, table = null;
         try
@@ -96,6 +104,8 @@ internal static class PlatformReader
             if (id != SmuLayout.TableVersion)
                 return (firmware, table, null, "未识别的 PM 表版本，已跳过槽位解码。");
             var layout = ReadLayout(amd, smu, id, out _);
+            if (layout != null)
+                (configuration, configurationNote) = ConfigurationReader.Read(smu, name, details, firmware, id, layout);
             return (firmware, table, layout, layout == null ? "未能确认 PM 表更新、核心位图或时钟槽位。" : "");
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)

@@ -247,6 +247,7 @@ public partial class App : Application
         if (platform)
         {
             Page(1, "cpu-platform", focus: true);
+            Page(1, "curve-live-compact", compact: true);
             Page(1, "cpu-power", power: true);
             Page(2, "ddr-channels", focus: true);
             Page(1, "compact-platform", compact: true, focus: true);
@@ -269,6 +270,7 @@ public partial class App : Application
         if (platform)
         {
             Page(1, "light-platform", focus: true);
+            Page(1, "curve-live-light");
             Page(1, "light-power", power: true);
             Page(1, "compact-light-power", compact: true, power: true);
             Page(2, "light-channels", focus: true);

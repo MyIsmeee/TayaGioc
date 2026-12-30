@@ -52,8 +52,24 @@ public partial class CurvePage : UserControl
     }
 
     internal void ShowReadings(CpuDetails? details, Dictionary<int, CppcCapabilities> caps,
-        Dictionary<int, int> slots, string status, bool canQuery)
+        Dictionary<int, int> slots, PlatformSnapshot? snapshot, string status, bool canQuery)
     {
+        var config = snapshot?.Configuration;
+        if (config != null && (details == null || slots.Count != 6 ||
+            !SmuConfiguration.Supports(_draft.Processor, details, snapshot!.SmuVersion, snapshot.TableVersion, snapshot.Layout) ||
+            !config.Matches(snapshot.Layout!)))
+        {
+            config = null;
+            status = "SMU 配置与本次拓扑不匹配，已隐藏读数。";
+        }
+        Limits.Visibility = config == null ? Visibility.Collapsed : Visibility.Visible;
+        LimitTable.Children.Clear();
+        if (config != null)
+        {
+            ShowLimits(config, snapshot!.Layout!.PowerCandidates);
+            int valid = config.Margins.Count(m => m.Steps.HasValue);
+            status = $"SMU  {snapshot.SmuQueryEnd:HH:mm:ss}    ·    CO 已读 {valid} / 6 槽    ·    按启用位推导核心对应关系，未核对 BIOS 编号。";
+        }
         Source.Text = status;
         Query.Visibility = canQuery ? Visibility.Visible : Visibility.Collapsed;
         Table.Children.Clear();
@@ -74,9 +90,12 @@ public partial class CurvePage : UserControl
                 ? cap.Highest + (preferred ? "  优选" : "") : "—", preferred ? "Accent" : "Ink");
             score.ToolTip = "CPPC CAP1 最高等级，并列最高均标为优选。不能据此推断负压余量。";
             var slot = slots.TryGetValue(key.WindowsCore, out int physical) ? physical.ToString() : "—";
-            int? current = null;
-            var observed = Label("未读", "Quiet", true);
-            observed.ToolTip = status;
+            var margin = config?.Margins.Single(m => m.Slot == physical);
+            int? current = margin?.Steps;
+            var observed = Label(current?.ToString() ?? (margin == null ? "未读" : "缺测"),
+                current.HasValue ? "Blue" : "Quiet", true);
+            observed.ToolTip = margin == null ? status :
+                $"SMU · CCD0 槽 {physical} · PSM Margin    {Describe(margin.Reply, margin.Reason)}";
             var input = new TextBox { Width = 56, HorizontalAlignment = HorizontalAlignment.Right,
                 Text = target.Text, ToolTip = "输入 -50 至 0 的整数，↑ ↓ 微调，清空表示不调整。" };
             AutomationProperties.SetName(input, name + " 候选 CO");
@@ -98,6 +117,43 @@ public partial class CurvePage : UserControl
             AddRow(false, identity, Label($"{key.Group} / {key.WindowsCore}"), score, Label(slot, "Blue"), observed, input, delta);
         }
         RefreshPreview();
+    }
+
+    private static string Describe(SmuReply reply, string? error) =>
+        reply.Error ?? (reply.Raw.HasValue ? $"0x{reply.Raw:X8}  {error}" : "缺测");
+
+    private void ShowLimits(SmuConfiguration data, SmuPower? power)
+    {
+        static string Unit(double? value, string unit) => value.HasValue ? $"{value:0.###} {unit}" : "—";
+        Extra.Text = $"倍率  {Unit(data.ScalarValue, "×")}       加速上限  {Unit(data.BoostMHz, "MHz")}";
+        Extra.ToolTip = "PBO Scalar   " + Describe(data.Scalar, data.ScalarValue == null ? "无有效倍率" : null) +
+            "\nBoost Limit   " + Describe(data.Boost, data.BoostMHz == null ? "无有效频率" : null);
+        var factory = new[] { data.FusedPpt, data.FusedTdc, data.FusedEdc };
+        int[] indices = [2, 8, 63];
+        string[] names = ["PPT", "TDC", "EDC"];
+        void Line(string title, Func<int, TextBlock> makeCell)
+        {
+            var row = new System.Windows.Controls.Primitives.UniformGrid { Columns = 4, Height = 26 };
+            row.Children.Add(Label(title, "Quiet"));
+            for (int i = 0; i < 3; i++) row.Children.Add(makeCell(i));
+            LimitTable.Children.Add(row);
+        }
+        Line("来源", i => Label(names[i], "Quiet", true));
+        Line("出厂 · SMU", i =>
+        {
+            var value = SmuConfiguration.FusedLimit(factory[i]);
+            var cell = Label(Unit(value, i == 0 ? "W" : "A"), "Blue", true);
+            cell.ToolTip = Describe(factory[i], value == null ? "超出解码范围" : null);
+            return cell;
+        });
+        Line("当前候选 · PM", i =>
+        {
+            var reading = power?.IsComplete() == true ? power.Cells.Single(c => c.Index == indices[i]) : null;
+            var cell = Label(Unit(reading?.Value, i == 0 ? "W" : "A"), "Ink", true);
+            cell.ToolTip = reading == null ? "缺少完整 PM 表候选" :
+                $"d[{reading.Index}]   0x{reading.RawBits:X8}   {reading.Reason ?? reading.Mapping}";
+            return cell;
+        });
     }
 
     private void RefreshPreview()

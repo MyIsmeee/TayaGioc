@@ -29,7 +29,7 @@ public partial class MainWindow
         if (_platformPending) return Caption("正在读取平台数据…");
         var button = SmallButton("读取 SMU 与 UMC");
         button.ToolTip = "本次会话读取一次 SMU 表、核心位图和两个 DDR5 通道。\n" +
-            "处理器页可核对同一份表中的 PPT、TDC、EDC 和 SVI3 候选字段。\n" +
+            "已核对的 9600X B0 同时查询 CO、PBO 出厂限制、倍率及加速上限。\n" +
             "同时查询 CPPC CAP1 核心能力及支持的 CAP2 逐线程受限最高等级。\n" +
             "通过 PawnIO 选择 PCI 地址并请求遥测副本，不修改调校参数。";
         button.Click += async (_, _) => await QueryPlatformAsync();
@@ -94,6 +94,10 @@ public partial class MainWindow
                 _platform.SmuQueryStart == null || _platform.SmuQueryEnd == null ||
                 _platform.SmuQueryEnd < _platform.SmuQueryStart)
                 throw new InvalidOperationException("Incomplete PM candidates, missing reason or invalid SMU query interval.");
+            if (_platform.SmuVersion == SmuConfiguration.Firmware &&
+                (_platform.Configuration is not { } config || !config.Matches(_platform.Layout!) ||
+                config.Margins.Any(m => m.Steps.HasValue != (m.Reason == null))))
+                throw new InvalidOperationException("配置读回或槽位不完整。" + _platform.ConfigurationNote);
             var maxima = CppcMaxima;
             if (maxima.Count != 6 || _cpuDetails.Map.Any(core =>
                 !maxima.TryGetValue(core.WindowsCore, out var pair) ||

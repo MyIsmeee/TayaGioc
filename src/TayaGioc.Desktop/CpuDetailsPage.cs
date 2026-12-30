@@ -100,6 +100,6 @@ public partial class MainWindow
         }
         else Section(Note("未获得完整一致的 Windows 与 CPUID 线程映射，已隐藏 APIC 对照。"));
         Section(Note("Die ID 来自 AMD 扩展拓扑，不能直接当作温度编号。仅在 9600X 核心与传感器齐全时按 LHM 0.9.6 的顺序推导编号。横线表示缺测或无法确认。"));
-        Section(Note("BIOS 编号、逐核 VID、实际供电与 PBO 配置尚未核验。分核功耗合计不含其他封装单元，不能当作 PPT。"));
+        Section(Note("BIOS 编号、逐核 VID、实际供电与 BIOS 的 PBO 模式尚未核验。分核功耗合计不含其他封装单元，不能当作 PPT。"));
     }
 }

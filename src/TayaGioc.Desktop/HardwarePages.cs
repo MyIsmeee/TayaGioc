@@ -195,10 +195,10 @@ public partial class MainWindow
                 () => Scroll.ScrollToVerticalOffset(_curve!.ActualHeight + (Compact ? 9 : 13)));
             string status = !IsLive ? "离线拓扑 · 按 Windows 组与索引编辑。当前 CO、CPPC 与槽位未采集。" :
                 _cpuDetails == null ? "正在核对处理器身份…" : !SupportsPlatform ? "此平台暂不支持只读查询，可编辑候选。" :
-                _platformPending ? "正在查询核心能力与槽位…" : _platformFailed ? "采集通道不可用，请刷新本机。" :
-                _platform != null ? "CPPC 与槽位来自本次平台查询。当前接口尚未读取 CO。" :
-                "尚未读取 CPPC 与槽位。平台查询只读取数据，当前 CO 未知。";
-            _curve.ShowReadings(_cpuDetails, Cppc, SmuSlots, status,
+                _platformPending ? "正在读取 SMU 配置与核心能力…" : _platformFailed ? "采集通道不可用，请刷新本机。" :
+                _platform != null ? _platform.ConfigurationNote.Length > 0 ? _platform.ConfigurationNote : _platform.CpuNote :
+                "按需读取核心能力、CO 与 PBO 限制，每次检测本机仅查询一次。";
+            _curve.ShowReadings(_cpuDetails, Cppc, SmuSlots, _platform, status,
                 SupportsPlatform && _platform == null && !_platformPending && !_platformFailed);
             var page = _curve;
             _updates.Add(() => page.Query.IsEnabled = _sensors != null);

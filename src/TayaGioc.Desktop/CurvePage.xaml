@@ -40,6 +40,7 @@
                 <DockPanel>
                     <Button x:Name="Monitor" DockPanel.Dock="Right" Content="查看监测 ↓"/>
                     <Button x:Name="Query" DockPanel.Dock="Right" Content="读取 SMU 与 UMC"
+                            ToolTip="通过已有 PawnIO 模块请求 CO、PBO、CPPC、PM 表与双通道时序，不修改调校参数。"
                             Foreground="{DynamicResource Accent}" Background="{DynamicResource Selected}"
                             BorderBrush="{DynamicResource AccentLine}"/>
                     <StackPanel Orientation="Horizontal">
@@ -61,6 +62,17 @@
                 <TextBlock x:Name="Hint" Foreground="{DynamicResource Quiet}" FontSize="12"
                            TextWrapping="Wrap" Margin="0,9,0,0"
                            Text="仅编辑草案，不写硬件。候选范围 -50 至 0 步，留空表示不调整。刷新或切换来源会清空草案。"/>
+            </StackPanel>
+        </Border>
+        <Border x:Name="Limits" Visibility="Collapsed" Style="{StaticResource Panel}" Margin="0,10,0,0">
+            <StackPanel>
+                <DockPanel>
+                    <TextBlock Text="PBO 限制" FontSize="16" FontWeight="Medium"/>
+                    <TextBlock x:Name="Extra" TextAlignment="Right" Foreground="{DynamicResource Cyan}"/>
+                </DockPanel>
+                <StackPanel x:Name="LimitTable" Margin="0,6,0,0"/>
+                <TextBlock Foreground="{DynamicResource Quiet}" TextWrapping="Wrap" Margin="0,5,0,0"
+                           FontSize="12" Text="出厂限制取自 SMU，当前上限按 PM 表推定。两者均无法确认 BIOS 的 PBO 模式。悬停查看原码或缺测原因。"/>
             </StackPanel>
         </Border>
     </StackPanel>
