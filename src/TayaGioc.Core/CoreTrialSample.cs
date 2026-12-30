@@ -20,14 +20,15 @@ public static class CoreTrialSample
             int mhz = 5220 + (lp * 17 + round * 23) % 128;
             bool noisy = i % 5 == 2 || i == 0;
             int other = (core + 2) % 6;
-            long start = (i + 1) * hz * 3, stop = start + duration;
+            long start = (i + 1) * hz * 4, stop = start + duration;
             var identity = new CpuThreadId(0, lp, (uint)lp, core, 0);
             long count = (91_000 + 17 * lp + round * 53) * 16384L;
             double Watts(int c, bool high) => 1 + .08 * c +
                 (!high ? 0 : c == core ? 4.5 + .08 * round : noisy && c == other ? 7 : .025 * round);
-            CoreCopy Copy(long tick, bool high)
+            CoreCopy Copy(long tick, bool high, bool anchor = false)
             {
                 uint[] data = new uint[334];
+                data[0] = (uint)(3 * i + (anchor ? 1 : high ? 3 : 2));
                 data[64] = BitConverter.SingleToUInt32Bits((high ? 47 : 34) + i % 7 * 2.5f);
                 for (int c = 0; c < 6; c++)
                 {
@@ -44,7 +45,7 @@ public static class CoreTrialSample
                 for (int c = 0; c < meters.Length; c++)
                 {
                     var time = (ulong)(tick + c);
-                    long elapsed = sequence == 0 ? hz : sequence % 3 == 0 ? 6_000_000 :
+                    long elapsed = sequence == 0 ? hz : sequence % 3 == 0 ? 16_000_000 - 100 :
                         high ? duration + 200 : duration - 100;
                     energy[c] += (ulong)Math.Round(elapsed * Watts(c, high) / .036);
                     meters[c] = new(5 - c, 0, 2, "模拟", "EMI", 1, $"RAPL_Package0_Core{c}_CORE",
@@ -63,6 +64,7 @@ public static class CoreTrialSample
                 return [.. loads];
             }
             long idleStart = start - duration - 100;
+            var anchor = Copy(idleStart - 4000, false, true);
             var idle = new CoreIdleWindow(idleStart, [.. loads], start - 100_100,
                 Advance(duration - 100_000, k => i % 7 == 3 && k == lp ? 18 : 1));
             Advance(100_100, _ => 0);
@@ -71,11 +73,16 @@ public static class CoreTrialSample
                 Advance(duration, k => k == lp ? 100 : noisy && k == other * 2 ? 85 : 1),
                 0, duration, i == 11 ? null : (ulong)mhz * 1_200_000 + 1_000_000, stop, 4_560_000_000, stop);
             pulses[i] = new(round, lp, Frame(idleStart + 100, false), Copy(start - 100_000, false),
-                Frame(start - 100, false), begin, start, Copy(start + 10_900_000, true), stop, end,
-                Frame(stop + 100, true), count, PowerPhaseFile.Advance(1, count)) { IdleWindow = idle };
-            Advance(6_000_000 - 100, _ => 0);
+                Frame(start - 100, false), begin, start, Copy(start + 11_920_000, true), stop, end,
+                Frame(stop + 100, true), count, PowerPhaseFile.Advance(1, count))
+            {
+                IdleWindow = idle,
+                Preparation = new(idleStart - 11_000_000, 0, anchor,
+                    new(idle.End, (uint)(448 + i % 20) << 21), new(stop + 500, (uint)(504 + i % 16) << 21))
+            };
+            Advance(16_000_000 - 100, _ => 0);
         }
-        return new(2, "Integer-LCG-v1 1 worker", "AMD Ryzen 5 9600X", new("AuthenticAMD", 26, 68, 0),
+        return new(3, "Integer-LCG-v1 1 worker", "AMD Ryzen 5 9600X", new("AuthenticAMD", 26, 68, 0),
             0x00625700, SmuLayout.TableVersion, hz, map, [.. map], pulses);
     }
 }

@@ -12,7 +12,7 @@ public sealed record CoreMappingReport(string CpuName, CpuSignature Signature, u
         "该次 EMI 不投票。最大功率增量须至少 2 W 且领先至少 1 W。SMU 时钟最大增量须至少 0.2 GHz 且领先至少 0.1 GHz。" +
         "两条 LP 各三次中至少两次指向同一项，且无其他强响应。两类对应关系分别要求六核一一匹配。";
     public string Scope => "DerivedSlot 按 AMD Core ID 与启用槽的排序推导。EmiCore 和 SmuSlot 仅表示本次实验的响应对应关系。" +
-        "不能据此确认 BIOS 或物理核心编号。更新前缓存与前次副本是否一致单列，首份无前序。";
+        "不能据此确认 BIOS 或物理核心编号。更新前缓存与前次副本是否一致单列，v3 低位对照同段独立起点。";
 }
 
 public sealed record CoreMappingRow(int Group, int WindowsCore, int[] Logical, uint[] Apic, int AmdCore, uint Die,
@@ -99,6 +99,7 @@ public static class CoreMapping
             if (pulse == null || !first.TryGetValue(pulse.Logical, out var thread) ||
                 pulse.Begin?.Identity != thread.Id || pulse.Finish?.Identity != thread.Id)
                 throw new InvalidDataException("工作线程起止时的 LP、APIC、AMD Core ID 或 Die 与拓扑不符。");
+            if (pulse.Preparation is { } prep) Check(prep.Anchor);
             Check(pulse.Low);
             Check(pulse.High);
         }
@@ -117,6 +118,7 @@ public static class CoreMapping
             var clocks = layout.ActiveSlots.Select(s => new CoreChange(s,
                 BitConverter.UInt32BitsToSingle(p.Low.Current[325 + s]),
                 BitConverter.UInt32BitsToSingle(p.High.Current[325 + s]))).ToArray();
+            previous = p.Preparation?.Anchor.Current ?? previous;
             pulses.Add(new(p.Round, p.Logical,
                 previous == null ? null : p.Low.Prior.AsSpan().SequenceEqual(previous),
                 p.High.Prior.AsSpan().SequenceEqual(p.Low.Current),

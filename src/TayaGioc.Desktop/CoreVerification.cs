@@ -38,10 +38,22 @@ public partial class MainWindow
                 "数据源未隔离");
         }
 
+        void Inspect(string id, string name, bool compact = false)
+        {
+            FrameRoot.UpdateLayout();
+            var target = Element(id);
+            Scroll.ScrollToVerticalOffset(Math.Max(0, target.TranslatePoint(new Point(), Body).Y - 16));
+            Screenshot(name, compact);
+            double top = target.TranslatePoint(new Point(), Scroll).Y;
+            Require(top >= 0 && top < Scroll.ActualHeight, $"{id} 未定位在可见区域");
+        }
+
         await LoadCoreAsync(path);
         var data = _coreData ?? throw new InvalidDataException(NoticeText.Text);
         Require(ExportCore.IsEnabled == (path != null), "导出状态");
         Screenshot("matrix");
+        Require(Element("CoreRepeatCount") != null &&
+            data.Quality.Processors.Sum(p => p.Synchronized) == data.Quality.Synchronized, "同步覆盖");
         Require(Children(Body).Count(e => AutomationProperties.GetAutomationId(e)
             .StartsWith("CorePulse", StringComparison.Ordinal)) == 36, "矩阵数量");
         Click("CorePulse35");
@@ -64,7 +76,21 @@ public partial class MainWindow
         }
         Click("CoreOpenRepeat");
         Screenshot("repeat");
+        Inspect("CoreRepeatErrors", "errors");
+        Inspect("CoreCoverage", "coverage");
         Require(_coreView == 1 && _corePulseIndex == cursor, "重复统计切换");
+        if (data.Quality.Processors.FirstOrDefault(x => x.Synchronized >= 2) is { } repeated)
+        {
+            Click($"CoreProcessor{repeated.Logical}");
+            var match = data.Quality.Pulses.First(x => x.Logical == repeated.Logical && x.Synchronized);
+            Click($"CoreRound{match.Round}");
+            Require(_corePulseIndex == match.Index && repeated.RepeatError.EffectiveMHz.HasValue, "同步复现定位");
+            Screenshot("synchronized");
+            Click("CoreOpenRaw");
+            Inspect("CoreTiming", "aligned");
+            SelectCorePulse(cursor, 1);
+            FrameRoot.UpdateLayout();
+        }
         int lp = data.Baseline.Pulses[cursor].Logical;
         Click("CoreRound1");
         Require(data.Trial.Pulses[_corePulseIndex] is { Round: 1 } p && p.Logical == lp, "轮次定位");
@@ -72,6 +98,7 @@ public partial class MainWindow
         Require(data.Trial.Pulses[_corePulseIndex].Logical == 4, "覆盖表跳转");
         Click("CoreOpenRaw");
         Screenshot("evidence");
+        Inspect("CoreTiming", "timing");
         Require(_coreView == 2 && Element("CoreEmiRaw") != null, "原码追踪");
         Screenshot("counters", bottom: true);
         SelectCorePulse(cursor, 3);
@@ -99,8 +126,11 @@ public partial class MainWindow
         Screenshot("matrix-compact", true);
         Click("CoreOpenRepeat");
         Screenshot("repeat-compact", true);
+        Inspect("CoreRepeatErrors", "errors-compact", true);
+        Inspect("CoreCoverage", "coverage-compact", true);
         Click("CoreOpenRaw");
         Screenshot("evidence-compact", true);
+        Inspect("CoreTiming", "timing-compact", true);
         if (path != null)
         {
             string result = Path.Combine(folder, "review.json");

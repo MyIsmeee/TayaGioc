@@ -64,7 +64,7 @@ public partial class MainWindow
     private void ImportCore()
     {
         if (_reading || _closing) return;
-        var dialog = new OpenFileDialog { Title = "打开单核实验原码 · CoreTrial v1 或 v2",
+        var dialog = new OpenFileDialog { Title = "打开单核实验原码 · CoreTrial v1–v3",
             Filter = "单核实验原码 (*.json)|*.json", CheckFileExists = true };
         if (dialog.ShowDialog(this) == true) _ = LoadCoreAsync(dialog.FileName);
     }

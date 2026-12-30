@@ -50,11 +50,41 @@ public partial class MainWindow
             ? $"有效频率中位数 {CoreNumber(lpQuality.EffectiveMHz.Median, "0.00")} MHz    ·    MAD {CoreNumber(lpQuality.EffectiveMHz.MedianAbsoluteDeviation, "0.00")} MHz"
             : data.Quality.IdleKnown == 0 ? "缺少前窗计时，无法判断双窗复现。" : "不足两次，无法判断双窗复现。";
         panel.Children.Add(Note($"LP {p.Logical}    /    双窗合格 {lpQuality.Comparable} / 3    ·    {comparison}"));
+        var timing = quality.Timing;
+        string alignment = timing.Aligned ? "主机端点与缓存通过" : string.Join("、", timing.Reasons);
+        panel.Children.Add(Note($"对时    /    {alignment}    ·    空闲 / 工作最大时长差 " +
+            $"{CoreNumber(timing.WorstIdleMs)} / {CoreNumber(timing.WorstWorkMs)} ms"));
+        if (timing.WaitMs.HasValue)
+            panel.Children.Add(Note($"等待 {timing.WaitMs:0} ms    ·    跳过 {timing.SkippedWindows} 个候选窗    ·    工作前后 Tctl " +
+                $"{CoreNumber(timing.BeforeC)} / {CoreNumber(timing.AfterC)} °C"));
         Section(Card(panel));
+        Section(CoreRepeatErrors(lpQuality, data.Trial.SchemaVersion));
         Section(CoreStatistics($"LP {p.Logical}    /    重复统计", processor.All, processor.LowInterference));
         Section(CoreCoverage(data, p));
         Section(CoreStatistics("全部 LP    /    中位数等权", report.All, report.LowInterference, true));
         Section(Note(report.Selection));
+    }
+
+    private Border CoreRepeatErrors(CoreProcessorQuality lp, int version)
+    {
+        var panel = Column(Heading($"LP {lp.Logical}    /    双窗复现误差",
+            version == 1 ? "缺少前窗计时" : lp.Repeated ? $"双窗合格 {lp.Comparable}    ·    " +
+                (version == 3 ? $"其中同步 {lp.Synchronized}" : "无独立 PM 起点") : $"还需 {lp.Needed} 次双窗合格测量"));
+        AutomationProperties.SetAutomationId(panel, "CoreRepeatErrors");
+        double[] widths = [1.55, .6, 1, 1, 1.12];
+        panel.Children.Add(CoreRow(widths, ["指标", "有效", "中位数", "MAD", "两两绝对差中位"], heading: true));
+        void Add(string name, RepeatMetric metric, double? error, double scale = 1)
+        {
+            panel.Children.Add(CoreRow(widths, [name, $"{metric.Count}", CoreNumber(metric.Median / scale),
+                CoreNumber(metric.MedianAbsoluteDeviation / scale), CoreNumber(error / scale)], Cyan));
+        }
+        Add("有效频率 MHz", lp.EffectiveMHz, lp.RepeatError.EffectiveMHz);
+        Add("工作量 百万次", lp.Iterations, lp.RepeatError.Iterations, 1e6);
+        Add("吞吐 百万次/s", lp.MillionIterationsPerSecond, lp.RepeatError.MillionIterationsPerSecond);
+        Add("核心能量 J", lp.CoreJoules, lp.RepeatError.CoreJoules);
+        panel.Children.Add(Note($"工作前 / 后温度两两绝对差中位数    {CoreNumber(lp.RepeatError.BeforeC)} / {CoreNumber(lp.RepeatError.AfterC)} °C。" +
+            "各指标分别计数，少于两次不计算误差。核心能量要求全局 EMI 对应通过。"));
+        return Card(panel);
     }
 
     private Border CoreStatistics(string title, Summary all, Summary low, bool global = false)
@@ -96,16 +126,17 @@ public partial class MainWindow
         var quality = data.Quality;
         var panel = Column(Heading("逐 LP 覆盖", $"工作低干扰 {report.LowInterferencePulseCount} / 36    ·    覆盖 {report.LowInterferenceLogicalCount} LP    ·    双窗合格 {quality.Pulses.Count(q => q.Comparable)} / 36"));
         AutomationProperties.SetAutomationId(panel, "CoreCoverage");
-        double[] widths = [-52, 1, 1, 1, 1, 1.2, 1.3, 1.3];
-        panel.Children.Add(CoreRow(widths, ["LP", "Win 核", "低干扰", "双窗", "频率有效", "EMI 窗", "全量 MHz", "低扰 MHz"], heading: true));
+        double[] widths = [-48, .8, .9, .85, .85, 1, 1.1, 1.25, 1.25];
+        panel.Children.Add(CoreRow(widths, ["LP", "Win 核", "低干扰", "双窗", "同步", "频率有效", "EMI 窗", "全量 MHz", "双窗 MHz"], heading: true));
         foreach (var lp in data.Mapping.Cores.SelectMany(c => c.Logical))
         {
             var q = quality.Processors[lp];
             var stats = report.Processors[lp];
             var row = CoreRow(widths, [$"LP {lp}", $"{stats.WindowsCore}", $"{q.LowInterference} / 3",
-                $"{q.Comparable} / 3", $"{q.ValidClocks} / 3", $"{q.EnergyWindows} / 18",
-                CoreNumber(stats.All.EffectiveMHz.Median, "0.00"), CoreNumber(stats.LowInterference.EffectiveMHz.Median, "0.00")],
-                q.LowInterference == 0 ? Thermal : Cyan);
+                quality.IdleKnown == 0 ? "—" : $"{q.Comparable} / 3", data.Trial.SchemaVersion == 3 ? $"{q.Synchronized} / 3" : "—",
+                $"{q.ValidClocks} / 3", $"{q.EnergyWindows} / 18",
+                CoreNumber(stats.All.EffectiveMHz.Median, "0.00"), CoreNumber(q.EffectiveMHz.Median, "0.00")],
+                q.Repeated ? Mint : Thermal);
             var button = new Button { Content = row, Padding = new Thickness(0), Height = row.Height + 2,
                 Background = p.Logical == lp ? Selected : Brushes.Transparent, BorderBrush = Brushes.Transparent,
                 HorizontalContentAlignment = HorizontalAlignment.Stretch };

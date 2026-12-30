@@ -39,6 +39,7 @@ public partial class MainWindow
         energy.Children.Add(Note($"目标核心    {target}"));
         if (reasons.Count > 0) energy.Children.Add(Note(string.Join("    ·    ", reasons)));
         Section(Card(energy));
+        Section(CoreTimingEvidence(data.Quality.Pulses[_corePulseIndex].Timing, raw));
         Section(CorePmEvidence(p, raw, mapping.SmuGHz));
         if (data.Slots is { } slots)
         {
@@ -64,7 +65,7 @@ public partial class MainWindow
                     if (field.Reason != null) fields.Children.Add(Note($"E{field.Core}    {field.Reason}"));
                 }
                 if (window.Reason != null) fields.Children.Add(Note("该窗已排除    " + window.Reason));
-                fields.Children.Add(Note("按固定顺序对照 E0–E5。PM 与 EMI 的主机间隔可能不同，数差不能证明同步或量纲。"));
+                fields.Children.Add(Note("按固定顺序对照 E0–E5。槽位统计独立筛查缓存和设备时长，不要求进入同步子集，数差不能证明同步或量纲。"));
                 var card = Card(fields);
                 card.Tag = window.Index;
                 Section(card);
@@ -73,6 +74,23 @@ public partial class MainWindow
         Section(CoreWindowEvidence(p));
         Section(CoreEmiEvidence(raw));
         Section(CoreWorkerEvidence(raw, p, data.Trial.TickFrequency));
+    }
+
+    private Border CoreTimingEvidence(CoreWindowSync timing, CorePulse raw)
+    {
+        var panel = Column(Heading("PM 与 EMI 对时", $"PM 空闲 / 工作间隔    {CoreNumber(timing.IdlePmMs)} / {CoreNumber(timing.WorkPmMs)} ms"));
+        AutomationProperties.SetAutomationId(panel, "CoreTiming");
+        double[] widths = [-56, 1, 1, 1, 1.12, 1.12];
+        panel.Children.Add(CoreRow(widths, ["通道", "空闲前", "工作前", "工作后", "空闲时长差", "工作时长差"], heading: true));
+        foreach (var c in timing.Channels)
+            panel.Children.Add(CoreRow(widths, [$"E{c.Core}", CoreNumber(c.AnchorMs), CoreNumber(c.LowMs),
+                CoreNumber(c.HighMs), CoreNumber(c.IdleSpanErrorMs), CoreNumber(c.WorkSpanErrorMs)], Blue));
+        panel.Children.Add(Note("单位 ms。端点取 EMI 读取结束减 PM 更新结束，时长差取末端减首端。主机对时不能确定固件实际取样时间。"));
+        panel.Children.Add(Note(timing.Aligned ? "三端时差均在 10 ms 内，低、高位缓存一致。" : string.Join("    ·    ", timing.Reasons)));
+        if (raw.Preparation is { } prep)
+            panel.Children.Add(Note($"独立 PM 起点    {prep.Anchor.Start} – {prep.Anchor.End}    ·    Tctl 原码    0x{prep.Before.Raw:X8} / 0x{prep.After.Raw:X8}"));
+        else panel.Children.Add(Note("旧版空闲前对照上一段高位。首段缺少前序，不判断同步。"));
+        return Card(panel);
     }
 
     private Border CorePmEvidence(Observation p, CorePulse raw, CoreResponse smu)

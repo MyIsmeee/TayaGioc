@@ -40,9 +40,9 @@ internal static class CoreQualityTests
         string file = Path.GetTempFileName();
         try
         {
-            File.WriteAllText(file, JsonSerializer.Serialize(demo));
+            File.WriteAllText(file, JsonSerializer.Serialize(quiet));
             var copy = CoreTrialFile.Open(file).Trial;
-            check(CoreQuality.Analyze(copy).Comparable == result.Comparable &&
+            check(CoreQuality.Analyze(copy).Comparable == quality.Comparable &&
                 copy.Pulses.All(p => p.IdleWindow != null), "v2 JSON retains idle windows");
         }
         finally { File.Delete(file); }

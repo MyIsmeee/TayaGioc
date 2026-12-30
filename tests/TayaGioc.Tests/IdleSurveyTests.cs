@@ -21,6 +21,8 @@ internal static class IdleSurveyTests
             quiet.Processors[0].Predictions[2].QuietNext == 472, "Quiet runs include the boundary but no trailing forecasts");
         check(quiet.Sources.Single().SingleLpPercent == 1 && quiet.UnmatchedBefore == 1 &&
             quiet.UnmatchedAfter == 2, "Process time uses one LP and its own interval");
+        check(quiet.Processors[0].AfterFull == new IdlePairs(471, 471, 471, 48),
+            "Sliding pairs share one endpoint internally and report disjoint coverage separately");
         var busy = (input with { Samples = samples.Select(s => Sample(s.Slot, 11)).ToArray() }).Analyze();
         check(busy.Processors[0] is { QuietFull: 0, SiblingBusyFull: 476 } &&
             busy.Processors[6].QuietIntervals == 0 && busy.Processors[1].QuietIntervals == 480,
@@ -37,6 +39,9 @@ internal static class IdleSurveyTests
             "An overrun breaks the quiet run and skipped dates have no synthetic wake-ups");
         check(delayed.Processors[0].Predictions[0].KnownNext < delayed.Processors[0].Predictions[0].Candidates,
             "Unknown follow-up kept separate from failed gate");
+        var paired = delayed.Processors[0].AfterFull;
+        check(paired.KnownNext < paired.Candidates && paired.DisjointPairs < 48,
+            "Missed deadlines cannot connect two separate sustained periods");
         var missing = samples.ToArray();
         missing[1] = missing[1] with { Processors = samples[0].Processors };
         var absent = (input with { Samples = missing }).Analyze();

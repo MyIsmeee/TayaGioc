@@ -143,7 +143,7 @@ public partial class MainWindow
         static Grid Columns(UIElement lp, UIElement a, UIElement b, UIElement c, UIElement count) =>
             Line((lp, -38), (a, 1), (b, 1), (c, 1), (count, -52));
         var header = Line((Center("Win 核", Muted), -48), (Columns(Center("LP", Muted), Center("第 1 轮", Muted),
-            Center("第 2 轮", Muted), Center("第 3 轮", Muted), Center("低干扰", Muted)), 1));
+            Center("第 2 轮", Muted), Center("第 3 轮", Muted), Center("双窗", Muted)), 1));
         header.Height = Compact ? 26 : 32;
         matrix.Children.Add(header);
 
@@ -170,8 +170,9 @@ public partial class MainWindow
             foreach (int lp in core.Logical)
             {
                 var row = byLp[lp].Select(i => buttons[i]).ToArray();
-                int n = report.Processors[lp].LowInterference.Count;
-                var count = CoreCell($"{n} / 3", n == 0 ? Muted : Mint);
+                var quality = data.Quality.Processors[lp];
+                var count = CoreCell(data.Quality.IdleKnown == 0 ? "—" : $"{quality.Comparable} / 3", quality.Repeated ? Mint : Muted);
+                count.ToolTip = $"工作低干扰 {quality.LowInterference}    双窗合格 {quality.Comparable}    同步子集 {quality.Synchronized}";
                 count.Margin = new Thickness(0, 0, 6, 0);
                 pair.Children.Add(Columns(Center($"{lp}", Ink, 13), row[0], row[1], row[2], count));
             }
@@ -207,6 +208,12 @@ public partial class MainWindow
             (Center("!  排序反例", Thermal), 1.25), (Caption("—  缺测或无强响应"), 0));
         legend.Margin = new Thickness(0, 7, 0, 0);
         matrix.Children.Add(legend);
+        var coverage = Note(data.Quality.IdleKnown == 0 ? "缺少前窗计时，无法判断双窗复现。" :
+            $"双窗合格 {data.Quality.Comparable} / 36    ·    至少两次合格 {data.Quality.RepeatedProcessors} / 12 LP" +
+            (data.Trial.SchemaVersion == 3 ? $"    ·    同步子集 {data.Quality.Synchronized} 段    ·    至少两次同步 {data.Quality.RepeatedSynchronized} / 12 LP" :
+            "    ·    无独立 PM 起点"));
+        AutomationProperties.SetAutomationId(coverage, "CoreRepeatCount");
+        matrix.Children.Add(coverage);
         Section(Card(matrix));
         Section(Card(detail));
         Section(CoreTopology(data.Mapping));

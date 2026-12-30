@@ -119,10 +119,26 @@ public sealed record IdleSurvey(int SchemaVersion, long TickFrequency, int[][] P
                 }
                 return new(length, attempts, known, passed);
             }
+            // Adjacent long windows share one endpoint. Greedy earliest finish gives
+            // the largest number of disjoint pairs, without stitching separate runs.
+            int candidates = 0, knownPairs = 0, quietPairs = 0, disjoint = 0, available = 0;
+            for (int i = 0; i + 5 < full.Length; i++)
+            {
+                if (!Quiet(full[i])) continue;
+                candidates++;
+                var next = full[i + 5];
+                if (next.TotalPercent == null) continue;
+                knownPairs++;
+                if (!Quiet(next)) continue;
+                quietPairs++;
+                if (i < available) continue;
+                disjoint++;
+                available = next.EndIndex;
+            }
             return new(lp, sibling, windows.Count(Quiet), longest, full.Count(w => w.TotalPercent.HasValue),
                 full.Count(Quiet), full.Count(w => w.TotalPercent.HasValue && w.Busy[sibling] > 10),
                 RepeatMetric.Measure(full.Select(w => w.TotalPercent.HasValue ? w.Busy[lp] : null)),
-                [Predict(1), Predict(2), Predict(4)]);
+                [Predict(1), Predict(2), Predict(4)], new(candidates, knownPairs, quietPairs, disjoint));
         }
     }
 }
@@ -130,8 +146,10 @@ public sealed record IdleSurvey(int SchemaVersion, long TickFrequency, int[][] P
 public sealed record IdleInterval(int EndIndex, double Milliseconds, double LateMs, double?[] Busy,
     double? TotalPercent, string[] Reasons);
 public sealed record IdlePrediction(int Consecutive, int Candidates, int KnownNext, int QuietNext);
+public sealed record IdlePairs(int Candidates, int KnownNext, int QuietNext, int DisjointPairs);
 public sealed record IdleProcessor(int Logical, int Sibling, int QuietIntervals, double LongestQuietMs,
-    int KnownFull, int QuietFull, int SiblingBusyFull, RepeatMetric BusyPercent, IdlePrediction[] Predictions);
+    int KnownFull, int QuietFull, int SiblingBusyFull, RepeatMetric BusyPercent, IdlePrediction[] Predictions,
+    IdlePairs AfterFull);
 public sealed record IdleDelay(double P50, double P95, double P99, double Maximum);
 public sealed record IdleSource(string Name, bool Observer, double Milliseconds, double CpuMs)
 {
@@ -143,5 +161,6 @@ public sealed record IdleReport(string? SourceSha256, double ElapsedMs, int Skip
     public string ReportType => "TayaGioc.IdleSurvey";
     public int UnknownIntervals => Intervals.Count(w => w.TotalPercent == null);
     public string Scope => "唤醒延迟按主机计划时点计算，含定时器和调度开销。相邻预测重叠，缺测打断连续安静。" +
+        "AfterFull 按两个相邻的五周期窗判断安静能否延续。自然活动不能预测工作时的调度。" +
         "进程 CPU 时间按各自首尾计数计算，不能定位到某条 LP 或归因于某次唤醒。";
 }
