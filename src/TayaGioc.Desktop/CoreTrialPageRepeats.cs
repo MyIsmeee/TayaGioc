@@ -1,0 +1,125 @@
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Media;
+using TayaGioc.Core;
+using Observation = TayaGioc.Core.SingleCoreBaseline.Observation;
+using Summary = TayaGioc.Core.SingleCoreBaseline.Summary;
+
+namespace TayaGioc.Desktop;
+
+public partial class MainWindow
+{
+    private void CoreRepeats(CoreWorkspace data, Observation p)
+    {
+        var report = data.Baseline;
+        var processor = report.Processors[p.Logical];
+        var quality = data.Quality.Pulses[_corePulseIndex];
+        var panel = Column(Heading($"LP {p.Logical}    /    三轮干扰",
+            $"同胞 LP {p.Activity.Sibling}    ·    忙时以单个 LP 为 100%"));
+        AutomationProperties.SetAutomationId(panel, "CoreInterference");
+        double[] widths = [-42, 1.2, 1.2, 1, 1, 1, 1, 1.15, 1];
+        panel.Children.Add(CoreRow(widths, ["轮次", "前窗合计%", "前窗目标%", "线程%", "目标%", "同胞%", "其余Σ%", "有效 MHz", "双窗"], heading: true));
+        foreach (var (i, pulse) in report.Pulses.Index())
+        {
+            if (pulse.Logical != p.Logical) continue;
+            var a = pulse.Activity;
+            var q = data.Quality.Pulses[i];
+            static string Percent(double? value) => CoreNumber(value, "0.0");
+            string state = q.Comparable ? "合格" : q.IdleQuiet == null ? "缺前窗" : "排除";
+            var row = CoreRow(widths, [$"第 {pulse.Round + 1} 轮", Percent(q.IdleTotalPercent), Percent(q.IdleTargetPercent),
+                Percent(a.ThreadPercent), Percent(a.TargetPercent), Percent(a.SiblingPercent), Percent(a.OtherSumPercent),
+                CoreNumber(pulse.Clock.EffectiveMHz, "0.0"), state], q.Comparable ? Mint : Muted);
+            if (i == _corePulseIndex) row.Background = Selected;
+            panel.Children.Add(row);
+        }
+        var activity = p.Activity;
+        var info = Caption($"第 {p.Round + 1} 轮    /    工作 {p.WorkMs:0.000} ms       边界读取 {activity.BeginMs:0.000} / {activity.FinishMs:0.000} ms       " +
+            $"整窗 {p.Clock.WindowMs:0.000} ms       EMI {quality.EnergyWindows} / 6");
+        info.Margin = new Thickness(0, 6, 0, 3);
+        info.TextWrapping = TextWrapping.Wrap;
+        panel.Children.Add(info);
+        string[] reasons = [.. activity.Exclusions.Append(p.Clock.Reason).Concat(quality.Reasons).OfType<string>().Distinct()];
+        var verdict = Text(quality.Comparable ? "工作窗低干扰，前窗与有效频率均通过检查。" : string.Join("    ·    ", reasons),
+            13, quality.Comparable ? Mint : Thermal);
+        verdict.TextWrapping = TextWrapping.Wrap;
+        AutomationProperties.SetAutomationId(verdict, "CoreQualityReason");
+        panel.Children.Add(verdict);
+        var lpQuality = data.Quality.Processors[p.Logical];
+        string comparison = lpQuality.Repeated
+            ? $"有效频率中位数 {CoreNumber(lpQuality.EffectiveMHz.Median, "0.00")} MHz    ·    MAD {CoreNumber(lpQuality.EffectiveMHz.MedianAbsoluteDeviation, "0.00")} MHz"
+            : data.Quality.IdleKnown == 0 ? "缺少前窗计时，无法判断双窗复现。" : "不足两次，无法判断双窗复现。";
+        panel.Children.Add(Note($"LP {p.Logical}    /    双窗合格 {lpQuality.Comparable} / 3    ·    {comparison}"));
+        Section(Card(panel));
+        Section(CoreStatistics($"LP {p.Logical}    /    重复统计", processor.All, processor.LowInterference));
+        Section(CoreCoverage(data, p));
+        Section(CoreStatistics("全部 LP    /    中位数等权", report.All, report.LowInterference, true));
+        Section(Note(report.Selection));
+    }
+
+    private Border CoreStatistics(string title, Summary all, Summary low, bool global = false)
+    {
+        var panel = Column(Heading(title, $"全量 {all.Count}    /    低干扰 {low.Count}    ·    计数单位为{(global ? " LP" : "单次测量")}"));
+        double[] widths = [1.95, .58, 1, 1, 1, 1, .86, 1.15];
+        panel.Children.Add(CoreRow(widths, ["指标", "有效", "中位数", "最小值", "最大值", "MAD", "低扰数", "低扰中位"], heading: true));
+        void Metric(string name, Func<Summary, RepeatMetric> field, Brush color, string format = "0.000")
+        {
+            var a = field(all);
+            var b = field(low);
+            string F(double? v) => CoreNumber(v, format);
+            var row = CoreRow(widths, [name, $"{a.Count}", F(a.Median), F(a.Minimum), F(a.Maximum),
+                F(a.MedianAbsoluteDeviation), $"{b.Count}", F(b.Median)], color);
+            string tip = $"低干扰    {name}\n最小值 {F(b.Minimum)}    最大值 {F(b.Maximum)}    MAD {F(b.MedianAbsoluteDeviation)}";
+            foreach (TextBlock cell in ((Grid)row.Child).Children) cell.ToolTip = tip;
+            panel.Children.Add(row);
+        }
+        Metric("有效频率 MHz", s => s.EffectiveMHz, Cyan, "0.00");
+        Metric("吞吐 百万次/s", s => s.MillionIterationsPerSecond, Cyan, "0.00");
+        Metric("核心功率 W", s => s.CoreWatts, Blue);
+        Metric("核心能量 J", s => s.CoreJoules, Blue);
+        Metric("J / 百万次", s => s.CoreJoulesPerMillionIterations, Blue, "0.00000");
+        Metric("d[64] 高减低", s => s.Effect64, Violet, "0.0000");
+        Metric("高值复现误差", s => s.RepeatError64, Violet, "0.0000");
+        panel.Children.Add(Note("低扰列仅筛工作窗。悬停查看子集极值与 MAD。MAD 为中位绝对偏差，单次留空。核心读数要求全局 EMI 对应通过。"));
+        if (!global)
+        {
+            static string Effect(Summary s) => s.EffectExceedsRepeatError64 switch
+                { true => "超过", false => "未超过", _ => "配对不足" };
+            panel.Children.Add(Note($"d[64] 高减低中位数与高值两两绝对差中位数对照    /    全量 {Effect(all)}    ·    低干扰 {Effect(low)}。复现误差按有效对数计数。"));
+        }
+        return Card(panel);
+    }
+
+    private Border CoreCoverage(CoreWorkspace data, Observation p)
+    {
+        var report = data.Baseline;
+        var quality = data.Quality;
+        var panel = Column(Heading("逐 LP 覆盖", $"工作低干扰 {report.LowInterferencePulseCount} / 36    ·    覆盖 {report.LowInterferenceLogicalCount} LP    ·    双窗合格 {quality.Pulses.Count(q => q.Comparable)} / 36"));
+        AutomationProperties.SetAutomationId(panel, "CoreCoverage");
+        double[] widths = [-52, 1, 1, 1, 1, 1.2, 1.3, 1.3];
+        panel.Children.Add(CoreRow(widths, ["LP", "Win 核", "低干扰", "双窗", "频率有效", "EMI 窗", "全量 MHz", "低扰 MHz"], heading: true));
+        foreach (var lp in data.Mapping.Cores.SelectMany(c => c.Logical))
+        {
+            var q = quality.Processors[lp];
+            var stats = report.Processors[lp];
+            var row = CoreRow(widths, [$"LP {lp}", $"{stats.WindowsCore}", $"{q.LowInterference} / 3",
+                $"{q.Comparable} / 3", $"{q.ValidClocks} / 3", $"{q.EnergyWindows} / 18",
+                CoreNumber(stats.All.EffectiveMHz.Median, "0.00"), CoreNumber(stats.LowInterference.EffectiveMHz.Median, "0.00")],
+                q.LowInterference == 0 ? Thermal : Cyan);
+            var button = new Button { Content = row, Padding = new Thickness(0), Height = row.Height + 2,
+                Background = p.Logical == lp ? Selected : Brushes.Transparent, BorderBrush = Brushes.Transparent,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch };
+            AutomationProperties.SetName(button, $"查看 LP {lp} 第 {p.Round + 1} 轮和重复统计");
+            AutomationProperties.SetAutomationId(button, $"CoreProcessor{lp}");
+            button.Click += (_, _) => SelectCorePulse(Array.FindIndex(report.Pulses,
+                x => x.Round == p.Round && x.Logical == lp), 1);
+            panel.Children.Add(button);
+        }
+        static string Votes(SingleCoreBaseline.Votes v) => $"{v.Agree} / {v.Disagree} / {v.Abstain}";
+        var a = report.AllResponses;
+        var b = report.LowInterferenceResponses;
+        panel.Children.Add(Note("选择一行查看同一轮。MHz 列为中位数。" + quality.Selection));
+        panel.Children.Add(Note($"排序一致 / 反例 / 未投票    ·    全量    EMI {Votes(a.Emi)}    SMU {Votes(a.Smu)}    ·    低干扰    EMI {Votes(b.Emi)}    SMU {Votes(b.Smu)}"));
+        return Card(panel);
+    }
+}

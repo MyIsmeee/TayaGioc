@@ -46,6 +46,18 @@ public partial class App : Application
             var window = new MainWindow(verify);
             if (verify)
             {
+                if (e.Args is ["--verify", var target, "--core-trial", ..] && e.Args.Length <= 4 &&
+                    !target.StartsWith("--", StringComparison.Ordinal) &&
+                    e.Args.ElementAtOrDefault(3)?.StartsWith("--", StringComparison.Ordinal) != true)
+                {
+                    Directory.CreateDirectory(target);
+                    if (Directory.EnumerateFileSystemEntries(target).Any())
+                        throw new IOException("单核验证需要新目录或空目录，避免混用报告与截图。");
+                    await window.VerifyCoreAsync(e.Args.ElementAtOrDefault(3), target, (name, compact) =>
+                        Draw(window.FrameRoot, compact ? new Size(910, 600) : new Size(1210, 808), target, name, createNew: true));
+                    Shutdown(0);
+                    return;
+                }
                 if (e.Args is ["--verify", var emiOutput, "--emi"] && !emiOutput.StartsWith("--", StringComparison.Ordinal))
                 {
                     Directory.CreateDirectory(emiOutput);
@@ -97,7 +109,14 @@ public partial class App : Application
             ShutdownMode = ShutdownMode.OnMainWindowClose;
             MainWindow = window;
             window.Show();
-            if (e.Args.Contains("--experiment", comparer))
+            if (e.Args.Contains("--core-trial", comparer))
+            {
+                if (!comparer.Equals(e.Args[0], "--core-trial") || e.Args.Length > 2 ||
+                    e.Args.Skip(1).Any(p => p.StartsWith("--", StringComparison.Ordinal)))
+                    throw new ArgumentException("用法：--core-trial [单核实验原码.json]");
+                await window.LoadCoreAsync(e.Args.ElementAtOrDefault(1));
+            }
+            else if (e.Args.Contains("--experiment", comparer))
             {
                 if (!comparer.Equals(e.Args[0], "--experiment") || e.Args.Length > 3 ||
                     e.Args.Skip(1).Any(p => p.StartsWith("--", StringComparison.Ordinal)))
@@ -335,7 +354,7 @@ public partial class App : Application
         }
     }
 
-    private static void Draw(FrameworkElement root, Size size, string? folder, string name)
+    private static void Draw(FrameworkElement root, Size size, string? folder, string name, bool createNew = false)
     {
         root.Measure(size);
         root.Arrange(new Rect(size));
@@ -343,7 +362,8 @@ public partial class App : Application
         var image = new RenderTargetBitmap((int)size.Width, (int)size.Height, 96, 96, PixelFormats.Pbgra32);
         image.Render(root);
         if (folder is null) return;
-        using var stream = File.Create(Path.Combine(folder, name + ".png"));
+        using var stream = new FileStream(Path.Combine(folder, name + ".png"),
+            createNew ? FileMode.CreateNew : FileMode.Create, FileAccess.Write, FileShare.None);
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(image));
         encoder.Save(stream);

@@ -86,7 +86,7 @@ public partial class MainWindow
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             if (request.IsCancellationRequested || _closing || Dispatcher.HasShutdownStarted) return;
-            if (Current == null && _replay == null && _experiment == null)
+            if (Current == null && _replay == null && _experiment == null && _coreData == null)
             {
                 ModeText.Text = "离线";
                 Status.Text = "未启动本机监测";
@@ -102,6 +102,8 @@ public partial class MainWindow
         _readingExperiment?.Cancel();
         _readingExperiment = null;
         _experiment = null;
+        _coreData = null;
+        CoreTabs.Visibility = CoreActions.Visibility = Visibility.Collapsed;
         _phase = null;
         _edc = null;
         _timeline = null;

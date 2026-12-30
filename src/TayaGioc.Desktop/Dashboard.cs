@@ -82,6 +82,11 @@ public partial class MainWindow
             button.ToolTip = label.Text;
         }
         if (hidden) return;
+        if (_coreData != null)
+        {
+            CoreRail(_coreData);
+            return;
+        }
         if (_experiment != null)
         {
             ExperimentRail(_experiment);

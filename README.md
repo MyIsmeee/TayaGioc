@@ -34,6 +34,7 @@ Set-Location TayaGioc
 - 「检测本机」启动采集。「打开快照」读取本程序导出的配置 JSON 或[平台探针](tools/Get-PlatformSnapshot.ps1)的清单，文件最大 2 MiB、解码后最多 1,048,576 个 UTF-16 代码单元。配置快照不含实时曲线、固件时序或原始 SPD。
 - 「内置样本」使用[模拟配置](samples/demo.json)。样本、打开快照与 CSV 回放都暂停本机采集。
 - 「供电实验」进入[离线实验工作区](#供电实验工作区)。先展示模拟数据，再用「打开报告」选择一份原始实验文件。
+- 「单核实验」先展示三轮模拟数据。选择「打开原码」载入一份 [CoreTrial 文件](#单核实验)。导入失败会保留当前视图。
 - 成功刷新或切换来源会结束连续记录、关闭独立曲线，清空历史缓冲和时序、SPD、快照对照。只想比较配置时，用系统页「对照快照」保留当前会话。
 
 ## Windows EMI 能量计
@@ -69,11 +70,21 @@ dotnet .\TayaGioc.dll --power-core-slots trial.json trial-slots.json
 
 ## 单核实验
 
-从发布目录对已有的 9600X B0 单线程实验原码执行离线分析。程序不生成负载，也不改变处理器页的编号。普通 EMI 两轮导出、配置快照和供电探针文件都缺少这项实验所需的逐次绑定与工作记录。
+从「数据来源 → 单核实验」打开工作区，或在发布目录用 `TayaGioc.exe --core-trial` 直接查看模拟数据。追加文件路径可打开 9600X B0 单线程实验原码。工作区不启动负载，不改变处理器页的编号。普通 EMI 导出、配置快照和[两个只读探针](#分核能量与-smu-槽位)均缺少逐次绑定与工作记录，不能代替单核实验原码。
+
+| 视图 | 操作与读法 |
+|---|---|
+| 单核矩阵 | 同核两条 LP 分行，每格显示工作窗标记、有效 MHz、EMI 通道 E 和时钟槽 S 的强响应。感叹号表示强响应与排序假设冲突。单击选格，方向键移动，Home 和 End 到首末格，Enter 查看原码。「双窗合格」与「下一反例」按原始采集顺序循环定位 |
+| 重复与干扰 | 选择轮次查看排除原因。下方「逐 LP 覆盖」可切换到同一轮的其他 LP。工作窗低干扰与双窗合格分列 |
+| 能量与原码 | 查看六通道工作和空闲读数、d[64]、时钟槽、六槽数差、主机时段、EMI 累计原码、APERF、MPERF 和工作量。能量计量与强响应的时标筛查不同 |
+| 槽位对照 | 按轮次或前后窗查看 6×6 平均绝对差矩阵，切换原数值与缩放假设。高亮全局唯一最优排列，最右列是逐通道单独比较。单击最大反例定位到相应轮次和原码行 |
+
+在任一视图「导出分析」保存整份映射、基线、质量与槽位结果，等同于下方 `--power-core-quality`。模拟数据仅供预览。也可单独导出映射或基线。
 
 ```powershell
 dotnet .\TayaGioc.dll --power-core-map trial.json mapping.json
 dotnet .\TayaGioc.dll --power-core-baseline trial.json baseline.json
+dotnet .\TayaGioc.dll --power-core-quality trial.json review.json
 ```
 
 输入为一份 UTF-8 [CoreTrial v1 或 v2](src/TayaGioc.Core/CoreTrial.cs)，最大 2 MiB。完整合成样例见 [CoreTrialTests](tests/TayaGioc.Tests/CoreTrialTests.cs)。[读取器](src/TayaGioc.Core/CoreTrialFile.cs)按固定顺序核对三轮，每轮 12 个逻辑处理器（LP）各一次。每次约 1.2 秒，保存起止时标、线程与逐 LP 的累计时间、APERF 与 MPERF、工作量及整数末值。v2 另在每段工作前记录约 1.15 秒的逐 LP 累计时间起止值。每段需同一会话三轮 EMI 原码和两次 PM 请求各自更新前后的 334 个 32 位字。输出到新文件，保留输入 SHA-256。分析结果不能重新作为原码导入。
@@ -85,6 +96,8 @@ dotnet .\TayaGioc.dll --power-core-baseline trial.json baseline.json
 - **判读**　同核两条 LP 各至少两次指向相同目标，且没有相反的强响应。各来源须独立形成六核一一对应，才分别填写 `EmiCore` 和 `SmuSlot`。否则保留局部候选、票数和原因。结果仅适用于这份记录，无法证明 BIOS 编号或其他机器的槽位。
 
 ### 单线程基线与干扰
+
+**双窗合格**　v2 在工作前另测 12 条 LP 的占用。每条 LP 计时覆盖须在 95%–105%，合计忙时不超过单个 LP 的 50%，目标与同胞各不超过 10%。前窗满足这些条件、工作窗低干扰且有效频率可用，才纳入 `Quality` 的双窗统计。同一 LP 至少两次合格才有重复样本。v1 的前窗占用未知。筛查不改变全量映射，也不代表系统稳定。
 
 `--power-core-baseline` 从同一份原码重新核对映射。查看 `Baseline.Pulses` 的单次读数和 `Processors` 的逐 LP 中位数、极值与中位绝对偏差（MAD）。`All` 保留全部测量，`LowInterference` 单列低干扰子集。根统计以各 LP 有效中位数等权汇总，`Count` 表示参与的 LP 数。只有一次读数时 MAD 留空。
 
@@ -429,6 +442,8 @@ dotnet .\TayaGioc.dll --verify phase --experiment probe0.json phase0.json
 dotnet .\TayaGioc.dll --verify edc --experiment probe0.json edc0.json
 dotnet .\TayaGioc.dll --verify meter --emi
 ```
+
+单核工作区另用 `dotnet .\TayaGioc.dll --verify 新目录 --core-trial [trial.json]` 离屏验证。省略路径时使用模拟数据。目录应为空。提供原码时另外生成完整的 `review.json`，可与离线命令的导出结果核对。
 
 仅在要验证上述 9600X 额外查询时，在实机验证命令末尾加 `--platform`。该选项检查六个核心的槽位、CPPC 能力和两个 DDR5 通道，并生成查询前后的界面截图。CAP2 逐线程核对值或缺测原因。普通 `verify` 不发起平台查询。
 

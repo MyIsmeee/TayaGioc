@@ -123,6 +123,16 @@ public static class SingleCoreBaseline
         return new(Count(c => c.EmiAgrees), Count(c => c.SmuAgrees));
     }
 
+    internal static double? Busy(ProcessorTime first, ProcessorTime last, double elapsedMs, out string? error)
+    {
+        long idle = last.Idle - first.Idle, kernel = last.Kernel - first.Kernel, user = last.User - first.User;
+        // The Windows kernel counter already includes idle time.
+        double total = (double)kernel + user;
+        error = idle < 0 || kernel < 0 || user < 0 || idle > total ? "计数回退或空闲时间无效" :
+            total / (100 * elapsedMs) is < 95 or > 105 ? "计时覆盖超出 95%–105%" : null;
+        return error == null ? 100 * (total - idle) / total : null;
+    }
+
     private static Activity Occupancy(CorePulse p, int sibling, long hz, double workMs)
     {
         var a = p.Begin;
@@ -141,15 +151,8 @@ public static class SingleCoreBaseline
         double? target = null, partner = null, other = 0;
         for (int i = 0; i < a.Processors.Length; i++)
         {
-            var first = a.Processors[i];
-            var last = b.Processors[i];
-            long idle = last.Idle - first.Idle, kernel = last.Kernel - first.Kernel, user = last.User - first.User;
-            // The Windows kernel counter already includes idle time.
-            double total = (double)kernel + user;
-            double? busy = null;
-            if (idle < 0 || kernel < 0 || user < 0 || idle > total) reasons.Add($"LP {i} 计数回退或空闲时间无效");
-            else if (total / (100 * workMs) is < 95 or > 105) reasons.Add($"LP {i} 计时覆盖超出 95%–105%");
-            else busy = 100 * (total - idle) / total;
+            double? busy = Busy(a.Processors[i], b.Processors[i], workMs, out string? error);
+            if (error != null) reasons.Add($"LP {i} {error}");
             if (i == p.Logical) target = busy;
             else if (i == sibling) partner = busy;
             else other += busy;

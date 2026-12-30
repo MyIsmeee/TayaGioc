@@ -243,6 +243,7 @@ CoreMappingTests.Run(Check);
 SingleCoreBaselineTests.Run(Check);
 CoreCounterTests.Run(Check);
 CoreSlotTests.Run(Check);
+CoreQualityTests.Run(Check);
 PowerPhaseFileTests.Run(Check);
 PowerPhasePeakTests.Run(Check);
 PowerPhasesTests.Run(Check);

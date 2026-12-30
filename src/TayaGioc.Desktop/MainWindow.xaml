@@ -26,6 +26,7 @@
         </StackPanel>
         <StackPanel Orientation="Horizontal" x:Name="Navigation"/>
         <StackPanel Orientation="Horizontal" x:Name="ExperimentTabs" Visibility="Collapsed"/>
+        <StackPanel Orientation="Horizontal" x:Name="CoreTabs" Visibility="Collapsed"/>
       </DockPanel>
     </Border>
     <Border Grid.Row="1" x:Name="AppearanceBar" Visibility="Collapsed" BorderBrush="{DynamicResource Stroke}"
@@ -52,6 +53,11 @@
             <Button x:Name="Reload" Click="Refresh_Click" Margin="0,0,8,0" ToolTip="重新检测本机硬件"/>
             <Button x:Name="Csv" Click="Csv_Click" Margin="0,0,8,0" ToolTip="导出统计窗口内的传感器记录" IsEnabled="False"/>
             <Button x:Name="Save" Click="Export_Click" Background="{DynamicResource Selected}" BorderBrush="{DynamicResource AccentLine}" Foreground="{DynamicResource Accent}" FontWeight="SemiBold"/>
+          </StackPanel>
+          <StackPanel x:Name="CoreActions" DockPanel.Dock="Right" Orientation="Horizontal" Visibility="Collapsed">
+            <Button Content="模拟实验" Click="CoreSample_Click" Margin="0,0,8,0"/>
+            <Button Content="打开原码" Click="CoreFile_Click" Margin="0,0,8,0"/>
+            <Button x:Name="ExportCore" Content="导出分析" Click="ExportCore_Click" Background="{DynamicResource Selected}" BorderBrush="{DynamicResource AccentLine}" Foreground="{DynamicResource Accent}"/>
           </StackPanel>
           <StackPanel x:Name="ExperimentActions" DockPanel.Dock="Right" Orientation="Horizontal" Visibility="Collapsed">
             <Button Content="模拟实验" Click="ExperimentSample_Click" Margin="0,0,8,0"/>
