@@ -32,7 +32,8 @@ public sealed record PowerProbeSeries(string? UnitRaw, long TickFrequency, IRead
     // Synchronous by design. The owner holds a thread-affine CPU lease and
     // acquires the PCI mutex only inside readTable, never across a sleep.
     public static PowerProbeSeries Collect(Func<ulong?> readUnit, Func<ulong?> readCounter,
-        Func<SmuPowerEvidence?> readTable, TimeProvider clock, Action<int> sleep, bool split = false)
+        Func<SmuPowerEvidence?> readTable, TimeProvider clock, Action<int> sleep, bool split = false,
+        Action? afterRequest = null)
     {
         static ulong? ReadOnce(Func<ulong?> read)
         {
@@ -85,6 +86,7 @@ public sealed record PowerProbeSeries(string? UnitRaw, long TickFrequency, IRead
             var end = clock.GetUtcNow();
             var postStart = split ? ReadOnce(readCounter) : null;
             long postStartTick = split ? clock.GetTimestamp() : pmEnd;
+            if (stop == null) afterRequest?.Invoke();
             sleep(200);
             var after = ReadOnce(readCounter);
             long last = clock.GetTimestamp();

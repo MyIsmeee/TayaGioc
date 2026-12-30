@@ -46,6 +46,23 @@ public partial class App : Application
             var window = new MainWindow(verify);
             if (verify)
             {
+                if (e.Args is ["--verify", var emiOutput, "--emi"] && !emiOutput.StartsWith("--", StringComparison.Ordinal))
+                {
+                    Directory.CreateDirectory(emiOutput);
+                    await window.VerifyEnergyAsync(emiOutput, (root, name) => Draw(root, new Size(924, 350), emiOutput, name));
+                    Shutdown(0);
+                    return;
+                }
+                if (e.Args is ["--verify", var timeOutput, "--experiment", var source] &&
+                    !new[] { timeOutput, source }.Any(p => p.StartsWith("--", StringComparison.Ordinal)))
+                {
+                    Directory.CreateDirectory(timeOutput);
+                    await window.LoadExperimentAsync(source);
+                    window.VerifyTimeline((name, compact) =>
+                        Draw(window.FrameRoot, compact ? new Size(910, 600) : new Size(1210, 808), timeOutput, name));
+                    Shutdown(0);
+                    return;
+                }
                 if (e.Args is ["--verify", var output, "--experiment", var probe, var phase] &&
                     !new[] { output, probe, phase }.Any(p => p.StartsWith("--", StringComparison.Ordinal)))
                 {

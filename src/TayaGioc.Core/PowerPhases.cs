@@ -108,7 +108,7 @@ public static class PowerPhases
     }
 
     public sealed record Review(IReadOnlyList<Prediction> Predictions, IReadOnlyList<PowerPhasePeak.Pair> Pairs,
-        object Report);
+        object Report, PowerMarkers? Markers);
 
     // Bind to the exact probe already on screen, even if its path now holds different bytes.
     public static Review Attach(PowerProbeFile probe, string phasePath) => (Review)PowerReference.Validate(() =>
@@ -151,6 +151,19 @@ public static class PowerPhases
             Runs = files, Timing = Timing(predictions), Peak = PowerPhasePeak.Analyze(runs, pairs),
             Intervals = PowerRequestIntervals.Analyze(runs.Select(run => run.Probe).ToArray())
         };
-        return new(predictions.AsReadOnly(), pairs.AsReadOnly(), report);
+        PowerMarkers? markers = null;
+        if (runs.Count == 1)
+        {
+            var run = runs[0];
+            var spans = new List<PowerSpan>();
+            foreach (var arm in run.Arms.Where(a => a.Middle == null))
+                spans.Add(new("Sham", "中途空等", arm.Begin, arm.Finish, arm.Kind));
+            foreach (var pulse in run.Pulses)
+                for (int i = 0; i < 2; i++)
+                    spans.Add(new("Worker", $"负载线程 {i + 1}", pulse.StartTicks[i], pulse.StopTicks[i],
+                        pulse.Kind == "P" ? $"{pulse.TargetMs} ms" : pulse.Kind));
+            markers = new(run.Probe.Sha256, run.Sha256, spans.AsReadOnly());
+        }
+        return new(predictions.AsReadOnly(), pairs.AsReadOnly(), report, markers);
     }
 }

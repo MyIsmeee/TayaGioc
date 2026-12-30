@@ -40,6 +40,7 @@ public partial class MainWindow
         _history.SetWindow(_windowSeconds);
         _coreSampler = new CoreLoadSampler(snapshot.Cores, () => _intervalMs);
         _monitorStop = new CancellationTokenSource();
+        _ = MonitorEnergy(_generation, _monitorStop.Token);
         _ = MonitorGpu(_generation, _monitorStop.Token);
         _ = MonitorDevices(_generation, _monitorStop.Token);
         _ = LoadMemory(snapshot, _generation);
@@ -62,6 +63,8 @@ public partial class MainWindow
         _monitorStop?.Cancel();
         _monitorStop?.Dispose();
         _monitorStop = null;
+        _energyView = null;
+        _meterError = null;
         _sensors?.Dispose();
         _sensors = null;
         _coreSampler?.Dispose();
@@ -264,7 +267,7 @@ public partial class MainWindow
             MemorySlots = _modules?.Slots, MemoryModules = _modules?.Modules.Count };
     }
 
-    internal bool NoLiveData => !IsLive && _cpu.Cores.Length == 0 && _history == null && _gpu == null
+    internal bool NoLiveData => !IsLive && _energyView == null && _cpu.Cores.Length == 0 && _history == null && _gpu == null
         && _platform == null && !_platformPending && !_platformFailed
         && _latestGpu == null && _modules == null && _cpuDetails == null && _events == null && _network == null && _drives == null && _coreLoads.Length == 0 && !Csv.IsEnabled;
 }

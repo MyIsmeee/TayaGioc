@@ -5,7 +5,8 @@ namespace TayaGioc.Core;
 
 internal sealed record PowerPhasePulse(string Kind, int TargetMs, long[] StartTicks, long[] StopTicks);
 internal sealed record PowerPhasePoint(long Tick, ulong Raw);
-internal sealed record PowerPhaseArm(string Kind, int Start, int? Middle, int End, PowerPhasePoint Pre, PowerPhasePoint Post);
+internal sealed record PowerPhaseArm(string Kind, int Start, int? Middle, int End, PowerPhasePoint Pre, PowerPhasePoint Post,
+    long Begin, long Finish);
 
 /// <summary>Bind one fixed-grid run to a probe. A sham divides counters but never supplies PM values.</summary>
 internal sealed record PowerPhaseFile(PowerProbeFile Probe, string Sha256, string ExperimentId, string Workload,
@@ -187,7 +188,7 @@ internal sealed record PowerPhaseFile(PowerProbeFile Probe, string Sha256, strin
                     Elapsed(previousPost, pre)).Reason != null)
                 throw new InvalidDataException("相位网格的分窗能量或半程计数无效。");
             previousPost = post;
-            if (middle != null) arms.Add(new(middle, start, index, nextFrame, pre, post));
+            if (middle != null) arms.Add(new(middle, start, index, nextFrame, pre, post, q, finish));
         }
         return new(probe, hash, id, workload, group, pulses, boundaries, arms);
     }

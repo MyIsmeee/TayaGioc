@@ -104,6 +104,7 @@ public partial class MainWindow
         if (_experimentIndex != review.Pairs.First(p => p.Index == 64).OmittedFrame || _experimentView != ExperimentView.Power)
             throw new InvalidDataException("峰值配对未能定位到省读终点。");
         render("phase-peak", true);
+        VerifyTimeline(render);
         LoadSample();
         if (_phase != null || !NoLiveData) throw new InvalidDataException("Phase state survived a source change.");
     }

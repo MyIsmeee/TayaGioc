@@ -233,6 +233,8 @@ PowerPeakAnalysisTests.Run(Check);
 PowerResponseTests.Run(Check);
 PowerExceptionsTests.Run(Check);
 PowerExperimentTests.Run(Check);
+EmiEnergyTests.Run(Check, Reject);
+PowerTimelineTests.Run(Check, Reject);
 PowerPhaseFileTests.Run(Check);
 PowerPhasePeakTests.Run(Check);
 PowerPhasesTests.Run(Check);

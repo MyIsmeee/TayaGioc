@@ -8,7 +8,8 @@ namespace TayaGioc.Desktop;
 
 public partial class MainWindow
 {
-    private enum ExperimentView { Power, Difference, Exceptions, Phase }
+    private enum ExperimentView { Power, Difference, Exceptions, Phase, Timeline }
+    private PowerTimeline? _timeline;
     private PowerExperiment? _experiment;
     private PowerPhases.Review? _phase;
     private CancellationTokenSource? _readingExperiment;
@@ -17,7 +18,7 @@ public partial class MainWindow
 
     private void AddExperimentTabs()
     {
-        string[] titles = ["供电实验", "候选差值", "异常帧", "相位对照"];
+        string[] titles = ["供电实验", "候选差值", "异常帧", "相位对照", "多源时间轴"];
         foreach (var (index, title) in titles.Index())
         {
             var button = new Button { Content = title, Style = (Style)FindResource("PageTab") };
@@ -59,16 +60,18 @@ public partial class MainWindow
         _readingExperiment = request;
         try
         {
-            var (data, phase) = await Task.Run(() =>
+            var (data, phase, timeline) = await Task.Run(() =>
             {
                 var experiment = current ?? (path == null ? PowerExperimentSample.Create() : PowerExperiment.Open(path));
                 request.Token.ThrowIfCancellationRequested();
-                return (experiment, phasePath == null ? null : PowerPhases.Attach(experiment.Probe, phasePath));
+                var linked = phasePath == null ? null : PowerPhases.Attach(experiment.Probe, phasePath);
+                return (experiment, linked, PowerTimeline.Create(experiment, linked?.Markers));
             }, request.Token);
             if (request.IsCancellationRequested || _readingExperiment != request ||
                 _reading || _closing || Dispatcher.HasShutdownStarted) return;
             _readingExperiment = null;
             if (current == null) ShowExperiment(data, path == null ? null : Path.GetFileName(path));
+            _timeline = timeline;
             if (phase != null)
             {
                 Warn("");
@@ -96,6 +99,7 @@ public partial class MainWindow
         _readingExperiment = null;
         _experiment = null;
         _phase = null;
+        _timeline = null;
         ExperimentTabs.Visibility = ExperimentActions.Visibility = Visibility.Collapsed;
         Navigation.Visibility = SourceActions.Visibility = Visibility.Visible;
     }
@@ -131,13 +135,15 @@ public partial class MainWindow
         if (_experiment is not { } data || _closing || !ExportAnalysis.IsEnabled) return;
         if (!_exportDrain.IsCompleted) { Warn("请等待文件保存完成。"); return; }
         var phase = _experimentView == ExperimentView.Phase ? _phase : null;
-        string type = phase == null ? "power" : "phase";
+        var timeline = _experimentView == ExperimentView.Timeline ? _timeline : null;
+        string type = timeline != null ? "timeline" : phase == null ? "power" : "phase";
         var dialog = new SaveFileDialog { Filter = "分析报告 (*.json)|*.json", DefaultExt = ".json",
             FileName = $"TayaGioc-{type}-{data.Probe.Sha256[..10]}.json", OverwritePrompt = false };
         if (dialog.ShowDialog(this) != true || _experiment != data || _closing) return;
         Warn("");
         StartExport(dialog.FileName, file => MetricLog.ExportTextAsync(file,
-            () => PowerCommands.AnalysisJson(data.Probe, phase)), phase == null ? "供电分析" : "相位分析");
+            () => PowerCommands.AnalysisJson(data.Probe, phase, timeline)),
+            timeline != null ? "多源时间轴" : phase == null ? "供电分析" : "相位分析");
     }
 
     private void ExperimentRail(PowerExperiment data)
@@ -168,6 +174,8 @@ public partial class MainWindow
             data.Exceptions < 2 || data.Excluded == 0 || !data.Frames[_experimentIndex].IsException)
             throw new InvalidDataException("Offline experiment initialization failed.");
         render("experiment", false, false);
+        SelectExperimentView(ExperimentView.Timeline);
+        render("experiment-timeline", false, false);
         int cursor = _experimentIndex;
         SelectExperimentView(ExperimentView.Difference);
         render("experiment-difference", false, false);

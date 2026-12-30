@@ -44,12 +44,26 @@ internal static class PowerExperimentSample
                     tick - 200, tick, tick + 5, tick + 205, 1000)
             });
         }
+        ulong package = 0, core = 0;
+        var emi = frames.Select(f =>
+        {
+            int watts = level[f.Index];
+            package += (ulong)watts * 555555556;
+            core += (ulong)(watts - 12) * 250000000;
+            long tick = f.PmEndTick + 10;
+            ulong time = (ulong)f.Index * 20000000;
+            return new EmiFrame(new Guid("fd1c0f56-0772-42ff-979c-8a6d70d82a77"), f.Index + 1, 1000,
+            [
+                new(0, 0, 2, "模拟", "EMI", 1, "RAPL_Package0_PKG", tick, tick + 1, package, time),
+                new(0, 1, 2, "模拟", "EMI", 1, "RAPL_Package0_Core0_CORE", tick, tick + 1, core, time)
+            ]);
+        }).ToArray();
         var bytes = JsonSerializer.SerializeToUtf8Bytes(new
         {
             ReportType = "TayaGioc.PowerProbe", SchemaVersion = 2, Complete = true, CpuName = "AMD Ryzen 5 9600X",
             Signature = new CpuSignature("AuthenticAMD", 0x1A, 0x44, 0), SmuVersion = 0x00620102u,
             SmuLayout.TableVersion, DisabledMask = 0xC0, UnitRaw = $"0x{unit:X16}", TickFrequency = 1000,
-            Frames = frames, StopReason = (string?)null
+            Frames = frames, EmiFrames = emi, StopReason = (string?)null
         });
         return PowerExperiment.Analyze(PowerProbeFile.Parse(bytes));
     }

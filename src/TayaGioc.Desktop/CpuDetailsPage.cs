@@ -21,6 +21,7 @@ public partial class MainWindow
     private void CpuDetailsPage(Snapshot data)
     {
         if (!IsLive) return;
+        Section(EnergyCard());
         var temperatures = Live(() => _cpu.CcdTemperatures.Count == 0 ? "—" :
             string.Join("     ", _cpu.CcdTemperatures.OrderBy(p => p.Key).Select(p => $"CCD {p.Key}   {Temp(p.Value)}")),
             14, Blue, true);

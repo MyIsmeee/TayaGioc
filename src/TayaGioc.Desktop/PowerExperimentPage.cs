@@ -30,6 +30,13 @@ public partial class MainWindow
         }
 
         bool phase = _experimentView == ExperimentView.Phase;
+        if (_experimentView == ExperimentView.Timeline && _timeline != null)
+        {
+            ExportAnalysis.Content = "导出时间轴";
+            if (ExportAnalysis.IsEnabled) ExportAnalysis.ToolTip = "保存全部轨道、时标、EMI 原始计数和差分";
+            TimelinePage(_timeline);
+            return;
+        }
         ExportAnalysis.Content = phase ? "导出相位" : "导出分析";
         if (ExportAnalysis.IsEnabled)
             ExportAnalysis.ToolTip = phase ? "保存本组模型对照与峰值配对" : "保存原始报告的完整分帧分析";

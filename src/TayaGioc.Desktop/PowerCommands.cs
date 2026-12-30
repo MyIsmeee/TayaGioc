@@ -15,20 +15,21 @@ internal static class PowerCommands
             UnicodeRanges.CjkSymbolsandPunctuation, UnicodeRanges.HalfwidthandFullwidthForms, UnicodeRanges.Latin1Supplement)
     };
 
-    internal static string AnalysisJson(PowerProbeFile probe, PowerPhases.Review? phase = null) =>
-        JsonSerializer.Serialize(phase?.Report ?? PowerWindowAnalysis.Analyze(probe), Format);
+    internal static string AnalysisJson(PowerProbeFile probe, PowerPhases.Review? phase = null, PowerTimeline? timeline = null) =>
+        JsonSerializer.Serialize(timeline ?? phase?.Report ?? PowerWindowAnalysis.Analyze(probe), Format);
 
     public static async Task<int> RunAsync(string[] args)
     {
         string command = args[0].ToLowerInvariant();
-        if (args is ["--power-probe" or "--power-probe-split", var path] && !string.IsNullOrWhiteSpace(path) &&
+        if (args is ["--power-probe" or "--power-probe-split" or "--power-probe-emi", var path] && !string.IsNullOrWhiteSpace(path) &&
             !path.StartsWith("-", StringComparison.Ordinal))
-            return await Task.Run(() => Probe(path, command == "--power-probe-split"));
+            return await Task.Run(() => Probe(path, command != "--power-probe", command == "--power-probe-emi"));
         int count = command switch
         {
             "--power-dump" or "--power-reference" => 5,
             "--power-template" or "--power-probe-reference" => 4,
             "--power-analysis" or "--power-probe-template" => 3,
+            "--power-timeline" when args.Length is 3 or 4 => args.Length,
             "--power-phases" when args.Length is >= 4 and <= 18 && args.Length % 2 == 0 => args.Length,
             "--power-response" or "--power-controls" when args.Length >= 4 && args.Length <= 2 + 2 * PowerResponse.MaxRuns &&
                 args.Length % 2 == 0 => args.Length,
@@ -40,12 +41,13 @@ internal static class PowerCommands
                 "      --power-template verification.json snapshot.json 新模板.json\n" +
                 "      --power-reference verification.json snapshot.json 读回.json 新报告.json\n" +
                 "      --power-analysis probe.json 新报告.json\n" +
+                "      --power-timeline probe.json [phase.json] 新报告.json\n" +
                 "      --power-response probe.json steps.json [更多成对文件] 新报告.json\n" +
                 "      --power-controls probe.json controls.json [更多成对文件] 新报告.json\n" +
                 "      --power-phases probe.json phase.json [更多成对文件] 新报告.json\n" +
                 "      --power-probe-template probe.json 新模板.json\n" +
                 "      --power-probe-reference probe.json 读回.json 新报告.json\n" +
-                "实机读取：--power-probe 新报告.json 或 --power-probe-split 新报告.json");
+                "实机读取：--power-probe、--power-probe-split 或 --power-probe-emi 后接新报告.json");
             return 2;
         }
         try
@@ -59,6 +61,7 @@ internal static class PowerCommands
                     "--power-template" => PowerReference.Template(args[1], args[2]),
                     "--power-reference" => PowerReference.Compare(args[1], args[2], args[3]),
                     "--power-analysis" => PowerWindowAnalysis.Analyze(PowerProbeFile.Open(args[1])),
+                    "--power-timeline" => PowerTimeline.Open(args[1], args.Length == 4 ? args[2] : null),
                     "--power-response" => PowerResponse.Analyze(args[1..^1]),
                     "--power-controls" => PowerControls.Analyze(args[1..^1]),
                     "--power-phases" => PowerPhases.Analyze(args[1..^1]),
@@ -78,7 +81,7 @@ internal static class PowerCommands
         }
     }
 
-    private static int Probe(string path, bool split)
+    private static int Probe(string path, bool split, bool includeEmi)
     {
         try
         {
@@ -86,7 +89,7 @@ internal static class PowerCommands
             using var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
             object report;
             bool complete;
-            try { (report, complete) = PowerProbeReader.Capture(split); }
+            try { (report, complete) = PowerProbeReader.Capture(split, includeEmi); }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 complete = false;

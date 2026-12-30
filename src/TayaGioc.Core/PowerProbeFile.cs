@@ -11,6 +11,8 @@ public sealed record PowerProbeFile(string Sha256, string CpuName, uint SmuVersi
 {
     private static readonly JsonSerializerOptions Required = new() { RespectRequiredConstructorParameters = true };
     internal ulong EnergyUnit { get; init; }
+    public IReadOnlyList<EmiFrame> EmiFrames { get; private init; } = [];
+    public string? EmiFailure { get; private init; }
 
     // Counters were canonicalized as full-width uppercase hexadecimal by Decode.
     internal bool Follows(PowerProbeFile previous) =>
@@ -70,13 +72,50 @@ public sealed record PowerProbeFile(string Sha256, string CpuName, uint SmuVersi
                 decoded.Add(Decode(frame, decoded.Count, decoded.LastOrDefault(), frequency, unit, version, before, after));
                 previous = after;
             }
-            return new(digest, name, firmware, table, mask, frequency, decoded.AsReadOnly()) { EnergyUnit = unit };
+            var emi = ReadEmi(root, version, frequency, decoded);
+            return new(digest, name, firmware, table, mask, frequency, decoded.AsReadOnly())
+            {
+                EnergyUnit = unit, EmiFrames = emi,
+                EmiFailure = root.TryGetProperty("EmiFailure", out var failure) && failure.ValueKind != JsonValueKind.Null
+                    ? PowerReference.Text(root, "EmiFailure") : null
+            };
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException
             or ArgumentException or OverflowException or FormatException)
         {
             throw new InvalidDataException("供电实验报告格式错误，请检查缺失项、重复字段与数据类型。", ex);
         }
+    }
+
+    private static IReadOnlyList<EmiFrame> ReadEmi(JsonElement root, int version, long frequency, List<PowerProbeFrame> frames)
+    {
+        if (!root.TryGetProperty("EmiFrames", out var items) || items.ValueKind == JsonValueKind.Null) return [];
+        if (version != 2 || items.GetArrayLength() > 64)
+            throw new InvalidDataException("EMI 记录须来自同一份 v2 分窗实验，最多 64 轮。");
+        List<EmiFrame> result = [];
+        long last = frames[0].BeforeTick;
+        foreach (var item in items.EnumerateArray())
+        {
+            var frame = item.Deserialize<EmiFrame>(Required) ?? throw new InvalidDataException("EMI 采样轮次缺失。");
+            EmiEnergy.Validate(frame);
+            if (frame.Readings.Length > 32 || frame.Readings.Any(r => r.Name.Length > 128))
+                throw new InvalidDataException("实验文件每轮最多 32 个 EMI 通道，通道名最多 128 个字符。");
+            if (frame.Frequency != frequency || result.Count != 0 &&
+                (frame.SessionId != result[0].SessionId || frame.Sequence <= result[^1].Sequence))
+                throw new InvalidDataException("EMI 时钟频率、会话或轮次顺序不符。");
+            var timed = frame.Readings.Where(r => r.EndQpc > 0).ToArray();
+            if (timed.Length != 0)
+            {
+                foreach (var r in timed.DistinctBy(r => r.Device).OrderBy(r => r.StartQpc).ThenBy(r => r.EndQpc))
+                {
+                    if (r.StartQpc < last || r.EndQpc > frames[^1].AfterTick)
+                        throw new InvalidDataException("EMI 主机测量时段重叠、回退或超出实验范围。");
+                    last = r.EndQpc;
+                }
+            }
+            result.Add(frame);
+        }
+        return result.AsReadOnly();
     }
 
     private static PowerProbeFrame Decode(JsonElement frame, int index, PowerProbeFrame? prior,
