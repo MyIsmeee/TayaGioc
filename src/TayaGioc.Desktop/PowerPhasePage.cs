@@ -79,6 +79,11 @@ public partial class MainWindow
     internal async Task VerifyPhaseAsync(string probe, string phase, Action<string, bool> render)
     {
         await LoadExperimentAsync(probe, phase);
+        if (_edc != null)
+        {
+            await VerifyEdcAsync(probe, render);
+            return;
+        }
         if (_phase is not { Predictions.Count: 8, Pairs.Count: 6 } review ||
             _experiment == null || !NoLiveData || !ExportAnalysis.IsEnabled || _experimentView != ExperimentView.Phase)
             throw new InvalidDataException("未能关联原始 v2 报告与相位文件。");

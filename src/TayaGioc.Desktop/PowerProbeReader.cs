@@ -63,6 +63,7 @@ internal static class PowerProbeReader
 
                 byte? mask = null;
                 long[]? last = null;
+                List<PowerExtra>? extras = includeEmi ? [] : null;
                 SmuPowerEvidence? ReadCopy()
                 {
                     var (layout, current) = WithBus(() =>
@@ -74,6 +75,11 @@ internal static class PowerProbeReader
                         (last != null && current.AsSpan().SequenceEqual(last))) return null;
                     mask = layout.DisabledMask;
                     last = current;
+                    if (extras != null)
+                    {
+                        var raw = MemoryMarshal.Cast<long, uint>(current.AsSpan());
+                        extras.Add(new(extras.Count, raw[220], raw[278]));
+                    }
                     return SmuPowerEvidence.FromPrefix(version, MemoryMarshal.Cast<long, float>(current.AsSpan()));
                 }
 
@@ -116,7 +122,7 @@ internal static class PowerProbeReader
                     CpuName = name, Signature = signature, SmuVersion = firmware, TableVersion = version,
                     DisabledMask = mask, series.UnitRaw, series.TickFrequency, series.Frames, series.Comparison,
                     series.EnergyPairs, series.PositiveEnergyD3PositiveD7Zero, series.Scope, series.StopReason,
-                    EmiFrames = energy, EmiFailure = failure
+                    EmiFrames = energy, EmiFailure = failure, ExtraWords = extras
                 }, complete);
             }
             finally { smu.Close(); }

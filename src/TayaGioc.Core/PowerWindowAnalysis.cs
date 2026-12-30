@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace TayaGioc.Core;
 
 /// <summary>Keep temporal association with CCX counters separate from same-table arithmetic.</summary>
@@ -45,7 +47,7 @@ public static class PowerWindowAnalysis
             };
         }
 
-        return new
+        var result = new
         {
             ReportType = "TayaGioc.PowerWindowAnalysis", SchemaVersion = 1,
             ProbeSha256 = probe.Sha256, probe.CpuName, probe.SmuVersion, probe.TableVersion, probe.DisabledMask,
@@ -65,5 +67,10 @@ public static class PowerWindowAnalysis
             Intervals = PowerRequestIntervals.Analyze([probe]),
             Peak = PowerPeakAnalysis.Analyze(probe)
         };
+        if (probe.ExtraWords.Count == 0) return result;
+        var extended = JsonSerializer.SerializeToNode(result)!.AsObject();
+        extended["Extended"] = JsonSerializer.SerializeToNode(probe.ExtraWords.Select(w =>
+            new { w.Index, D220 = w.Decode(220), D278 = w.Decode(278) }));
+        return extended;
     }
 }

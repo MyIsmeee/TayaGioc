@@ -53,7 +53,7 @@ Set-Location TayaGioc
 | 供电实验 | 对照 d[3]、d[26]、d[277] 和 EDC 候选 d[64]。图中各项量纲可能不同。选帧后单独列出 L3 CCX 整段、前后窗和相邻请求间均功率。v1 只提供整段，首帧没有上次请求 |
 | 候选差值 | 比较 P = d[3] − d[26]、Δ277 = d[277] − d[26] 和 E49、E48 两种估计。估计用 d[49] 或 d[48] 乘以 I = d[9] − d[50]，残差为对应差值减估计 |
 | 异常帧 | 上图保留全部原始索引。橙柱表示 E49 的绝对误差比预测零差更大，蓝柱表示更小。下表只列反例及排除帧。反号也算反例，平局单列。排除帧保留可算项和原因。反例只针对估计公式，不表示硬件故障 |
-| 相位对照 | 打开外部 v2 报告后，选择同组的[固定相位记录](#固定相位与早晚峰)。单击上表的预测行查看候选差值，单击下表的早峰或晚峰行查看省读终点的 d[64]。「导出相位」保存单组分析 |
+| 关联记录 | 打开外部 v2 报告后，选择同组的[固定相位记录](#固定相位与早晚峰)或[重复脉冲记录](#重复脉冲与缓存对照)。校验通过后显示「相位对照」或「EDC 对照」，单击行定位到对应帧。可导出单组结果 |
 | 多源时间轴 | 按主机单调时钟展开 PM、CCX 窗口和候选帧。报告带有 EMI 记录时展示各通道，关联相位文件后加入双线程负载与空读。缺少时标不反推 |
 
 单击图或表格行定位。图表聚焦时可用左右方向键、Home 和 End。「下一反例」循环定位，切换视图保留索引。悬停在帧详情标题上可查看八个候选的十六进制原码和缺测原因。横轴按从零开始的帧索引等距排列，不代表实际时长。
@@ -160,9 +160,11 @@ dotnet .\TayaGioc.dll --power-probe-emi energy.json
 |---|---|---|
 | `--power-probe`（报告 v1） | 请求前后各一次，合计最多 32 次 | 包含请求的整段，约 400 ms |
 | `--power-probe-split`（报告 v2） | 每帧另在紧邻请求的前后各读一次，合计最多 64 次 | 保留整段，另算请求前、后各约 200 ms 的均功率。两段之间的间隙不计入分窗 |
-| `--power-probe-emi`（报告 v2） | 同分窗模式 | 每次成功复制后，在 PCI 锁外另读一轮 EMI，最多 16 轮。读取时间包含在后窗内，使用实际时长 |
+| `--power-probe-emi`（报告 v2） | 同分窗模式 | 每次成功复制后，在 PCI 锁外另读一轮 EMI，最多 16 轮。读取时间包含在后窗内，使用实际时长。保留同一份 PM 前缀中的 d[220]、d[278] 原码 |
 
 EMI 的可用性独立于 PM 的 `Complete`。查看 `EmiFrames`、`EmiFailure` 和各轮或各通道的 `Reason`。离线读取接受同一会话最多 64 轮、每轮最多 32 个通道、通道名最长 128 个字符。设备编号仅在该会话内有效。
+
+可选的 `ExtraWords` 按原始索引存储 16 组 `Index`、`D220`、`D278`，后两项是 32 位无符号原码。帧详情、时间轴和 `--power-analysis` 的 `Extended` 显示解码结果。缺少这些字段的旧报告仍可打开。两项目前未定名，数值筛查只用于对照。
 
 报告保存原码、主机请求起止时间、单调时钟计数和分组统计。按 [AMD PPR 57896](https://www.amd.com/content/dam/amd/en/documents/processor-tech-docs/programmer-references/57896.zip) 第 296 页，`Energy.AverageWatts` 是两个计数时刻之间的 L3 CCX 域平均功率。该区间覆盖主机请求，固件实际采样时刻未知。用它观察有能量消耗时哪些字段仍为零，不能把它当作插座 PPT 或独立供电仪表读数。
 
@@ -287,6 +289,24 @@ dotnet .\TayaGioc.dll --power-phases probe0.json phase0.json probe1.json phase1.
 
 八组齐全时，至少六组 d[64] 早晚双差为正且中位为正，最大值预测的平均绝对误差更低，两个参考项 d[9]、d[26] 均由加权均值胜出，才相对支持按请求分段取峰。不同脉冲的瞬时峰值可能不同，不能由此确认 EDC 身份、保持时间或读取清零。
 
+#### 重复脉冲与缓存对照
+
+已有重复脉冲记录时，打开一组查看明细，或按采集顺序向 `--power-edc` 输入同次实验的 1–8 对文件。普通分窗采集不产生脉冲、缓存对照或实验记录，程序不会从曲线补造这些数据。
+
+```powershell
+.\TayaGioc.exe --experiment probe0.json edc0.json
+dotnet .\TayaGioc.dll --power-timeline probe0.json edc0.json tracks.json
+dotnet .\TayaGioc.dll --power-edc probe0.json edc0.json probe1.json edc1.json analysis.json
+```
+
+每组 18 个时点，间隔 1600 ms。前两个是参照请求，随后为四段低位、起点、中点、终点。S 在中点空等，C 只看已有副本，R 和 D 各请求新副本，用于检验重复性。S 和 C 不生成新 PM 帧。两线程脉冲均为 500 ms，计划停止到终点的间隔为 300、800、1900 或 2400 ms，每档两组。
+
+EDC 文件须为 UTF-8 JSON，最多 512 KiB。版本 1，根字段为 `schemaVersion`、`experimentId`、`workload`、`workers`、`group`、`probeSha256`、`tickFrequency`、`originTick`、`spacingMs`、`lagMs`、`pulses` 和 `slots`。程序按摘要绑定带扩展原码的 v2 报告。每段保留两线程起止时标、迭代数、校验值和脉冲两端的 CCX 计数。每槽保留四次计数、实际回调与更新时标，分别记录操作前后的 334 个 32 位原码。空等没有副本，缓存仅读取一次，缺少的副本与更新时标使用 null。完整格式与排程见[校验器](src/TayaGioc.Core/EdcFile.cs)和[合成样例](tests/TayaGioc.Tests/EdcFileTests.cs)。
+
+- `Boundaries` 以 d[26] 对照相邻实读的 CCX 均功率。另对 S、C 比较以中点分界的结果。需在 120 个实读区间内绝对数差中位不超过 0.5，且 S、C 各至少六组更接近真实分界。
+- `Candidates` 按同一尺度核对 d[3]、d[26]、d[277]、d[220]、d[278]。区间误差中位不超过 0.5 且至少 108/120 不超过 1，才满足区间条件。R、D 的有载减无载差值另与 CCX 对照，要求幅度误差中位不超过 1 且至少 12/16 同向。指标不证明测点、时间窗或单位相同。
+- `Peak` 用 R、D 中点与终点的最大值、时长加权均值、终点值预测 S、C 终点。误差先在组内平均，再按组等权。两半 CCX 差均不超过 2 W 的子集另列。八组齐全时检查副本质量、真实边界、重复性、缓存差异、早晚交互、全量与匹配集误差和参考项。另检验停止至终点四档间隔的衰减方向。单组不作总体判断。通过也不能证明硬件读清或保持时长。
+
 #### 单次平台验收与外部转储
 
 **对照外部读回**　使用同一次[平台验收](#开发与验证)中保存的 `verification.json` 和 `snapshot.json`。先生成空白模板，再按已有的外部记录填写。没有同期读回时请保留空白模板。
@@ -349,7 +369,15 @@ dotnet .\TayaGioc.dll --power-dump meta.json pm_table_idle.bin pm_table_load.bin
 
 如需留存同期配置，在验证命令末尾加 `--save-snapshot`。此选项将本次采集的配置另存为 `snapshot.json`，不覆盖已有文件。验证目录中的 `workload-*.json` 与 `series.json` 使用模拟工作量，只用于核对回放流程。
 
-仅验证离线样本时，在发布后运行 `dotnet artifacts\win-x64\TayaGioc.dll --verify artifacts\sample --sample`。此模式检查样本界面、合成 CPPC 结果、功耗与供电候选的深浅主题、模拟 CPU 响应的 JSON 往返，以及实验视图的帧定位和数据源隔离。另可用 `dotnet artifacts\win-x64\TayaGioc.dll --verify artifacts\phase --experiment probe.json phase.json` 对已保存的一组文件检查相位视图、错误关联和两种跳转。两种模式均不启动本机采集，不能与 `--minute`、`--save-snapshot` 或 `--platform` 合用。截图可能包含文件名和实测值，请使用独立的本地目录。
+在发布目录用下列命令单独验证。请使用独立的新目录，截图可能包含文件名和实测值。前四条命令不启动本机监测。`--emi` 是实机读取，仅枚举 Windows EMI 并取两轮计数，不请求 PM。各模式均不能与 `--minute`、`--save-snapshot` 或 `--platform` 合用。
+
+```powershell
+dotnet .\TayaGioc.dll --verify sample --sample
+dotnet .\TayaGioc.dll --verify timeline --experiment probe.json
+dotnet .\TayaGioc.dll --verify phase --experiment probe0.json phase0.json
+dotnet .\TayaGioc.dll --verify edc --experiment probe0.json edc0.json
+dotnet .\TayaGioc.dll --verify meter --emi
+```
 
 仅在要验证上述 9600X 额外查询时，在实机验证命令末尾加 `--platform`。该选项检查六个核心的槽位、CPPC 能力和两个 DDR5 通道，并生成查询前后的界面截图。CAP2 逐线程核对值或缺测原因。普通 `verify` 不发起平台查询。
 

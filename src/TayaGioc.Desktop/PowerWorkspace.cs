@@ -12,6 +12,7 @@ public partial class MainWindow
     private PowerTimeline? _timeline;
     private PowerExperiment? _experiment;
     private PowerPhases.Review? _phase;
+    private EdcAnalysis.Review? _edc;
     private CancellationTokenSource? _readingExperiment;
     private ExperimentView _experimentView;
     private int _experimentIndex;
@@ -29,10 +30,11 @@ public partial class MainWindow
 
     private void SelectExperimentView(ExperimentView view)
     {
-        if (view == ExperimentView.Phase && _phase == null)
+        if (view == ExperimentView.Phase && _phase == null && _edc == null)
         {
-            var dialog = new OpenFileDialog { Title = "关联当前 v2 报告的固定相位记录",
-                Filter = "相位记录 (*.json)|*.json", CheckFileExists = true };
+            string kind = _experiment?.Probe.ExtraWords.Count > 0 ? "相位或 EDC 对照" : "相位";
+            var dialog = new OpenFileDialog { Title = $"关联当前 v2 报告的{kind}记录",
+                Filter = $"{kind}记录 (*.json)|*.json", CheckFileExists = true };
             if (dialog.ShowDialog(this) == true) _ = LoadExperimentAsync(null, dialog.FileName);
             return;
         }
@@ -60,22 +62,24 @@ public partial class MainWindow
         _readingExperiment = request;
         try
         {
-            var (data, phase, timeline) = await Task.Run(() =>
+            var (data, phase, edc, timeline) = await Task.Run(() =>
             {
                 var experiment = current ?? (path == null ? PowerExperimentSample.Create() : PowerExperiment.Open(path));
                 request.Token.ThrowIfCancellationRequested();
-                var linked = phasePath == null ? null : PowerPhases.Attach(experiment.Probe, phasePath);
-                return (experiment, linked, PowerTimeline.Create(experiment, linked?.Markers));
+                var attachment = phasePath == null ? null : PowerAttachment.Open(experiment.Probe, phasePath);
+                return (experiment, attachment?.Phase, attachment?.Edc, PowerTimeline.Create(experiment, attachment?.Markers));
             }, request.Token);
             if (request.IsCancellationRequested || _readingExperiment != request ||
                 _reading || _closing || Dispatcher.HasShutdownStarted) return;
             _readingExperiment = null;
             if (current == null) ShowExperiment(data, path == null ? null : Path.GetFileName(path));
             _timeline = timeline;
-            if (phase != null)
+            if (phase != null || edc != null)
             {
                 Warn("");
                 _phase = phase;
+                _edc = edc;
+                ((Button)ExperimentTabs.Children[(int)ExperimentView.Phase]).Content = edc == null ? "相位对照" : "EDC 对照";
                 SelectExperimentView(ExperimentView.Phase);
             }
         }
@@ -99,6 +103,7 @@ public partial class MainWindow
         _readingExperiment = null;
         _experiment = null;
         _phase = null;
+        _edc = null;
         _timeline = null;
         ExperimentTabs.Visibility = ExperimentActions.Visibility = Visibility.Collapsed;
         Navigation.Visibility = SourceActions.Visibility = Visibility.Visible;
@@ -115,8 +120,9 @@ public partial class MainWindow
         _experimentIndex = data.Frames.FirstOrDefault(f => f.IsException)?.Index ?? 0;
         Navigation.Visibility = SourceActions.Visibility = Visibility.Collapsed;
         ExperimentTabs.Visibility = ExperimentActions.Visibility = Visibility.Visible;
-        ExperimentTabs.Children[(int)ExperimentView.Phase].Visibility =
-            name != null && data.SchemaVersion == 2 ? Visibility.Visible : Visibility.Collapsed;
+        var tab = (Button)ExperimentTabs.Children[(int)ExperimentView.Phase];
+        tab.Content = "关联记录";
+        tab.Visibility = name != null && data.SchemaVersion == 2 ? Visibility.Visible : Visibility.Collapsed;
         SelectLink(_sources, (int)_mode);
         Reload.IsEnabled = Save.IsEnabled = false;
         ExportAnalysis.IsEnabled = name != null;
@@ -134,16 +140,19 @@ public partial class MainWindow
     {
         if (_experiment is not { } data || _closing || !ExportAnalysis.IsEnabled) return;
         if (!_exportDrain.IsCompleted) { Warn("请等待文件保存完成。"); return; }
-        var phase = _experimentView == ExperimentView.Phase ? _phase : null;
-        var timeline = _experimentView == ExperimentView.Timeline ? _timeline : null;
-        string type = timeline != null ? "timeline" : phase == null ? "power" : "phase";
+        (string type, string label, object? report) = _experimentView switch
+        {
+            ExperimentView.Phase when _edc != null => ("edc", "EDC 对照", _edc.Report),
+            ExperimentView.Phase => ("phase", "相位分析", _phase?.Report),
+            ExperimentView.Timeline => ("timeline", "多源时间轴", _timeline),
+            _ => ("power", "供电分析", null)
+        };
         var dialog = new SaveFileDialog { Filter = "分析报告 (*.json)|*.json", DefaultExt = ".json",
             FileName = $"TayaGioc-{type}-{data.Probe.Sha256[..10]}.json", OverwritePrompt = false };
         if (dialog.ShowDialog(this) != true || _experiment != data || _closing) return;
         Warn("");
         StartExport(dialog.FileName, file => MetricLog.ExportTextAsync(file,
-            () => PowerCommands.AnalysisJson(data.Probe, phase, timeline)),
-            timeline != null ? "多源时间轴" : phase == null ? "供电分析" : "相位分析");
+            () => PowerCommands.AnalysisJson(data.Probe, report)), label);
     }
 
     private void ExperimentRail(PowerExperiment data)

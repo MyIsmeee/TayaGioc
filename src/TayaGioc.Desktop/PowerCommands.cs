@@ -15,8 +15,8 @@ internal static class PowerCommands
             UnicodeRanges.CjkSymbolsandPunctuation, UnicodeRanges.HalfwidthandFullwidthForms, UnicodeRanges.Latin1Supplement)
     };
 
-    internal static string AnalysisJson(PowerProbeFile probe, PowerPhases.Review? phase = null, PowerTimeline? timeline = null) =>
-        JsonSerializer.Serialize(timeline ?? phase?.Report ?? PowerWindowAnalysis.Analyze(probe), Format);
+    internal static string AnalysisJson(PowerProbeFile probe, object? analysis) =>
+        JsonSerializer.Serialize(analysis ?? PowerWindowAnalysis.Analyze(probe), Format);
 
     public static async Task<int> RunAsync(string[] args)
     {
@@ -30,7 +30,7 @@ internal static class PowerCommands
             "--power-template" or "--power-probe-reference" => 4,
             "--power-analysis" or "--power-probe-template" => 3,
             "--power-timeline" when args.Length is 3 or 4 => args.Length,
-            "--power-phases" when args.Length is >= 4 and <= 18 && args.Length % 2 == 0 => args.Length,
+            "--power-phases" or "--power-edc" when args.Length is >= 4 and <= 18 && args.Length % 2 == 0 => args.Length,
             "--power-response" or "--power-controls" when args.Length >= 4 && args.Length <= 2 + 2 * PowerResponse.MaxRuns &&
                 args.Length % 2 == 0 => args.Length,
             _ => 0
@@ -41,7 +41,8 @@ internal static class PowerCommands
                 "      --power-template verification.json snapshot.json 新模板.json\n" +
                 "      --power-reference verification.json snapshot.json 读回.json 新报告.json\n" +
                 "      --power-analysis probe.json 新报告.json\n" +
-                "      --power-timeline probe.json [phase.json] 新报告.json\n" +
+                "      --power-timeline probe.json [phase.json 或 edc.json] 新报告.json\n" +
+                "      --power-edc probe.json edc.json [更多成对文件] 新报告.json\n" +
                 "      --power-response probe.json steps.json [更多成对文件] 新报告.json\n" +
                 "      --power-controls probe.json controls.json [更多成对文件] 新报告.json\n" +
                 "      --power-phases probe.json phase.json [更多成对文件] 新报告.json\n" +
@@ -65,6 +66,7 @@ internal static class PowerCommands
                     "--power-response" => PowerResponse.Analyze(args[1..^1]),
                     "--power-controls" => PowerControls.Analyze(args[1..^1]),
                     "--power-phases" => PowerPhases.Analyze(args[1..^1]),
+                    "--power-edc" => EdcAnalysis.Analyze(args[1..^1]),
                     "--power-probe-template" => PowerProbeReference.Template(PowerProbeFile.Open(args[1])),
                     "--power-probe-reference" => PowerProbeReference.Compare(PowerProbeFile.Open(args[1]), args[2]),
                     _ => throw new InvalidOperationException()

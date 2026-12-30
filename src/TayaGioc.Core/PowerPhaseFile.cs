@@ -26,7 +26,11 @@ internal sealed record PowerPhaseFile(PowerProbeFile Probe, string Sha256, strin
     {
         var (json, hash) = PowerReference.Read(phasePath, 64 * 1024);
         using var doc = PowerReference.Parse(json);
-        var root = doc.RootElement;
+        return Decode(probe, doc.RootElement, hash);
+    }
+
+    internal static PowerPhaseFile Decode(PowerProbeFile probe, JsonElement root, string hash)
+    {
         int group = root.GetProperty("group").GetInt32();
         string id = PowerReference.Text(root, "experimentId"), workload = PowerReference.Text(root, "workload");
         var jobs = root.GetProperty("pulses");
@@ -194,7 +198,7 @@ internal sealed record PowerPhaseFile(PowerProbeFile Probe, string Sha256, strin
     }
 
     // Check an affine recurrence in logarithmic time, independent of the claimed workload size.
-    private static uint Advance(uint value, long count)
+    internal static uint Advance(uint value, long count)
     {
         unchecked
         {

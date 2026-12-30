@@ -30,6 +30,13 @@ public partial class MainWindow
         }
 
         bool phase = _experimentView == ExperimentView.Phase;
+        if (phase && _edc != null)
+        {
+            ExportAnalysis.Content = "导出 EDC";
+            ExportAnalysis.ToolTip = "保存本组原码对照、请求分界与重复脉冲分析";
+            EdcPage(_edc);
+            return;
+        }
         if (_experimentView == ExperimentView.Timeline && _timeline != null)
         {
             ExportAnalysis.Content = "导出时间轴";
@@ -145,7 +152,18 @@ public partial class MainWindow
                 (Text($"平局   {data.Ties}       排除   {data.Excluded}", 13, Muted), 1)) :
                 Line([.. lines.Select(s => ((UIElement)Column(Text("●  " + s.Title, 12, s.Tint),
                     Text(ExperimentValue(s.Read(f)), 20, Ink, true)), 1d))]);
-            details.Child = FrameDetail(f, power, exceptions);
+            var detail = FrameDetail(f, power, exceptions);
+            if (data.Probe.ExtraWords.Count != 0)
+            {
+                var raw = data.Probe.ExtraWords[index];
+                string Word(int i)
+                {
+                    var word = raw.Decode(i);
+                    return $"d[{i}]   {word.Reason ?? ExperimentValue(word.Value)}   /   0x{word.RawBits:X8}";
+                }
+                detail.Children.Add(Note($"扩展候选    {Word(220)}      {Word(278)}"));
+            }
+            details.Child = detail;
         }
     }
 

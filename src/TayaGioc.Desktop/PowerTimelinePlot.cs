@@ -36,7 +36,7 @@ public partial class MainWindow
             _tracks = timeline.Spans.GroupBy(s => s.Track).Select(g => g.OrderBy(s => s.Start).ToArray())
                 .OrderBy(g => g[0].Kind switch
                 {
-                    "Request" => 0, "Sham" or "Cache" => 1, "Worker" => 2,
+                    "Request" => 0, "Sham" or "Cache" or "Update" => 1, "Worker" => 2,
                     "Before" or "Bracket" => 3, "Interval" => 4, "Candidate" => 5,
                     "EMI" when g[0].Track.Contains("封装") => 6, _ => 7
                 }).ThenBy(g => g[0].Kind == "EMI" ? g[0].Track.Length : 0)
@@ -171,7 +171,7 @@ public partial class MainWindow
 
         private static Brush Tint(PowerSpan s) => s.Kind switch
         {
-            "Worker" => Violet, "Cache" => Rose, "Sham" => DiskTint,
+            "Worker" => Violet, "Cache" => Rose, "Sham" => DiskTint, "Update" => Cyan,
             "Before" => Blue, "After" => Cyan, "Request" => Mint,
             "EMI" => s.Track.Contains("封装") ? Mint : NetworkTint,
             "Candidate" => s.Label == "d[64]" ? Thermal : Violet, _ => Blue

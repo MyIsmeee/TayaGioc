@@ -114,6 +114,8 @@ public static class PowerPhases
     public static Review Attach(PowerProbeFile probe, string phasePath) => (Review)PowerReference.Validate(() =>
         AnalyzeRuns([PowerPhaseFile.Open(probe, phasePath)]));
 
+    internal static Review Attach(PowerPhaseFile run) => AnalyzeRuns([run]);
+
     public static object Analyze(IReadOnlyList<string> paths) => PowerReference.Validate(() =>
     {
         if (paths.Count is < 2 or > 16 || paths.Count % 2 != 0)

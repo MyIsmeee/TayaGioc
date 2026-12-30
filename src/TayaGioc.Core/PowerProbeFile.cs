@@ -13,6 +13,7 @@ public sealed record PowerProbeFile(string Sha256, string CpuName, uint SmuVersi
     internal ulong EnergyUnit { get; init; }
     public IReadOnlyList<EmiFrame> EmiFrames { get; private init; } = [];
     public string? EmiFailure { get; private init; }
+    public IReadOnlyList<PowerExtra> ExtraWords { get; private init; } = [];
 
     // Counters were canonicalized as full-width uppercase hexadecimal by Decode.
     internal bool Follows(PowerProbeFile previous) =>
@@ -75,7 +76,7 @@ public sealed record PowerProbeFile(string Sha256, string CpuName, uint SmuVersi
             var emi = ReadEmi(root, version, frequency, decoded);
             return new(digest, name, firmware, table, mask, frequency, decoded.AsReadOnly())
             {
-                EnergyUnit = unit, EmiFrames = emi,
+                EnergyUnit = unit, EmiFrames = emi, ExtraWords = PowerExtra.Read(root, version),
                 EmiFailure = root.TryGetProperty("EmiFailure", out var failure) && failure.ValueKind != JsonValueKind.Null
                     ? PowerReference.Text(root, "EmiFailure") : null
             };

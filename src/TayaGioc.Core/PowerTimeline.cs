@@ -6,6 +6,24 @@ public sealed record PowerSpan(string Kind, string Track, long Start, long End, 
 
 public sealed record PowerMarkers(string ProbeSha256, string SourceSha256, IReadOnlyList<PowerSpan> Spans);
 
+public sealed record PowerAttachment(PowerPhases.Review? Phase, EdcAnalysis.Review? Edc)
+{
+    public PowerMarkers? Markers => Edc?.Markers ?? Phase?.Markers;
+
+    // Select the protocol from the sidecar itself. A plain v2 probe may also contain extra words.
+    public static PowerAttachment Open(PowerProbeFile probe, string path) => (PowerAttachment)PowerReference.Validate(() =>
+    {
+        using var file = File.OpenRead(path);
+        var (json, hash) = PowerReference.Read(file, 512 * 1024);
+        using var doc = PowerReference.Parse(json);
+        var root = doc.RootElement;
+        if (root.TryGetProperty("slots", out _))
+            return new PowerAttachment(null, EdcAnalysis.Attach(EdcFile.Decode(probe, root, hash)));
+        if (file.Length > 64 * 1024) throw new InvalidDataException("相位记录超过 64 KiB。");
+        return new PowerAttachment(PowerPhases.Attach(PowerPhaseFile.Decode(probe, root, hash)), null);
+    });
+}
+
 public sealed record PowerTimeline(string ProbeSha256, string? SourceSha256, long Frequency, long Origin, long End,
     IReadOnlyList<PowerSpan> Spans, IReadOnlyList<EmiFrame> EmiFrames, IReadOnlyList<EmiPower[]> EmiIntervals,
     string? EmiFailure)
@@ -18,7 +36,7 @@ public sealed record PowerTimeline(string ProbeSha256, string? SourceSha256, lon
     public static PowerTimeline Open(string probePath, string? phasePath = null)
     {
         var probe = PowerProbeFile.Open(probePath);
-        return Create(PowerExperiment.Analyze(probe), phasePath == null ? null : PowerPhases.Attach(probe, phasePath).Markers);
+        return Create(PowerExperiment.Analyze(probe), phasePath == null ? null : PowerAttachment.Open(probe, phasePath).Markers);
     }
 
     public static PowerTimeline Create(PowerExperiment experiment, PowerMarkers? markers = null)
@@ -46,6 +64,15 @@ public sealed record PowerTimeline(string ProbeSha256, string? SourceSha256, lon
                 spans.Add(new("Candidate", name + " 候选", r.PmStartTick, r.PmEndTick, name, f.Index,
                     index == 26 ? f.D26 : f.D64, index == 26 ?
                     r.Evidence!.Cells.Single(c => c.Index == 26).Reason : f.D64Reason));
+            }
+            if (probe.ExtraWords.Count != 0)
+            {
+                foreach (int index in new[] { 220, 278 })
+                {
+                    var word = probe.ExtraWords[f.Index].Decode(index);
+                    spans.Add(new("Candidate", $"d[{index}] 候选", r.PmStartTick, r.PmEndTick, $"d[{index}]",
+                        f.Index, word.Value, word.Reason));
+                }
             }
         }
         if (markers != null)
