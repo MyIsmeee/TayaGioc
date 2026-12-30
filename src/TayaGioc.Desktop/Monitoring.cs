@@ -75,6 +75,7 @@ public partial class MainWindow
         _events = null;
         _modules = null;
         _cpuDetails = null;
+        _curve = null;
         _platform = null;
         _platformPending = _platformFailed = false;
         _history = null;

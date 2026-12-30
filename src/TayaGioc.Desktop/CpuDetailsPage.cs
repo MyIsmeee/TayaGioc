@@ -8,6 +8,22 @@ public partial class MainWindow
 {
     private CpuDetails? _cpuDetails;
 
+    internal void VerifyCurve(Action<string, bool> draw)
+    {
+        if (!_verifying || !NoLiveData) throw new InvalidOperationException();
+        Navigate(1);
+        var page = _curve ?? throw new InvalidOperationException("缺少分核页面。");
+        page.VerifyEditing();
+        Navigate(0);
+        draw("curve-edited", false);
+        PreviewAppearance("light", true);
+        draw("curve-compact", true);
+        PreviewAppearance("dark", false);
+        page.VerifyTargets();
+        LoadSample();
+        if (ReferenceEquals(page, _curve)) throw new InvalidOperationException("切源后复用了旧页面。");
+    }
+
     private async Task LoadCpuDetails(Snapshot data, int generation)
     {
         CpuDetails details;

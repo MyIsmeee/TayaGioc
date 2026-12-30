@@ -50,27 +50,27 @@ public partial class MainWindow
             throw new InvalidOperationException("9600X 平台或采集进程未就绪，未发起平台查询。");
     }
 
-    internal async Task<PlatformSnapshot?> QueryPlatformAsync()
+    internal async Task<PlatformSnapshot?> QueryPlatformAsync(bool fromCurve = false)
     {
         if (!SupportsPlatform || _platformPending || _platformFailed || _platform != null || _sensors == null) return null;
         int generation = _generation;
         _platformPending = true;
-        RedrawPlatform();
+        RedrawPlatform(fromCurve);
         var result = await _sensors.QueryPlatformAsync();
         if (generation != _generation || !IsLive) return null;
         _platformPending = false;
         _platformFailed = result == null;
         _platform = result;
-        if (!_verifying) RedrawPlatform();
+        if (!_verifying) RedrawPlatform(fromCurve);
         return result;
     }
 
-    private void RedrawPlatform()
+    private void RedrawPlatform(bool fromCurve)
     {
         if (_page is not (1 or 2)) return;
         Navigate(_page);
         Scroll.UpdateLayout();
-        ScrollToPlatform();
+        if (!fromCurve || _page != 1) ScrollToPlatform();
     }
 
     internal void VerifyPlatform(bool requested, string? folder)

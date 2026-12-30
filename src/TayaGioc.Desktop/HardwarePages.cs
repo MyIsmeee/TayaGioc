@@ -185,8 +185,25 @@ public partial class MainWindow
         return Card(rows);
     }
 
+    private CurvePage? _curve;
+
     private void CpuPage(Snapshot data)
     {
+        if (data.CpuName.Contains("Ryzen", StringComparison.OrdinalIgnoreCase) && data.Cores.Count is > 0 and <= 64)
+        {
+            _curve ??= new CurvePage(new CurveDraft(data), () => QueryPlatformAsync(fromCurve: true),
+                () => Scroll.ScrollToVerticalOffset(_curve!.ActualHeight + (Compact ? 9 : 13)));
+            string status = !IsLive ? "离线拓扑 · 按 Windows 组与索引编辑。当前 CO、CPPC 与槽位未采集。" :
+                _cpuDetails == null ? "正在核对处理器身份…" : !SupportsPlatform ? "此平台暂不支持只读查询，可编辑候选。" :
+                _platformPending ? "正在查询核心能力与槽位…" : _platformFailed ? "采集通道不可用，请刷新本机。" :
+                _platform != null ? "CPPC 与槽位来自本次平台查询。当前接口尚未读取 CO。" :
+                "尚未读取 CPPC 与槽位。平台查询只读取数据，当前 CO 未知。";
+            _curve.ShowReadings(_cpuDetails, Cppc, SmuSlots, status,
+                SupportsPlatform && _platform == null && !_platformPending && !_platformFailed);
+            var page = _curve;
+            _updates.Add(() => page.Query.IsEnabled = _sensors != null);
+            Section(page);
+        }
         if (IsLive)
         {
             Section(Strip(("CPU 温度", () => Temp(_cpu.Temperature)), ("CCD 1 温度", () => Temp(_cpu.Ccd)),
