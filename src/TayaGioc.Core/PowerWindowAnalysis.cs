@@ -59,7 +59,9 @@ public static class PowerWindowAnalysis
                 After = Correlations(common.Select(f => f.AfterWatts))
             },
             Comparison = PowerComparison.Analyze(samples),
-            Relations = PowerRelations.Analyze(samples)
+            Relations = PowerRelations.Analyze(samples),
+            Joint = PowerJointAnalysis.Analyze(samples),
+            Peak = PowerPeakAnalysis.Analyze(probe)
         };
     }
 }

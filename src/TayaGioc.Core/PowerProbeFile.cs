@@ -10,6 +10,7 @@ public sealed record PowerProbeFile(string Sha256, string CpuName, uint SmuVersi
     byte DisabledMask, long TickFrequency, IReadOnlyList<PowerProbeFrame> Frames)
 {
     private static readonly JsonSerializerOptions Required = new() { RespectRequiredConstructorParameters = true };
+    internal ulong EnergyUnit { get; init; }
 
     public static PowerProbeFile Open(string path)
     {
@@ -47,7 +48,7 @@ public sealed record PowerProbeFile(string Sha256, string CpuName, uint SmuVersi
                 decoded.Add(Decode(frame, decoded.Count, decoded.LastOrDefault(), frequency, unit, version, before, after));
                 previous = after;
             }
-            return new(digest, name, firmware, table, mask, frequency, decoded.AsReadOnly());
+            return new(digest, name, firmware, table, mask, frequency, decoded.AsReadOnly()) { EnergyUnit = unit };
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException
             or ArgumentException or OverflowException or FormatException)
