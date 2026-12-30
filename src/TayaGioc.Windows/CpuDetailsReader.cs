@@ -90,27 +90,49 @@ public static class CpuDetailsReader
         Action<uint>? observe = null)
     {
         var observations = new List<CpuThreadId>();
-        nint thread = GetCurrentThread();
         foreach (var core in cores)
         foreach (int logical in core.LogicalProcessors)
         {
-            if (core.Group is < 0 or > ushort.MaxValue || logical is < 0 or >= 64) return [];
-            var requested = new GroupAffinity { Group = (ushort)core.Group, Mask = 1UL << logical };
-            if (!SetThreadGroupAffinity(thread, in requested, out var original)) return [];
-            bool restored;
-            try
-            {
-                GetCurrentProcessorNumberEx(out var cpu);
-                if (cpu.Group != core.Group || cpu.Number != logical) return [];
-                var sample = ReadThread(signature, max, core.Group, logical);
-                if (sample == null) return [];
-                observations.Add(sample);
-                observe?.Invoke(sample.Apic);
-            }
-            finally { restored = SetThreadGroupAffinity(thread, in original, out _); }
-            if (!restored) return [];
+            var sample = Pinned(signature, max, core.Group, logical, id => observe?.Invoke(id.Apic));
+            if (sample == null) return [];
+            observations.Add(sample);
         }
         return CpuDetails.MapThreads(cores, observations);
+    }
+
+    private static CpuThreadId? Pinned(CpuSignature signature, int max, int group, int logical,
+        Action<CpuThreadId> observe)
+    {
+        if (group is < 0 or > ushort.MaxValue || logical is < 0 or >= 64) return null;
+        nint thread = GetCurrentThread();
+        var requested = new GroupAffinity { Group = (ushort)group, Mask = 1UL << logical };
+        if (!SetThreadGroupAffinity(thread, in requested, out var original)) return null;
+        bool restored;
+        CpuThreadId? sample;
+        try
+        {
+            GetCurrentProcessorNumberEx(out var cpu);
+            if (cpu.Group != group || cpu.Number != logical) return null;
+            sample = ReadThread(signature, max, group, logical);
+            if (sample != null) observe(sample);
+        }
+        finally { restored = SetThreadGroupAffinity(thread, in original, out _); }
+        return restored ? sample : null;
+    }
+
+    // Dedicated synchronous experiment thread only. Bind and restore for every point.
+    public static void ObserveCounter(CpuThreadId expected, Action read)
+    {
+        if (Thread.CurrentThread.IsThreadPoolThread || expected.Group != 0 ||
+            expected.Logical is < 0 or >= 12 || expected.AmdCore == null || expected.Die != 0 ||
+            CurrentSignature() is not { Vendor: "AuthenticAMD", Family: 0x1a, Model: 0x44, Stepping: 0 } signature)
+            throw new InvalidDataException("分核计数需要 9600X B0 与单独的采集线程。");
+        var identity = Pinned(signature, X86Base.CpuId(0, 0).Eax, 0, expected.Logical, id =>
+        {
+            if (id != expected) throw new InvalidDataException("当前逻辑处理器的 APIC 或核心身份不符。");
+            read();
+        });
+        if (identity == null) throw new IOException("工作线程绑定、拓扑核对或恢复失败。");
     }
 
     private static CpuThreadId? ReadThread(CpuSignature signature, int max, int group, int logical)

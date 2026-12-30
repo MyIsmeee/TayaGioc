@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
 using LibreHardwareMonitor.PawnIo;
 using TayaGioc.Core;
 using TayaGioc.Windows;
@@ -103,7 +105,8 @@ internal static class PlatformReader
         finally { smu?.Close(); }
     }
 
-    internal static SmuLayout? ReadLayout(AmdFamily17 amd, RyzenSmu smu, uint version, out long[] current)
+    internal static SmuLayout? ReadLayout(AmdFamily17 amd, RyzenSmu smu, uint version, out long[] current,
+        Action<CoreCopy>? record = null)
     {
         current = [];
         uint ccd = amd.ReadSmn(0x5d3bc);
@@ -113,10 +116,14 @@ internal static class PlatformReader
         // parameters. The provider does not return status, so reject a stale copy.
         const int cells = SmuLayout.PrefixBytes / 8;
         long[] prior = smu.ReadPmTable(cells);
+        long start = Stopwatch.GetTimestamp();
         smu.UpdatePmTable();
+        long end = Stopwatch.GetTimestamp();
         current = smu.ReadPmTable(cells);
         var layout = SmuLayout.DecodeCopy(version, ccd, fuse, prior, current);
         if (layout == null || ccd != amd.ReadSmn(0x5d3bc) || fuse != amd.ReadSmn(0x304a03dc)) return null;
+        record?.Invoke(new(start, end, ccd, fuse, MemoryMarshal.Cast<long, uint>(prior.AsSpan()).ToArray(),
+            MemoryMarshal.Cast<long, uint>(current.AsSpan()).ToArray()));
         return layout;
     }
 }

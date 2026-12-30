@@ -43,7 +43,7 @@ public sealed record CoreTrialFile(CoreTrial Trial, string Sha256)
 
     public static void Validate(CoreTrial trial)
     {
-        if (trial is not { SchemaVersion: 1, Workload: "Integer-LCG-v1 1 worker",
+        if (trial is not { SchemaVersion: 1 or 2, Workload: "Integer-LCG-v1 1 worker",
             TickFrequency: >= 1000 and <= 10_000_000_000, Pulses.Length: 36 })
             throw new InvalidDataException("需要同一轮单线程整数实验的完整三组记录。");
         CoreMapping.ValidateIdentity(trial);
@@ -69,12 +69,15 @@ public sealed record CoreTrialFile(CoreTrial Trial, string Sha256)
                 frame.Readings.Length > 32 || frame.Readings.Any(r => r.Name.Length > 128))
                 throw new InvalidDataException("EMI 会话、序号、时钟或通道不符合单核实验约定。");
             // A device with no metadata has no host measurement window.
-            var timed = frame.Readings.Where(r => r.Name.Length != 0).ToArray();
+            var timed = frame.Readings.Where(r => r.Name.Length != 0).DistinctBy(r => r.Device)
+                .OrderBy(r => r.StartQpc).ThenBy(r => r.EndQpc).ToArray();
             if (timed.Length == 0) return;
-            long first = timed.Min(r => r.StartQpc), end = timed.Max(r => r.EndQpc);
-            Next(first);
-            Next(end);
-            CheckSpan(first, end, 0, 100);
+            foreach (var r in timed)
+            {
+                Next(r.StartQpc);
+                Next(r.EndQpc);
+            }
+            CheckSpan(timed[0].StartQpc, last, 0, 100);
         }
         void Copy(CoreCopy copy)
         {
@@ -84,10 +87,12 @@ public sealed record CoreTrialFile(CoreTrial Trial, string Sha256)
             if (previousRequest != 0) CheckSpan(previousRequest, copy.Start, 1000, 5000);
             previousRequest = copy.End;
         }
+        static bool Counters(ProcessorTime[]? times) => times?.Length == 12 &&
+            times.All(t => t is { Idle: >= 0, User: >= 0, Kernel: >= 0 } && t.Kernel >= t.Idle);
+
         void Boundary(CoreBoundary b)
         {
-            if (b.Processors?.Length != 12 || b.Kernel < 0 || b.User < 0 ||
-                b.Processors.Any(t => t is not { Idle: >= 0, User: >= 0, Kernel: >= 0 } || t.Kernel < t.Idle))
+            if (!Counters(b.Processors) || b.Kernel < 0 || b.User < 0)
                 throw new InvalidDataException("需要十二个逻辑处理器和工作线程的完整计时原码。");
             Next(b.Start);
             Next(b.AperfTick);
@@ -100,8 +105,20 @@ public sealed record CoreTrialFile(CoreTrial Trial, string Sha256)
                 p.Iterations % 16384 != 0 || PowerPhaseFile.Advance(1, p.Iterations) != p.Checksum)
                 throw new InvalidDataException("请核对组序、逻辑处理器、工作量与整数末值。");
 
+            if ((trial.SchemaVersion == 2) != (p.IdleWindow != null))
+                throw new InvalidDataException("仅 v2 需要每段工作前的逐 LP 时间计数。");
+            if (p.IdleWindow != null) Next(p.IdleWindow.Start);
             Frame(p.Idle);
             if (p.Idle.Readings.Any(r => r.Name.Length != 0)) CheckSpan(last, p.Low.Start, 1000, 1500);
+            if (p.IdleWindow is { } idle)
+            {
+                if (!Counters(idle.Before) || !Counters(idle.After))
+                    throw new InvalidDataException("工作前的逐 LP 时间计数不完整。");
+                CheckSpan(idle.Start, last, 0, 150);
+                Next(idle.End);
+                CheckSpan(idle.Start, idle.End, 1000, 1650);
+                CheckSpan(idle.End, p.Low.Start, 0, 150);
+            }
             Copy(p.Low);
             Frame(p.Before);
             Boundary(p.Begin);

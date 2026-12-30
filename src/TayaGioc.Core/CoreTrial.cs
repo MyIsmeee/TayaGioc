@@ -7,9 +7,16 @@ public sealed record CoreBoundary(long Start, CpuThreadId Identity, ProcessorTim
 
 public sealed record CoreCopy(long Start, long End, uint Ccd, uint Fuse, uint[] Prior, uint[] Current);
 
+public sealed record CoreIdleWindow(long Start, ProcessorTime[] Before, long End, ProcessorTime[] After);
+
 public sealed record CorePulse(int Round, int Logical, EmiFrame Idle, CoreCopy Low, EmiFrame Before,
     CoreBoundary Begin, long Start, CoreCopy High, long Stop, CoreBoundary Finish,
-    EmiFrame After, long Iterations, uint Checksum);
+    EmiFrame After, long Iterations, uint Checksum)
+{
+    // v1 contains no processor times for the interval preceding the work.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public CoreIdleWindow? IdleWindow { get; init; }
+}
 
 public sealed record CoreTrial(int SchemaVersion, string Workload, string CpuName, CpuSignature Signature,
     uint SmuVersion, uint TableVersion, long TickFrequency, CpuCoreMap[] Initial, CpuCoreMap[] Final,

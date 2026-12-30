@@ -46,7 +46,7 @@ public static class CoreMapping
             ?? throw new InvalidDataException("PM 副本未变化，或 CCD、禁用位图与时钟槽不符。");
     }
 
-    private static Dictionary<int, (int WindowsCore, CpuThreadId Id)> Threads(CpuCoreMap[] map)
+    internal static Dictionary<int, (int WindowsCore, CpuThreadId Id)> Threads(CpuCoreMap[] map)
     {
         Dictionary<int, (int, CpuThreadId)> threads = [];
         HashSet<uint> apics = [];

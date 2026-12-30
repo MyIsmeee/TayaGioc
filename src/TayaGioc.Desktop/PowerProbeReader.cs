@@ -130,7 +130,7 @@ internal static class PowerProbeReader
         finally { amd.Close(); }
     }
 
-    private static string Brand()
+    internal static string Brand()
     {
         Span<int> brand = stackalloc int[12];
         for (int i = 0; i < 3; i++)

@@ -10,7 +10,7 @@ internal static class CoreTrialTests
         void Bad(CorePulse change, string label) =>
             reject(() => CoreTrialFile.Validate(sample with { Pulses = [change, .. sample.Pulses[1..]] }), label);
 
-        reject(() => CoreTrialFile.Validate(sample with { SchemaVersion = 2 }), "Unknown core trial version");
+        reject(() => CoreTrialFile.Validate(sample with { SchemaVersion = 3 }), "Unknown core trial version");
         reject(() => CoreTrialFile.Validate(sample with { Pulses = sample.Pulses[..^1] }), "Partial run");
         reject(() => CoreTrialFile.Validate(sample with { Workload = "unknown" }), "Different workload");
         reject(() => CoreTrialFile.Validate(sample with { TickFrequency = long.MaxValue }), "Clock overflow");
@@ -24,12 +24,30 @@ internal static class CoreTrialTests
         Bad(p with { Before = p.Before with { SessionId = Guid.NewGuid() } }, "Mixed EMI sessions");
         Bad(p with { Idle = p.Idle with { Sequence = 0 } }, "Invalid EMI sequence");
         Bad(p with { After = p.After with { Frequency = 1000 } }, "Different QPC clocks");
+        Bad(p with { After = p.After with { Readings = p.After.Readings.Select(r =>
+            r with { EndQpc = r.StartQpc + 1 }).ToArray() } }, "Overlapping EMI device calls");
         Bad(p with { Stop = p.Stop - 1 }, "Short work window");
         Bad(p with { Low = p.Low with { End = p.Start + 1 } }, "Late low copy");
         Bad(p with { High = p.High with { Start = p.Start + 9_999_999 } }, "Too early in load");
         Bad(p with { High = p.High with { End = long.MaxValue } }, "Overflowing PM window");
         Bad(p with { Idle = p.Idle with { Readings = p.Idle.Readings.Select(r =>
             r with { StartQpc = p.Low.Start, EndQpc = p.Low.End }).ToArray() } }, "Inactive window too short");
+
+        var v2 = WithIdle(sample);
+        CoreTrialFile.Validate(v2);
+        check(v2.Pulses.All(t => t.IdleWindow != null), "v2 includes 36 baseline windows");
+        Bad(v2.Pulses[0], "A v1 record cannot claim pre-work counters");
+        reject(() => CoreTrialFile.Validate(sample with { SchemaVersion = 2 }), "v2 requires all idle windows");
+        void BadIdle(CoreIdleWindow change, string label) =>
+            reject(() => CoreTrialFile.Validate(v2 with
+            {
+                Pulses = [v2.Pulses[0] with { IdleWindow = change }, .. v2.Pulses[1..]]
+            }), label);
+        var idle = v2.Pulses[0].IdleWindow!;
+        BadIdle(idle with { Start = p.Start }, "Pre-work interval outside EMI");
+        BadIdle(idle with { End = p.Low.Start + 1 }, "Pre-work interval overlaps PM");
+        BadIdle(idle with { Before = [.. idle.Before.Skip(1)] }, "Incomplete idle LP array");
+        BadIdle(idle with { After = [null!, .. idle.After[1..]] }, "Null idle counter");
 
         string file = Path.GetTempFileName();
         try
@@ -54,6 +72,16 @@ internal static class CoreTrialTests
         }
         finally { File.Delete(file); }
     }
+
+    internal static CoreTrial WithIdle(CoreTrial sample) => sample with
+    {
+        SchemaVersion = 2,
+        Pulses = sample.Pulses.Select(p => p with
+        {
+            IdleWindow = new(p.Start - 12_000_000, Enumerable.Repeat(new ProcessorTime(0, 0, 0), 12).ToArray(),
+                p.Low.Start, Enumerable.Repeat(new ProcessorTime(11_900_000, 11_900_000, 0), 12).ToArray())
+        }).ToArray()
+    };
 
     internal static CoreTrial Sample()
     {

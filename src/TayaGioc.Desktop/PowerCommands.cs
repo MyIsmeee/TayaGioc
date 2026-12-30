@@ -21,6 +21,10 @@ internal static class PowerCommands
     public static async Task<int> RunAsync(string[] args)
     {
         string command = args[0].ToLowerInvariant();
+        if (args is ["--power-counter-probe" or "--power-slot-probe", var output] &&
+            !string.IsNullOrWhiteSpace(output) && !output.StartsWith("-", StringComparison.Ordinal))
+            return await Task.Factory.StartNew(() => CoreProbeReader.Run(output, command == "--power-slot-probe"),
+                CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         if (args is ["--power-probe" or "--power-probe-split" or "--power-probe-emi", var path] && !string.IsNullOrWhiteSpace(path) &&
             !path.StartsWith("-", StringComparison.Ordinal))
             return await Task.Run(() => Probe(path, command != "--power-probe", command == "--power-probe-emi"));
@@ -29,6 +33,7 @@ internal static class PowerCommands
             "--power-dump" or "--power-reference" => 5,
             "--power-template" or "--power-probe-reference" => 4,
             "--power-analysis" or "--power-probe-template" or "--power-core-map" or "--power-core-baseline" => 3,
+            "--power-counters" or "--power-slots" or "--power-core-slots" => 3,
             "--power-timeline" when args.Length is 3 or 4 => args.Length,
             "--power-phases" or "--power-edc" when args.Length is >= 4 and <= 18 && args.Length % 2 == 0 => args.Length,
             "--power-response" or "--power-controls" when args.Length >= 4 && args.Length <= 2 + 2 * PowerResponse.MaxRuns &&
@@ -43,6 +48,10 @@ internal static class PowerCommands
                 "      --power-analysis probe.json 新报告.json\n" +
                 "      --power-core-map 单核原码.json 新报告.json\n" +
                 "      --power-core-baseline 单核原码.json 新报告.json\n" +
+                "      --power-counters 双侧计数原码.json 新报告.json\n" +
+                "      --power-slots 槽位原码.json 新报告.json\n" +
+                "      --power-core-slots 单核原码.json 新报告.json\n" +
+                "实机读取：--power-counter-probe 或 --power-slot-probe 后接新原码.json\n" +
                 "      --power-timeline probe.json [phase.json 或 edc.json] 新报告.json\n" +
                 "      --power-edc probe.json edc.json [更多成对文件] 新报告.json\n" +
                 "      --power-response probe.json steps.json [更多成对文件] 新报告.json\n" +
@@ -66,6 +75,9 @@ internal static class PowerCommands
                     "--power-analysis" => PowerWindowAnalysis.Analyze(PowerProbeFile.Open(args[1])),
                     "--power-core-map" => CoreReport(CoreTrialFile.Open(args[1])),
                     "--power-core-baseline" => Baseline(CoreTrialFile.Open(args[1])),
+                    "--power-counters" => CoreCounters.Open(args[1]),
+                    "--power-slots" => CoreSlots.Open(args[1]),
+                    "--power-core-slots" => TrialSlots(CoreTrialFile.Open(args[1])),
                     "--power-timeline" => PowerTimeline.Open(args[1], args.Length == 4 ? args[2] : null),
                     "--power-response" => PowerResponse.Analyze(args[1..^1]),
                     "--power-controls" => PowerControls.Analyze(args[1..^1]),
@@ -86,6 +98,9 @@ internal static class PowerCommands
             return 1;
         }
     }
+
+    private static CoreSlotReport TrialSlots(CoreTrialFile file) =>
+        CoreSlots.Analyze(file.Trial) with { Sha256 = file.Sha256 };
 
     private static object CoreReport(CoreTrialFile file) => new
     {

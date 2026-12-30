@@ -44,6 +44,29 @@ Set-Location TayaGioc
 
 「保存两轮原码」输出一份独立 JSON，不改变传感器 CSV、配置快照或原有封装功率来源。无可用 EMI 设备时其余监测继续。此接口不要求额外安装驱动。
 
+## 分核能量与 SMU 槽位
+
+适用于单 CCD 的 Ryzen 5 9600X B0。前两条命令在独立进程中读取本机硬件，须已有 PawnIO、可用的 Windows EMI 和完整的六核十二线程拓扑。先退出本程序的本机监测，并与其他底层读取工具错开。后三条命令仅分析指定文件，不查询硬件。请使用新的输出路径。
+
+```powershell
+dotnet .\TayaGioc.dll --power-counter-probe counters.json
+dotnet .\TayaGioc.dll --power-slot-probe slots.json
+
+dotnet .\TayaGioc.dll --power-counters counters.json counter-report.json
+dotnet .\TayaGioc.dll --power-slots slots.json slot-report.json
+dotnet .\TayaGioc.dll --power-core-slots trial.json trial-slots.json
+```
+
+**核心计数**　约 130 秒，129 轮。专用线程逐一绑定 LP 并恢复亲和性。读取 [AMD PPR 57896](https://www.amd.com/content/dam/amd/en/documents/processor-tech-docs/programmer-references/57896.zip) 中的能量单位 C001_0299 和 64 位核心计数 C001_029A。每轮从两侧夹住一次 EMI 采集，交替改变遍历顺序，不请求 PM 表。相邻两轮用两次前后读数的中点之差计算增量，内外界另列。同核 SMT 两侧分别验证，不能累加。
+
+[读取与分析](src/TayaGioc.Core/CoreCounters.cs)接受 33 或 129 轮，前者仅供探索。两端采集各不超过 20 ms 且计数连续的完整区间才参与。按原始时间分为两半，各需至少 12 窗。按 Windows 核心顺序与 EMI Core0–5 比较全部 720 种排列。两半和两个 SMT 侧均须有相同的唯一最优排列，每核独立选择一致，平均绝对差不超过 0.02 J 且不超过本行次名的一半，才填写 `Assignment`。
+
+`Esu` 使用读回指数，`Candidate15` 检验每计数 15 µJ 的报告尺度假设。后者还要求所有相邻 EMI 核心增量到该尺度整数倍的偏差不超过 1 pWh，内外界另按 ±2 计数核对。即使满足，也不能确定仪表独立性或校准实物能量。程序不改变 EMI 的 pWh 换算。
+
+**槽位数值**　约 36 秒，33 轮。每轮在共享 PCI 锁内请求一次遥测副本，保留更新前后的 1336 字节，再于锁外读 EMI。仅接受表 `0x00620105` 和禁用掩码 `0x81`。[六槽对照](src/TayaGioc.Core/CoreSlots.cs)比较 EMI Core0–5 的区间均功率和 d[302..307] 原数值，另对照乘以 0.98304 的假设。缓存冲突、计量域缺失或时长不合格的窗口保留原因。自然活动的 32 窗前后各半，单核实验以前两轮选序、第三轮复核。查看 `Check` 下的 `TrainingWins`、`Ties` 与 `WorstRegression`。并列不指定唯一最优序。六槽的数值关联不能替代 d[325..332] 时钟响应，也不能确定电流、功率单位或 BIOS 编号。
+
+原码与分析文件均独立保存。输入限 UTF-8、2 MiB。报告保留原文件 SHA-256。采集或分析失败返回 1，参数数量错误返回 2。成功返回 0 只说明命令完成，判据通过情况和排除原因须查看报告。
+
 ## 单核实验
 
 从发布目录对已有的 9600X B0 单线程实验原码执行离线分析。程序不生成负载，也不改变处理器页的编号。普通 EMI 两轮导出、配置快照和供电探针文件都缺少这项实验所需的逐次绑定与工作记录。
@@ -53,7 +76,7 @@ dotnet .\TayaGioc.dll --power-core-map trial.json mapping.json
 dotnet .\TayaGioc.dll --power-core-baseline trial.json baseline.json
 ```
 
-输入为一份 UTF-8 [CoreTrial v1](src/TayaGioc.Core/CoreTrial.cs)，最大 2 MiB。完整合成样例见 [CoreTrialTests](tests/TayaGioc.Tests/CoreTrialTests.cs)。[读取器](src/TayaGioc.Core/CoreTrialFile.cs)按固定顺序核对三轮，每轮 12 个逻辑处理器（LP）各一次。每次约 1.2 秒，保存起止时标、线程与逐 LP 的累计时间、APERF 与 MPERF、工作量及整数末值。另需同一会话三轮 EMI 原码和两次 PM 请求各自更新前后的 334 个 32 位字。输出到新文件，保留输入 SHA-256。分析结果不能重新作为原码导入。
+输入为一份 UTF-8 [CoreTrial v1 或 v2](src/TayaGioc.Core/CoreTrial.cs)，最大 2 MiB。完整合成样例见 [CoreTrialTests](tests/TayaGioc.Tests/CoreTrialTests.cs)。[读取器](src/TayaGioc.Core/CoreTrialFile.cs)按固定顺序核对三轮，每轮 12 个逻辑处理器（LP）各一次。每次约 1.2 秒，保存起止时标、线程与逐 LP 的累计时间、APERF 与 MPERF、工作量及整数末值。v2 另在每段工作前记录约 1.15 秒的逐 LP 累计时间起止值。每段需同一会话三轮 EMI 原码和两次 PM 请求各自更新前后的 334 个 32 位字。输出到新文件，保留输入 SHA-256。分析结果不能重新作为原码导入。
 
 在 `Mapping.Cores` 中按 `WindowsCore` 查看同核两条 `Logical` 及其对应的完整 `Apic`。实验前后拓扑与工作线程起止身份须一致。程序按 AMD Core ID 顺序推导 `DerivedSlot`，另在 `Mapping.Pulses` 中独立比较六个核心通道和六个活动时钟槽。
 
