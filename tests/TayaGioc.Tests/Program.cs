@@ -240,6 +240,7 @@ EdcPeakTests.Run(Check);
 EdcAnalysisTests.Run(Check, Reject);
 CoreTrialTests.Run(Check, Reject);
 CoreMappingTests.Run(Check);
+SingleCoreBaselineTests.Run(Check);
 PowerPhaseFileTests.Run(Check);
 PowerPhasePeakTests.Run(Check);
 PowerPhasesTests.Run(Check);

@@ -28,7 +28,7 @@ internal static class PowerCommands
         {
             "--power-dump" or "--power-reference" => 5,
             "--power-template" or "--power-probe-reference" => 4,
-            "--power-analysis" or "--power-probe-template" or "--power-core-map" => 3,
+            "--power-analysis" or "--power-probe-template" or "--power-core-map" or "--power-core-baseline" => 3,
             "--power-timeline" when args.Length is 3 or 4 => args.Length,
             "--power-phases" or "--power-edc" when args.Length is >= 4 and <= 18 && args.Length % 2 == 0 => args.Length,
             "--power-response" or "--power-controls" when args.Length >= 4 && args.Length <= 2 + 2 * PowerResponse.MaxRuns &&
@@ -42,6 +42,7 @@ internal static class PowerCommands
                 "      --power-reference verification.json snapshot.json 读回.json 新报告.json\n" +
                 "      --power-analysis probe.json 新报告.json\n" +
                 "      --power-core-map 单核原码.json 新报告.json\n" +
+                "      --power-core-baseline 单核原码.json 新报告.json\n" +
                 "      --power-timeline probe.json [phase.json 或 edc.json] 新报告.json\n" +
                 "      --power-edc probe.json edc.json [更多成对文件] 新报告.json\n" +
                 "      --power-response probe.json steps.json [更多成对文件] 新报告.json\n" +
@@ -64,6 +65,7 @@ internal static class PowerCommands
                     "--power-reference" => PowerReference.Compare(args[1], args[2], args[3]),
                     "--power-analysis" => PowerWindowAnalysis.Analyze(PowerProbeFile.Open(args[1])),
                     "--power-core-map" => CoreReport(CoreTrialFile.Open(args[1])),
+                    "--power-core-baseline" => Baseline(CoreTrialFile.Open(args[1])),
                     "--power-timeline" => PowerTimeline.Open(args[1], args.Length == 4 ? args[2] : null),
                     "--power-response" => PowerResponse.Analyze(args[1..^1]),
                     "--power-controls" => PowerControls.Analyze(args[1..^1]),
@@ -88,6 +90,11 @@ internal static class PowerCommands
     private static object CoreReport(CoreTrialFile file) => new
     {
         SourceSha256 = file.Sha256, Mapping = CoreMapping.Analyze(file.Trial)
+    };
+
+    private static object Baseline(CoreTrialFile file) => new
+    {
+        SourceSha256 = file.Sha256, Baseline = SingleCoreBaseline.Analyze(file.Trial)
     };
 
     private static int Probe(string path, bool split, bool includeEmi)

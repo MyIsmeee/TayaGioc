@@ -50,6 +50,7 @@ Set-Location TayaGioc
 
 ```powershell
 dotnet .\TayaGioc.dll --power-core-map trial.json mapping.json
+dotnet .\TayaGioc.dll --power-core-baseline trial.json baseline.json
 ```
 
 输入为一份 UTF-8 [CoreTrial v1](src/TayaGioc.Core/CoreTrial.cs)，最大 2 MiB。完整合成样例见 [CoreTrialTests](tests/TayaGioc.Tests/CoreTrialTests.cs)。[读取器](src/TayaGioc.Core/CoreTrialFile.cs)按固定顺序核对三轮，每轮 12 个逻辑处理器（LP）各一次。每次约 1.2 秒，保存起止时标、线程与逐 LP 的累计时间、APERF 与 MPERF、工作量及整数末值。另需同一会话三轮 EMI 原码和两次 PM 请求各自更新前后的 334 个 32 位字。输出到新文件，保留输入 SHA-256。分析结果不能重新作为原码导入。
@@ -59,6 +60,17 @@ dotnet .\TayaGioc.dll --power-core-map trial.json mapping.json
 - **EMI**　按设备时间分别计算空闲窗和工作窗的均功率，比较工作减空闲。最大增量须达到 2 W 且领先至少 1 W。任一核缺测，或任一区间的设备时长与主机读取结束间隔相差超过 5%，本次不计票。
 - **SMU**　对 PM 表 `0x00620105` 的 d[325] 至 d[332] 按禁用位图筛选。工作中减工作前的最大时钟增量须达到 0.2 GHz 且领先至少 0.1 GHz。两次请求间是否出现缓存变化单列。
 - **判读**　同核两条 LP 各至少两次指向相同目标，且没有相反的强响应。各来源须独立形成六核一一对应，才分别填写 `EmiCore` 和 `SmuSlot`。否则保留局部候选、票数和原因。结果仅适用于这份记录，无法证明 BIOS 编号或其他机器的槽位。
+
+### 单线程基线与干扰
+
+`--power-core-baseline` 从同一份原码重新核对映射。查看 `Baseline.Pulses` 的单次读数和 `Processors` 的逐 LP 中位数、极值与中位绝对偏差（MAD）。`All` 保留全部测量，`LowInterference` 单列低干扰子集。根统计以各 LP 有效中位数等权汇总，`Count` 表示参与的 LP 数。只有一次读数时 MAD 留空。
+
+| 项目 | 计量与限制 |
+|---|---|
+| 工作量与有效频率 | 吞吐量按整数迭代数和实际工作时长计算。目标 LP 整窗有效 MHz = ΔAPERF ÷ 两次计数读取间的主机秒数 ÷ 10⁶，包含空闲时间。APERF、MPERF 均须前进，整窗速率各不超过 8 GHz |
+| 后台干扰 | 按线程内核与用户时间之和计算工作占比，各 LP 忙时占比为 1 − Δ空闲 ÷ (Δ内核 + Δ用户)。两侧边界读取各不超过 10 ms，线程时间及每个 LP 总计时均覆盖工作时长的 95%–105%，目标忙时与线程占比相差不超过 5 个百分点，同核另一 LP 忙时不超过 10%，其余十个 LP 合计不超过一个 LP 的 50%，才进入低干扰子集。排除原因在 `Activity.Exclusions`，累计时间不能识别具体进程或还原逐次抢占 |
+| 核心能量 | `Channels` 按 EMI 通道名列出六个核心的工作窗能量、均功率及相对前置空闲窗的功率变化。设备时长与两次主机调用所允许的间隔相差最多 1 ms，工作窗两端额外时间各不超过 10 ms。仅全局 EMI 对应通过才填写 `Energy`。同核其他活动也会消耗能量 |
+| 响应与复现 | `OrderCheck` 将强响应分别与 AMD Core ID 的升序位置、推导槽位对照，弱响应不计为冲突。子集不改变全量映射。d[64] 逐 LP 对照高减低中位数与高位两两绝对差中位数，至少两次有效配对才作比较。前序缓存冲突时保留原码、排除该对。首个低位无前序，单列标记 |
 
 ## 供电实验工作区
 
