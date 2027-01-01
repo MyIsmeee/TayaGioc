@@ -21,6 +21,7 @@ public partial class WindowsPage
     private readonly List<(Button Rail, Button Compact, Func<bool> Active)> _links = [];
     private bool _clearing;
     private View _beforeSearch;
+    private double _beforeSearchOffset;
 
     internal void UseRail(bool visible)
     {
@@ -76,16 +77,29 @@ public partial class WindowsPage
         _search.TextChanged += (_, _) =>
         {
             if (_clearing || _draft == null) return;
-            if (_view != View.Search) _beforeSearch = _view;
+            if (_view != View.Search)
+            {
+                _beforeSearch = _view;
+                _beforeSearchOffset = ReviewScroll?.VerticalOffset ?? 0;
+            }
             _view = string.IsNullOrWhiteSpace(_search.Text) ? _beforeSearch : View.Search;
+            _listOffset = _view == View.Search ? 0 : _beforeSearchOffset;
             AreaPicker.Visibility = Visibility.Collapsed;
             Render();
             PageScroll.ScrollToTop();
         };
         _search.KeyDown += (_, e) =>
         {
-            if (e.Key == Key.Escape) _search.Clear();
-            if (e.Key == Key.Enter && _view == View.Search && Matches() is [var match]) Locate(match);
+            if (e.Key == Key.Escape && _search.Text.Length > 0)
+            {
+                _search.Clear();
+                e.Handled = true;
+            }
+            if (e.Key == Key.Enter && _view == View.Search && Matches() is [var match])
+            {
+                Locate(match);
+                e.Handled = true;
+            }
         };
     }
 
@@ -176,37 +190,44 @@ public partial class WindowsPage
             var help = WindowsCatalog.Rules.Values.FirstOrDefault(r => r.Intro &&
                 (r.Id.Equals(query, StringComparison.OrdinalIgnoreCase) || r.Title == query));
             if (help != null) ReviewTitle.Text = "分类说明";
-            Rows.Children.Add(Text(help == null ? "没有匹配的设置，请尝试分类、编号或字段名。" :
-                help.Title + "    " + WindowsCatalog.Sections.Single(s => s.Id == help.Section).About, "Quiet"));
+            var message = Text(help == null ? "没有匹配的设置，请尝试分类、编号或字段名。" :
+                help.Title + "    " + WindowsCatalog.Sections.Single(s => s.Id == help.Section).About, "Quiet");
+            message.TextWrapping = TextWrapping.Wrap;
+            Rows.Children.Add(message);
             return;
         }
-        Row(true, (Text("  设置", "Quiet"), 1.6), (Text("分类路径", "Quiet"), 1.6),
-            (Text("当前值", "Quiet"), 1), (Text("目标", "Quiet"), .8));
-        foreach (var entry in results)
+        Row(true, (Text("  设置", "Quiet"), 1.6), (Text("分类路径", "Quiet"), 1.5),
+            (Text("当前值", "Quiet"), 1.1), (Text("目标", "Quiet"), 1.1));
+        VirtualRows(results, entry =>
         {
             var locate = ActionButton("", () => Locate(entry));
-            WrapTitle(locate, entry.Name);
+            var name = entry.DisplayName(Data);
+            WrapTitle(locate, name);
             locate.HorizontalContentAlignment = HorizontalAlignment.Stretch;
             locate.Margin = new Thickness(0, 0, 8, 0);
-            locate.ToolTip = $"{entry.Name}    {entry.Id}";
-            AutomationProperties.SetName(locate, entry.Name);
-            string current, goal;
+            locate.ToolTip = $"{name}    {entry.Id}";
+            AutomationProperties.SetName(locate, name);
+            TextBlock current, goal;
             if (entry.Page.Editor != null)
             {
                 var rule = WindowsPreferences.Rule(entry.Id);
-                current = Data.Describe(rule, Data.Get(entry.Id).Current);
-                goal = Draft.Target(entry.Id) is { } target ? Data.Describe(rule, target) : "保持";
+                current = DisplayValue(Data, rule, Data.Get(entry.Id).Current);
+                goal = Draft.Target(entry.Id) is { } target ? DisplayValue(Data, rule, target, "Accent") : Text("保持", "Quiet");
             }
             else
             {
                 var rule = WindowsCatalog.Rules[entry.Id];
                 var scopes = rule.Scopes.Where(s => s != "Default").ToArray();
-                current = scopes.Length == 1 ? StateFor(rule, scopes[0]) :
-                    string.Join("\n", scopes.Select(s => WindowsCatalog.ScopeName(s) + "  " + StateFor(rule, s)));
-                goal = GoalLabel(rule);
+                current = Text(scopes.Length == 1 ? StateFor(rule, scopes[0]) :
+                    string.Join("\n", scopes.Select(s => WindowsCatalog.ScopeName(s) + "  " + StateFor(rule, s))));
+                var label = GoalLabel(rule);
+                goal = Text(label, Pending(label) ? "Accent" : "Quiet");
             }
-            Row(false, (locate, 1.6), (Text(entry.Page.Path, "Quiet"), 1.6),
-                (Text(current), 1), (Text(goal, Pending(goal) ? "Accent" : "Quiet"), .8));
-        }
+            var path = Text(entry.Page.Path, "Quiet");
+            path.TextWrapping = TextWrapping.Wrap;
+            if (entry.Page.Editor != PreferenceGroup.Power)
+                current.TextWrapping = goal.TextWrapping = TextWrapping.Wrap;
+            return TableRow(false, (locate, 1.6), (path, 1.5), (current, 1.1), (goal, 1.1));
+        });
     }
 }

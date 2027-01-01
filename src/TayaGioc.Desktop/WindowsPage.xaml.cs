@@ -57,7 +57,7 @@ public partial class WindowsPage : UserControl
         return label;
     }
 
-    private void Row(bool header, params (FrameworkElement Item, double Width)[] cells)
+    private static Border TableRow(bool header, params (FrameworkElement Item, double Width)[] cells)
     {
         var grid = new Grid { MinHeight = header ? 26 : 42, Tag = header };
         foreach (var (item, width) in cells)
@@ -68,7 +68,19 @@ public partial class WindowsPage : UserControl
         }
         var line = new Border { Child = grid, BorderThickness = new Thickness(0, header ? 0 : 1, 0, 0) };
         line.SetResourceReference(Border.BorderBrushProperty, "Stroke");
-        if (header && _view == View.Browse && _page.Editor == null)
+        return line;
+    }
+
+    private void Row(bool header, params (FrameworkElement Item, double Width)[] cells)
+    {
+        var line = TableRow(header, cells);
+        if (header && _view != View.Browse)
+        {
+            // Match the list insets and the reserved vertical scrollbar.
+            line.Margin = new Thickness(13, 0, 25, 2);
+            FixedHeader.Children.Add(line);
+        }
+        else if (header && _page.Editor == null)
         {
             line.Margin = new Thickness(18, 0, 0, 2);
             line.SetBinding(WidthProperty, new System.Windows.Data.Binding(nameof(ActualWidth)) { Source = Rows });
@@ -85,9 +97,12 @@ public partial class WindowsPage : UserControl
         return base.MeasureOverride(constraint);
     }
 
-    private void SelectView(View view, SettingsPage? page = null, string? id = null)
+    private void SelectView(View view, SettingsPage? page = null, string? id = null,
+        (View Origin, double Offset)? returnTo = null)
     {
         if (_invalid || _draft == null || _pending != null || _ended) return;
+        _returnTo = returnTo;
+        _listOffset = 0;
         ClearSearch();
         AreaPicker.Visibility = Visibility.Collapsed;
         _view = view;
@@ -101,7 +116,10 @@ public partial class WindowsPage : UserControl
 
     private void Render()
     {
+        _listOffset ??= _view == View.Search ? 0 : ReviewScroll?.VerticalOffset ?? 0;
         Rows.Children.Clear();
+        _rowFactories = null;
+        ReviewInfo.Visibility = Visibility.Collapsed;
         FixedHeader.Children.Clear();
         _titles.Clear();
         ListPanel.Visibility = _draft == null ? Visibility.Collapsed : Visibility.Visible;
@@ -119,6 +137,8 @@ public partial class WindowsPage : UserControl
             if (_titles.Count != 0)
                 ShowDetails(_titles.ContainsKey(_selected) ? _selected : _titles.Keys.First());
         }
+        BindReviewList();
+        BackToReview.Visibility = _view == View.Browse && _returnTo != null ? Visibility.Visible : Visibility.Collapsed;
         UpdateSummary();
     }
 
@@ -127,7 +147,7 @@ public partial class WindowsPage : UserControl
         Save.IsEnabled = _draft != null && !_invalid && !_stale && !Draft.HasConflict;
         Open.IsEnabled = _draft != null && !_invalid;
         Refresh.IsEnabled = !_invalid;
-        Groups.IsEnabled = _draft != null && !_invalid;
+        BackToReview.IsEnabled = Groups.IsEnabled = _draft != null && !_invalid;
         CompactNav.IsEnabled = AreaPicker.IsEnabled = Groups.IsEnabled;
         Sidebar.IsEnabled = SearchBar.IsEnabled = Groups.IsEnabled && _pending == null && !_ended;
         if (_draft == null)
@@ -136,6 +156,13 @@ public partial class WindowsPage : UserControl
             Origin.Text = "尚无本次会话的设置读数。";
             return;
         }
+        if (_savedNotice && (Draft.Dirty || Draft.HasConflict || _invalid)) Notice("");
+        string? warning = Draft.DependencyConflict;
+        if (warning == null && Draft.HasConflict) warning = "原值或计划已变化，请在「我的调整」移除冲突项再保存。";
+        if (_view == View.Restore && _archive?.DependencyConflict is { } conflict)
+            warning = "备份中的目标存在冲突 · " + conflict;
+        PlanWarning.Text = warning ?? "";
+        PlanWarning.Visibility = warning == null ? Visibility.Collapsed : Visibility.Visible;
         string stamp = _live ? $"  ·  {Data.Captured:HH:mm:ss}" : "";
         string note = Data.Context switch
         {
@@ -198,9 +225,11 @@ public partial class WindowsPage : UserControl
         if (rule.Kind == PreferenceKind.Level)
             evidence += $"\n目标范围    {rule.Min} 至 {rule.Max}，可用方向键逐档调整。";
         if (reading.Reason != null) evidence = reading.Reason + "\n" + evidence;
-        if (_view == View.Restore && _archive != null)
+        if (_returnTo?.Origin == View.Restore && _archive != null)
         {
             var before = _archive.Original.Get(id);
+            if (_archive.Targets.SingleOrDefault(t => t.Id == id)?.Target.Scheme is Guid targetGuid)
+                evidence += "\n备份目标 GUID    " + targetGuid;
             evidence += "\n备份记录    " + (before.Reason ?? (before.Current?.Scheme?.ToString() ??
                 (before.Stored.Length == 0 ? _archive.Original.Describe(rule, before.Current) : Stored(before))));
         }

@@ -23,17 +23,7 @@ public static class CatalogReader
                     case "ScheduledTask":
                         return tasks.Enabled((string)item.Attribute("path")!);
                     case "OSVersion":
-                        var os = Environment.OSVersion.Version;
-                        var min = Version.Parse(item.Value);
-                        int order = os.Major.CompareTo(min.Major);
-                        if (order == 0) order = os.Minor.CompareTo(min.Minor);
-                        if (order == 0 && min.Build >= 0) order = os.Build.CompareTo(min.Build);
-                        if (order == 0 && min.Revision > 0) return null;
-                        return (string?)item.Attribute("Compare") switch
-                        {
-                            ">=" => order >= 0, "<=" => order <= 0, "<" => order < 0,
-                            null => order == 0, _ => null
-                        };
+                        return WindowsCatalog.VersionMatches(item, Environment.OSVersion.Version);
                     case "Arch": return item.Value == "9" && Environment.Is64BitOperatingSystem;
                     case "FileExist":
                         var file = Environment.ExpandEnvironmentVariables((string)item.Attribute("FilePath")!);
@@ -84,6 +74,10 @@ public static class CatalogReader
         if (type == "REG_DWORD" && value is int number)
         {
             if (data == null) return true;
+            // A failed equality is evidence for the opposite flag only for a
+            // confirmed 0/1 pair. Enumerated cases and bitmasks have other ranges.
+            if (data is "0" or "1" && number is not (0 or 1) && item.Attribute("Compare") == null &&
+                item.Ancestors("test").Any()) return null;
             uint expected = uint.Parse(data, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
             return (string?)item.Attribute("Compare") switch
             {
@@ -93,7 +87,11 @@ public static class CatalogReader
             };
         }
         if (type == "REG_SZ" && value is string text && key!.GetValueKind(field.Value) == RegistryValueKind.String)
+        {
+            if (field.Value == "ThisPCPolicy" && !text.Equals("Hide", StringComparison.OrdinalIgnoreCase) &&
+                !text.Equals("Show", StringComparison.OrdinalIgnoreCase)) return null;
             return data == null || text.Equals(data, StringComparison.OrdinalIgnoreCase);
+        }
         if (type == "REG_BINARY" && value is byte[] bytes)
             return data == null || Convert.ToHexString(bytes).Equals(data, StringComparison.OrdinalIgnoreCase);
         return null;

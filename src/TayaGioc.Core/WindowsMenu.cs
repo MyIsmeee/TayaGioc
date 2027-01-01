@@ -81,18 +81,29 @@ public static class WindowsMenu
         Page("应用与组件", "IE 保护与更新", "D109", "D110", "D111", "D115", "D127", "D128", "D129"),
     ]);
 
-    public sealed record Entry(string Id, string Name, SettingsPage Page, string[] Keywords);
+    public sealed record Entry(string Id, string Name, SettingsPage Page, CatalogRule? MatchedAlias = null)
+    {
+        public string DisplayName(PreferenceSnapshot data)
+        {
+            if (MatchedAlias?.Plan is not Guid plan) return Name;
+            var active = data.Get(Id).Current?.Scheme;
+            string status = active == null ? "列表不可用" : active == plan ? "活动" :
+                data.Schemes.Any(p => p.Id == plan) ? "已列出" : "未列出";
+            return $"{Name}\n{MatchedAlias.Title} · {status}";
+        }
+    }
 
-    private static readonly Entry[] Entries = Index().ToArray();
+    private sealed record Indexed(Entry Item, string[] Fields, CatalogRule[] Aliases);
+    private static readonly Indexed[] Entries = Index().ToArray();
+    private static readonly Dictionary<string, SettingsPage> Locations = Entries.ToDictionary(e => e.Item.Id, e => e.Item.Page);
 
-    private static IEnumerable<Entry> Index()
+    private static IEnumerable<Indexed> Index()
     {
         var aliases = WindowsCatalog.Rules.Values.Where(r => r.Alias != null).ToLookup(r => r.Alias);
         foreach (var page in Pages)
         {
-            Entry Item(string id, string name, IEnumerable<string> fields) =>
-                new(id, name, page, [id, name, page.Area, page.Name, .. fields,
-                    .. aliases[id].SelectMany(a => new[] { a.Id, a.Title })]);
+            Indexed Item(string id, string name, string[] fields) =>
+                new(new(id, name, page), fields, aliases[id].ToArray());
 
             foreach (var rule in page.Preferences)
                 yield return Item(rule.Id, rule.Name, [rule.Source, rule.Scope, rule.Impact, .. rule.Fields]);
@@ -102,13 +113,55 @@ public static class WindowsMenu
         }
     }
 
-    public static SettingsPage ForRule(string id) => Entries.Single(e => e.Id == id).Page;
+    public static SettingsPage ForRule(string id) => Locations[id];
+
+    // A partial parent name alone must not pull in unrelated sibling pages.
+    // Match all terms against a single destination and at most one of its aliases.
+    private static int Rank(Indexed index, CatalogRule? alias, string[] words)
+    {
+        const StringComparison comparison = StringComparison.OrdinalIgnoreCase;
+        static bool HasField(string[] fields, string word)
+        {
+            foreach (string field in fields)
+                if (field.Contains(word, comparison)) return true;
+            return false;
+        }
+
+        var entry = index.Item;
+        int score = 0;
+        foreach (var word in words)
+        {
+            if (entry.Id.Equals(word, comparison) || alias?.Id.Equals(word, comparison) == true) continue;
+            if (entry.Name.Equals(word, comparison)) score += 1;
+            else if (entry.Name.Contains(word, comparison)) score += 2;
+            else if (alias?.Title.Contains(word, comparison) == true) score += 3;
+            else if (entry.Id.Contains(word, comparison) || alias?.Id.Contains(word, comparison) == true ||
+                HasField(index.Fields, word)) score += 4;
+            else if (entry.Page.Name.Contains(word, comparison)) score += 5;
+            else if (entry.Page.Area.Equals(word, comparison)) score += 6;
+            else return int.MaxValue;
+        }
+        return score;
+    }
 
     public static Entry[] Search(string query)
     {
         string[] words = query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         if (words.Length == 0) return [];
-        return Entries.Where(entry => words.All(word => entry.Keywords.Any(term =>
-            term.Contains(word, StringComparison.OrdinalIgnoreCase)))).ToArray();
+        List<(int Rank, Entry Item)> matches = [];
+        foreach (var index in Entries)
+        {
+            int best = Rank(index, null, words);
+            CatalogRule? matched = null;
+            foreach (var alias in index.Aliases)
+            {
+                int rank = Rank(index, alias, words);
+                if (rank < best) (best, matched) = (rank, alias);
+                else if (rank == best) matched = null; // A broad term may match several plans.
+            }
+            if (best != int.MaxValue)
+                matches.Add((best, matched == null ? index.Item : index.Item with { MatchedAlias = matched }));
+        }
+        return matches.OrderBy(m => m.Rank).Select(m => m.Item).ToArray();
     }
 }

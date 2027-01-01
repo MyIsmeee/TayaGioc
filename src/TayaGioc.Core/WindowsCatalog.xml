@@ -107,7 +107,7 @@
         <OSVersion Compare="&gt;=">10.0.16199</OSVersion>
       </when>
       <Current>
-        <test yes="隐藏" no="显示">
+        <test consensus="true" yes="隐藏" no="显示">
           <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\People" Value="PeopleBand" Type="REG_DWORD" Data="0" />
           <RegExist Key="HKEY_CURRENT_USER\Software\Policies\Microsoft\Windows\Explorer" Value="HidePeopleBar" Type="REG_DWORD" Data="1" />
         </test>
@@ -128,9 +128,12 @@
         <OSVersion Compare="&gt;=">10.0</OSVersion>
       </when>
       <Current>
-        <test yes="开启" no="关闭">
+        <case label="开启">
           <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Advanced" Value="ShowSecondsInSystemClock" Type="REG_DWORD" Data="1" />
-        </test>
+        </case>
+        <case label="关闭">
+          <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Advanced" Value="ShowSecondsInSystemClock" Type="REG_DWORD" Data="0" />
+        </case>
       </Current>
     </rule>
   </section>
@@ -140,7 +143,7 @@
         <OSVersion Compare="&gt;=">10.0</OSVersion>
       </when>
       <Current>
-        <test yes="开启" no="关闭">
+        <test consensus="true" yes="开启" no="关闭">
           <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Themes\Personalize" Value="ColorPrevalence" Type="REG_DWORD" Data="1" />
           <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\DWM" Value="ColorPrevalence" Type="REG_DWORD" Data="1" />
         </test>
@@ -177,26 +180,11 @@
         </test>
       </Current>
     </rule>
-    <rule id="D016" title="桌面壁纸质量" scope="Current Default" note="取决于壁纸来源和缓存。没有匹配的档位时不推断实际画质。">
+    <rule id="D016" title="桌面壁纸质量" scope="Current Default" mode="unverified" fields="JPEGImportQuality" choices="低|默认|高"
+          note="壁纸质量的档位编码尚未核实，不推断当前画质。仅记录预览目标。">
       <when>
         <OSVersion Compare="&gt;=">6.0</OSVersion>
       </when>
-      <Current>
-        <case label="低">
-          <RegExist Key="HKEY_CURRENT_USER\Control Panel\Desktop" Value="JPEGImportQuality" Type="REG_DWORD" Data="96" />
-        </case>
-        <case label="默认">
-          <Not>
-            <Or>
-              <RegExist Key="HKEY_CURRENT_USER\Control Panel\Desktop" Value="JPEGImportQuality" Type="REG_DWORD" Data="96" />
-              <RegExist Key="HKEY_CURRENT_USER\Control Panel\Desktop" Value="JPEGImportQuality" Type="REG_DWORD" Data="256" />
-            </Or>
-          </Not>
-        </case>
-        <case label="高">
-          <RegExist Key="HKEY_CURRENT_USER\Control Panel\Desktop" Value="JPEGImportQuality" Type="REG_DWORD" Data="256" />
-        </case>
-      </Current>
     </rule>
   </section>
   <section id="D03" name="安全与账户" about="涉及系统防护，仅展示规则含义，不提供削弱防护的目标。">
@@ -312,7 +300,7 @@
         <OSVersion Compare="&gt;=">6.4</OSVersion>
       </when>
       <Current>
-        <test yes="关闭" no="开启">
+        <test consensus="true" yes="关闭" no="开启">
           <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\GameDVR" Value="AppCaptureEnabled" Type="REG_DWORD" Data="0" />
           <RegExist Key="HKEY_CURRENT_USER\System\GameConfigStore" Value="GameDVR_Enabled" Type="REG_DWORD" Data="0" />
         </test>
@@ -460,7 +448,7 @@
         </Not>
       </when>
       <System>
-        <test yes="隐藏" no="显示">
+        <test consensus="true" yes="隐藏" no="显示">
           <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{7d83ee9b-2244-4e70-b1f5-5393042af1e4}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" />
           <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" />
           <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{f42ee2d3-909f-4907-8871-4c22fc0bf756}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" />
@@ -488,7 +476,7 @@
         <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{31C0DD25-9439-4F12-BF41-7FF4EDA38722}" />
       </when>
       <System>
-        <test yes="隐藏" no="显示">
+        <test consensus="true" yes="隐藏" no="显示">
           <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{7d83ee9b-2244-4e70-b1f5-5393042af1e4}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" />
           <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" />
           <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{f42ee2d3-909f-4907-8871-4c22fc0bf756}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" />
@@ -652,7 +640,7 @@
     <rule id="D057" title="语言栏停靠任务栏" scope="Current Default" note="仅核对语言栏停靠偏好，不调整输入法顺序。">
       <when />
       <Current>
-        <test yes="开启" no="关闭">
+        <test consensus="true" yes="开启" no="关闭">
           <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\CTF\LangBar" Value="ShowStatus" Type="REG_DWORD" Data="4" />
           <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\CTF\LangBar" Value="ExtraIconsOnMinimized" Type="REG_DWORD" Data="0" />
         </test>
@@ -1128,8 +1116,10 @@
       <System>
         <test yes="隐藏" no="显示">
           <Not>
-            <RegExist Key="HKEY_CLASSES_ROOT\Directory\Background\shellex\ContextMenuHandlers\Gadgets" />
-            <RegExist Key="HKEY_CLASSES_ROOT\DesktopBackground\Shell\Gadgets" />
+            <Or>
+              <RegExist Key="HKEY_CLASSES_ROOT\Directory\Background\shellex\ContextMenuHandlers\Gadgets" />
+              <RegExist Key="HKEY_CLASSES_ROOT\DesktopBackground\Shell\Gadgets" />
+            </Or>
           </Not>
         </test>
       </System>
@@ -1501,7 +1491,7 @@
     <rule id="D108" title="首次运行向导" scope="Current Default">
       <when />
       <Current>
-        <test yes="跳过" no="显示">
+        <test consensus="true" yes="跳过" no="显示">
           <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Internet Explorer\Main" Value="RunOnceHasShown" Type="REG_DWORD" Data="1" />
           <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Internet Explorer\Main" Value="RunOnceComplete" Type="REG_DWORD" Data="1" />
           <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Internet Explorer\Main" Value="DisableFirstRunCustomize" Type="REG_DWORD" Data="1" />
@@ -1522,7 +1512,7 @@
     <rule id="D113" title="并发下载数提高至 10" scope="Current Default" note="旧版浏览器连接参数不代表当前网络吞吐。">
       <when />
       <Current>
-        <test yes="开启" no="关闭">
+        <test consensus="true" yes="开启" no="关闭">
           <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Internet Settings" Value="MaxConnectionsPer1_0Server" Type="REG_DWORD" Data="A" />
           <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Internet Settings" Value="MaxConnectionsPerServer" Type="REG_DWORD" Data="A" />
         </test>
@@ -1809,7 +1799,7 @@
         <RegExist Key="HKEY_LOCAL_MACHINE\Software\WinRAR" Wow64="All" />
       </when>
       <Current>
-        <test yes="隐藏" no="显示">
+        <test consensus="true" yes="隐藏" no="显示">
           <RegExist Key="HKEY_CURRENT_USER\Software\WinRAR\Setup\MenuItems" Value="EmailArc" Type="REG_DWORD" Data="0" />
           <RegExist Key="HKEY_CURRENT_USER\Software\WinRAR\Setup\MenuItems" Value="EmailOpt" Type="REG_DWORD" Data="0" />
         </test>
@@ -1863,38 +1853,14 @@
         </test>
       </System>
     </rule>
-    <rule id="D153" title="快速启动" note="影响关机与下次开机的路径，依赖休眠配置。" scope="System">
+    <rule id="D153" title="快速启动" scope="System" mode="unverified" fields="HibernateEnabled HiberbootEnabled" choices="关闭|开启"
+          note="快速启动依赖休眠文件。尚未核对映像条件及文件类型，不能判定当前状态，仅记录预览目标。">
       <when>
         <OSVersion Compare="&gt;=">6.2</OSVersion>
-        <Not>
-          <Or>
-            <ImageFlags>40</ImageFlags>
-            <ImageFlags>10</ImageFlags>
-          </Or>
-        </Not>
       </when>
-      <System>
-        <test yes="关闭" no="开启">
-          <Or>
-            <RegExist Key="HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Power" Value="HibernateEnabled" Type="REG_DWORD" Data="0" />
-            <RegExist Key="HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Session Manager\Power" Value="HiberbootEnabled" Type="REG_DWORD" Data="0" />
-          </Or>
-        </test>
-      </System>
     </rule>
-    <rule id="D154" title="休眠" note="原规则依赖映像标志，当前无法完整判定适用性。" scope="System">
-      <when>
-        <Not>
-          <ImageFlags>40</ImageFlags>
-          <ImageFlags>10</ImageFlags>
-        </Not>
-      </when>
-      <System>
-        <test yes="关闭" no="开启">
-          <RegExist Key="HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Power" Value="HibernateEnabled" Type="REG_DWORD" Data="0" />
-        </test>
-      </System>
-    </rule>
+    <rule id="D154" title="休眠" scope="System" mode="unverified" fields="HibernateEnabled" choices="关闭|开启"
+          note="尚未核对映像条件及休眠文件类型，不能判定当前状态，仅记录预览目标。" />
     <rule id="D155" title="组件维护日志" mode="review" scope="System" />
     <rule id="D156" title="更新解包日志" mode="review" scope="System" />
     <rule id="D157" title="系统事件记录" mode="review" scope="Current Default System" note="系统事件是诊断和审计依据，仅供识别。" />

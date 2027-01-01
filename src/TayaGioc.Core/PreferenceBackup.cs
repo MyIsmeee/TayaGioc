@@ -11,7 +11,11 @@ public sealed record PreferenceBackup(int SchemaVersion, string Kind, Preference
     public const string Format = "tayagioc.windows-preview";
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public CatalogSelection[]? Selections { get; init; }
-    private const int MaxBytes = 128 * 1024;
+    public const int MaxBytes = 128 * 1024;
+    [JsonIgnore]
+    public string? DependencyConflict => CatalogPlan.CheckPower(
+        Selections?.FirstOrDefault(s => s.Id == "D153" && s.Scope == "System")?.Target,
+        Selections?.FirstOrDefault(s => s.Id == "D154" && s.Scope == "System")?.Target);
     private static readonly JsonSerializerOptions Options = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true, MaxDepth = 10,
@@ -52,11 +56,7 @@ public sealed record PreferenceBackup(int SchemaVersion, string Kind, Preference
             foreach (var target in Selections)
             {
                 if (target == null || !keys.Add((target.Id, target.Scope))) throw new InvalidDataException("扩展规则重复或为空。");
-                target.Validate();
-                var choices = WindowsCatalog.Rules[target.Id].Options(target.Scope, s.Build);
-                if (!choices.Contains(target.Target) || (target.Before.Status == RuleStatus.Matched &&
-                    !WindowsCatalog.Rules[target.Id].TaskGroup && !choices.Contains(target.Before.Value)))
-                    throw new InvalidDataException("扩展规则的目标不属于此系统版本。");
+                target.Validate(s.Build);
             }
         }
         foreach (var item in s.Readings)
@@ -77,11 +77,24 @@ public sealed record PreferenceBackup(int SchemaVersion, string Kind, Preference
         }
     }
 
-    public byte[] Encode()
+    // Keep older files readable for comparison even when their proposed
+    // settings now require resolving a conflict before a new export.
+    private byte[] SerializeForExport()
     {
         Validate();
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(this, Options);
-        if (bytes.Length > MaxBytes) throw new InvalidDataException("备份超过 128 KiB。");
+        if (DependencyConflict is { } reason) throw new InvalidDataException(reason);
+        if (Selections?.Any(item => !WindowsCatalog.Rules[item.Id].AppliesToBuild(Original.Build)) == true)
+            throw new InvalidDataException("包含不适用于当前系统版本的目标。请先移除再保存。");
+        return JsonSerializer.SerializeToUtf8Bytes(this, Options);
+    }
+
+    public int MeasureBytes() => SerializeForExport().Length;
+
+    public byte[] Encode()
+    {
+        var bytes = SerializeForExport();
+        if (bytes.Length > MaxBytes)
+            throw new InvalidDataException($"备份需要 {bytes.Length} 字节，超过 128 KiB。请减少目标数量后重试。");
         return bytes;
     }
 

@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using TayaGioc.Core;
 
 namespace TayaGioc.Desktop;
@@ -105,7 +106,7 @@ public partial class WindowsPage
             draw("windows-restore", false);
             draw("windows-restore-compact", true);
             Click(ShowAll);
-            if (_titles.Count != 12) throw new InvalidDataException("未保留所有原值。");
+            if (ReviewList.Items.Count != 12) throw new InvalidDataException("未保留所有原值。");
             Click(ShowAll);
             var first = Data;
             var changed = first with
@@ -136,6 +137,7 @@ public partial class WindowsPage
             SelectView(View.Preview);
             Reset.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             if (Draft.Count != 0) throw new InvalidDataException("目标清除失败。");
+            await VerifyReviewListsAsync(scratch.FullName, draw);
             ShowEditor(PreferenceGroup.Input);
             Notice("");
         }
@@ -189,7 +191,7 @@ public partial class WindowsPage
             throw new InvalidDataException("时钟的关联入口应合为一项。");
         draw(prefix + "search", true);
         _search.Text = "B106";
-        Tap(((Grid)((Border)Rows.Children[1]).Child).Children[0]);
+        Tap(ReviewRow(0).Children[0]);
         if (_expanded != "D011" || _page.Name != "托盘与通知") throw new InvalidDataException("关联项定位错误。");
         _search.Text = "B034";
         if (ReviewTitle.Text != "分类说明") throw new InvalidDataException("说明条目不应计入设置。");
@@ -217,7 +219,7 @@ public partial class WindowsPage
             if (Draft.Count != 3 || Draft.Catalog.Target("D006", "Current") != "从不合并") throw new InvalidDataException();
             SelectView(View.Preview);
             draw(prefix + "preview", false);
-            var previewRow = (Grid)((Border)Rows.Children[1]).Child;
+            var previewRow = ReviewRow(0);
             Tap(previewRow.Children[0]);
             if (_page != WindowsMenu.ForRule("D006") || _expanded != "D006" || Draft.Count != 3)
                 throw new InvalidDataException("预览未返回原设置。");
@@ -226,8 +228,7 @@ public partial class WindowsPage
             draw(prefix + "restore", true);
             Draft.Clear();
             Render();
-            var pick = Rows.Children.OfType<Border>().Select(b => b.Child).OfType<Grid>()
-                .SelectMany(g => g.Children.OfType<Button>()).First(b => b.Content as string == "选用");
+            var pick = ReviewRow(0).Children.OfType<Button>().Single(b => b.Content as string == "选用");
             pick.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             if (Draft.Count != 1 || !Draft.Dirty) throw new InvalidDataException("选用应仅影响一项。");
             draw(prefix + "reuse", false);
@@ -235,6 +236,151 @@ public partial class WindowsPage
             _archive = null;
         }
         SelectView(View.Browse, WindowsMenu.Pages[0]);
+    }
+
+    private Grid ReviewRow(int index)
+    {
+        ReviewList.UpdateLayout();
+        static Grid? FindRow(DependencyObject parent)
+        {
+            if (parent is Grid { Tag: false } row) return row;
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+                if (FindRow(VisualTreeHelper.GetChild(parent, i)) is { } grid) return grid;
+            return null;
+        }
+        return ReviewList.ItemContainerGenerator.ContainerFromIndex(index) is ListBoxItem item && FindRow(item) is { } grid
+            ? grid : throw new InvalidDataException($"缺少第 {index + 1} 行。");
+    }
+
+    private async Task VerifyReviewListsAsync(string folder, Action<string, bool> draw)
+    {
+        static void Tap(UIElement button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var path = Path.Combine(folder, "混合目标.winplan.json");
+        var original = Data;
+        try
+        {
+            _draft = new(original);
+            Draft.Set("SHELL-01", new(1));
+            Draft.Catalog.Select("D006", "Default", "从不合并");
+            SelectView(View.Preview);
+            await SaveAsync(path);
+            Tap(ReviewRow(1).Children[4]);
+            if (!Draft.Dirty || Message.Text.Contains("已保存") || Draft.Count != 1)
+                throw new InvalidDataException("移除目标后仍标为已保存。");
+            Draft.Catalog.Select("D006", "Default", "从不合并");
+            if (Draft.Dirty) throw new InvalidDataException("还原已保存目标后仍标为未保存。");
+            _search.Text = "D006";
+            draw("windows-scope", true);
+            if (!((TextBlock)ReviewRow(0).Children[3]).Text.Contains("新用户"))
+                throw new InvalidDataException("查找结果丢失目标范围。");
+            _search.Text = "高性能计划";
+            draw("windows-plan-alias", true);
+            _search.Text = "任务栏";
+            draw("windows-taskbar-results", false);
+            _search.Text = "0";
+            draw("windows-search-many", true);
+            VerifyListEnd();
+            var last = Matches()[^1];
+            Tap(ReviewRow(ReviewList.Items.Count - 1).Children[0]);
+            if (_page != last.Page || (_expanded ?? _selected) != last.Id)
+                throw new InvalidDataException("复用行未指向末项。");
+
+            Draft.Clear();
+            Draft.Catalog.Select("D153", "System", "开启");
+            Draft.Catalog.Select("D154", "System", "关闭");
+            SelectView(View.Preview);
+            draw("windows-dependency", true);
+            if (Save.IsEnabled || PlanWarning.Visibility != Visibility.Visible)
+                throw new InvalidDataException("缺少电源依赖提示。");
+            Draft.Clear();
+            foreach (var rule in WindowsCatalog.Rules.Values)
+                foreach (var scope in rule.Scopes)
+                    if (rule.Options(scope, Data.Build) is [var first, ..] &&
+                        Draft.Catalog.Get(rule.Id, scope).Status != RuleStatus.Inapplicable)
+                        Draft.Catalog.Select(rule.Id, scope, first);
+            SelectView(View.Preview);
+            draw("windows-preview-many", true);
+            VerifyListEnd();
+            var tail = Draft.Catalog.Items.Last();
+            Tap(ReviewRow(Draft.Count - 1).Children[0]);
+            if (_expanded != tail.Id) throw new InvalidDataException("调整列表末项定位错误。");
+            Tap(BackToReview);
+            ReviewList.UpdateLayout();
+            if (_view != View.Preview || ReviewScroll!.VerticalOffset < 1)
+                throw new InvalidDataException("返回列表时丢失位置。");
+            _search.Text = "秒";
+            ReviewList.UpdateLayout();
+            _search.Clear();
+            ReviewList.UpdateLayout();
+            if (ReviewScroll!.VerticalOffset < 1) throw new InvalidDataException("退出查找丢失了调整列表位置。");
+            _archive = Draft.Backup();
+            SelectView(View.Restore);
+            draw("windows-restore-many", true);
+            VerifyListEnd();
+            var failed = _archive;
+            await OpenAsync(Path.Combine(folder, "不存在.winplan.json"));
+            ReviewList.UpdateLayout();
+            if (_archive != failed || ReviewScroll!.VerticalOffset < 1)
+                throw new InvalidDataException("错误备份改变了文件或列表位置。");
+            await OpenAsync(path);
+            draw("windows-restore-reopened", true);
+            if (ReviewScroll!.VerticalOffset != 0 || ReviewList.Items.Count != 2)
+                throw new InvalidDataException("切换备份后未回到顶部。");
+            Tap(ReviewRow(1).Children[0]);
+            if (_selected != "SHELL-01" || _view != View.Browse) throw new InvalidDataException("偏好定位错误。");
+            draw("windows-back-to-restore", true);
+            Tap(BackToReview);
+            if (_view != View.Restore) throw new InvalidDataException("未返回备份核对。");
+
+            _archiveName = null;
+            var names = original.Schemes.Select(p => p with { Name = "同名电源计划测试" }).ToArray();
+            _draft = new(original with { Schemes = names });
+            Draft.Set("POWER-01", PreferenceValue.Power(names[1].Id));
+            _archive = Draft.Backup();
+            SelectView(View.Restore);
+            draw("windows-plans-distinct", true);
+            var cells = ReviewRow(0).Children;
+            if (((TextBlock)cells[1]).Text.Split('\n')[0] == ((TextBlock)cells[2]).Text.Split('\n')[0])
+                throw new InvalidDataException("同名电源计划未区分。");
+            _archive = null;
+            var ids = names.Select((plan, i) => plan with { Id = new Guid($"12345678-0000-000{i}-0000-000000000001") }).ToArray();
+            var collision = original with { Schemes = ids };
+            var labels = ids.Select(p => DisplayValue(collision, WindowsPreferences.Rule("POWER-01"), PreferenceValue.Power(p.Id)).Text).ToArray();
+            if (labels[0] == labels[1]) throw new InvalidDataException("计划 GUID 前缀相同时未区分。");
+            _draft = new(original);
+            var mixed = WindowsCatalog.Evaluate(null, build: Data.Build);
+            mixed["D046/System"] = new(RuleStatus.Mixed);
+            Draft.Catalog.Refresh(mixed);
+            LocateRule(WindowsCatalog.Rules["D046"]);
+            draw("windows-mixed", true);
+            LocateRule(WindowsCatalog.Rules["D003"]);
+            draw("windows-inapplicable", true);
+            if (Rows.Children.OfType<Border>().Select(b => b.Child).OfType<StackPanel>()
+                .SelectMany(panel => panel.Children.OfType<WrapPanel>()).Any())
+                throw new InvalidDataException("不适用的模板仍可编辑。");
+        }
+        finally
+        {
+            _draft = new(original);
+            _archive = null;
+            _archiveName = null;
+            File.Delete(path);
+        }
+    }
+
+    private void VerifyListEnd()
+    {
+        var scroll = ReviewScroll ?? throw new InvalidDataException("缺少列表视口。");
+        var rows = ReviewList.ItemContainerGenerator;
+        int count = ReviewList.Items.Count;
+        if (count < 100 || rows.ContainerFromIndex(0) == null ||
+            Enumerable.Range(0, count).Count(i => rows.ContainerFromIndex(i) != null) > 45)
+            throw new InvalidDataException($"长列表未按视口生成。{_view} / {count} / {scroll.VerticalOffset}");
+        scroll.SetVerticalOffset(count - 1);
+        ReviewList.UpdateLayout();
+        if (scroll.VerticalOffset < 1 || rows.ContainerFromIndex(count - 1) == null ||
+            !ReviewHeader.IsEnabled || FixedHeader.Children.Count != 1)
+            throw new InvalidDataException("无法到达长列表末行。");
     }
 
     internal void VerifyCompactMenu()

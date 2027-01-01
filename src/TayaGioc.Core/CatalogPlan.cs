@@ -2,13 +2,18 @@ namespace TayaGioc.Core;
 
 public sealed record CatalogSelection(string Id, string Scope, RuleState Before, string Target)
 {
-    public void Validate()
+    public void Validate() => Validate(int.MaxValue);
+
+    internal void Validate(int build)
     {
         if (string.IsNullOrWhiteSpace(Id) || !WindowsCatalog.Rules.TryGetValue(Id, out var rule) ||
-            Before == null || !Enum.IsDefined(Before.Status) || Before.Status == RuleStatus.Inapplicable ||
-            !rule.Options(Scope).Contains(Target) || Target == Before.Value ||
+            Before == null || !Enum.IsDefined(Before.Status) || Before.Status == RuleStatus.Inapplicable)
+            throw new InvalidDataException("规则或原值不可用。");
+        var choices = rule.Options(Scope, build);
+        if ((Before.Status == RuleStatus.Mixed && !rule.SupportsMixed) ||
+            !choices.Contains(Target) || Target == Before.Value ||
             (Before.Status == RuleStatus.Matched ? (rule.TaskGroup ?
-                Before.Value is not ("已启用" or "已停用" or "部分启用") : !rule.Options(Scope).Contains(Before.Value)) : Before.Value != null) ||
+                Before.Value is not ("已启用" or "已停用" or "部分启用") : !choices.Contains(Before.Value)) : Before.Value != null) ||
             rule.TopicOnly != (Before.Status == RuleStatus.Reference) ||
             rule.PlanOnly != (Before.Status == RuleStatus.PlanOnly) ||
             (Scope == "Default") != (Before.Status == RuleStatus.Template))
@@ -16,20 +21,38 @@ public sealed record CatalogSelection(string Id, string Scope, RuleState Before,
     }
 }
 
-public sealed class CatalogPlan
+public sealed class CatalogPlan(int build = int.MaxValue)
 {
-    private IReadOnlyDictionary<string, RuleState> _values = WindowsCatalog.Evaluate(null);
+    private IReadOnlyDictionary<string, RuleState> _values = WindowsCatalog.Evaluate(null, build: build);
     private readonly Dictionary<string, CatalogSelection> _targets = [];
+    private Dictionary<string, CatalogSelection> _saved = [];
     public IEnumerable<CatalogSelection> Items => _targets.Values;
     public int Count => _targets.Count;
-    public bool Modified { get; private set; }
+    public bool Modified => Count != _saved.Count ||
+        _targets.Any(pair => _saved.GetValueOrDefault(pair.Key) != pair.Value);
     public IReadOnlyDictionary<string, RuleState> Values => _values;
 
     public void Refresh(IReadOnlyDictionary<string, RuleState> values) => _values = values;
     public RuleState Get(string id, string scope) => _values[WindowsCatalog.Key(id, scope)];
     public string? Target(string id, string scope) => _targets.GetValueOrDefault(WindowsCatalog.Key(id, scope))?.Target;
     public bool Conflict(CatalogSelection item) => item.Before != Get(item.Id, item.Scope);
-    public bool HasConflict => Items.Any(Conflict);
+    public bool HasConflict => DependencyConflict != null || Items.Any(Conflict);
+
+    // Compare explicit goals only. A missing readout does not establish the
+    // machine's hibernation file type or the state of the Hibernate menu.
+    internal static string? CheckPower(string? fastStartup, string? hibernate) =>
+        fastStartup == "开启" && hibernate == "关闭"
+            ? "快速启动需要休眠文件。请移除「开启快速启动」或「关闭休眠」目标，再核对电源配置。"
+            : null;
+
+    public string? DependencyConflict => CheckPower(Target("D153", "System"), Target("D154", "System"));
+
+    internal bool WouldConflict(CatalogSelection item) => item.Id switch
+    {
+        "D153" => CheckPower(item.Target, Target("D154", "System")) != null,
+        "D154" => CheckPower(Target("D153", "System"), item.Target) != null,
+        _ => false
+    };
 
     public void Select(string id, string scope, string? value)
     {
@@ -37,17 +60,18 @@ public sealed class CatalogPlan
         if (!_values.TryGetValue(key, out var before)) throw new InvalidDataException("未识别的规则。");
         if (value == null || value == before.Value)
         {
-            if (_targets.Remove(key)) Modified = Count != 0;
+            _targets.Remove(key);
             return;
         }
+        if (!WindowsCatalog.Rules[id].AppliesToBuild(build))
+            throw new InvalidDataException("目标不适用于当前系统版本。");
         var next = new CatalogSelection(id, scope, before, value);
-        next.Validate();
+        next.Validate(build);
         if (_targets.TryGetValue(key, out var old) && Conflict(old))
             throw new InvalidDataException("规则读数已经变化，请先移除旧目标。");
         _targets[key] = next;
-        Modified = true;
     }
 
-    public void MarkSaved() => Modified = false;
-    public void Clear() { _targets.Clear(); Modified = false; }
+    public void MarkSaved() => _saved = new(_targets);
+    public void Clear() => _targets.Clear();
 }

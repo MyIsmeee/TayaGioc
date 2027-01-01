@@ -57,6 +57,8 @@ Console.WriteLine($"Snapshot checks passed: {checks}");
 var beforePreferences = checks;
 WindowsPreferenceTests.Run(Check, Reject);
 WindowsCatalogTests.Run(Check, Reject);
+WindowsRuleEvaluationTests.Run(Check);
+WindowsSearchTests.Run(Check);
 Console.WriteLine($"Windows preference checks passed: {checks - beforePreferences}");
 
 var beforeWhea = checks;

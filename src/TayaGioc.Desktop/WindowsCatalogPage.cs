@@ -14,19 +14,23 @@ public partial class WindowsPage
     private bool HasValue(CatalogRule rule) => _live &&
         rule.Scopes.Any(scope => Draft.Catalog.Get(rule.Id, scope).Status == RuleStatus.Matched);
 
-    private string StateFor(CatalogRule rule, string scope) => scope == "Default"
-        ? rule.Restricted ? "仅说明" : "仅模板"
-        : Draft.Catalog.Get(rule.Id, scope).Label;
+    private string StateFor(CatalogRule rule, string scope)
+    {
+        var state = Draft.Catalog.Get(rule.Id, scope);
+        if (state.Status == RuleStatus.Template) return rule.Restricted ? "仅说明" : "仅模板";
+        return state.Label;
+    }
 
     private static bool Pending(string goal) => goal is not ("保持" or "核对" or "只读");
 
     private string GoalLabel(CatalogRule rule)
     {
-        var targets = rule.Scopes.Select(s => Draft.Catalog.Target(rule.Id, s)).OfType<string>().ToArray();
+        var targets = rule.Scopes.Where(s => Draft.Catalog.Target(rule.Id, s) != null).ToArray();
         return targets.Length switch
         {
             0 => rule.Restricted ? "只读" : rule.TopicOnly || rule.TaskGroup ? "核对" : "保持",
-            1 => targets[0], _ => $"{targets.Length} 个范围"
+            1 => (rule.Scopes.Length == 1 ? "" : WindowsCatalog.ScopeName(targets[0]) + " · ") +
+                Draft.Catalog.Target(rule.Id, targets[0]), _ => $"{targets.Length} 个范围"
         };
     }
 
@@ -72,7 +76,13 @@ public partial class WindowsPage
             string goal = GoalLabel(rule);
             var pick = ActionButton("", () => ExpandRule(rule));
             bool pending = Pending(goal);
-            pick.Content = Text(goal + "  ⌄", pending ? "Accent" : "Quiet");
+            var goalText = Text(goal + "  ⌄", pending ? "Accent" : "Quiet", 12);
+            if (pending && rule.Scopes.Length > 1) goalText.Text = goalText.Text.Replace(" · ", "\n");
+            goalText.TextWrapping = TextWrapping.Wrap;
+            pick.Content = goalText;
+            pick.Height = double.NaN;
+            pick.MinHeight = 29;
+            pick.VerticalAlignment = VerticalAlignment.Center;
             SelectButton(pick, pending);
             pick.HorizontalContentAlignment = HorizontalAlignment.Stretch;
             pick.ToolTip = "展开查看适用条件、影响和预览选项";
@@ -83,7 +93,7 @@ public partial class WindowsPage
                 var state = StateFor(rule, scope);
                 return Text(state, state switch
                 {
-                    "待核对" or "条件不符" => "Thermal",
+                    "待核对" or "条件不符" or "混合状态" => "Thermal",
                     "未配置" or "仅模板" or "仅说明" or "未接入" or "离线" or "未安装" => "Quiet", _ => "Cyan"
                 }, 13);
             }
@@ -105,7 +115,7 @@ public partial class WindowsPage
             Margin = new Thickness(0, 0, 0, 6) };
         box.SetResourceReference(BackgroundProperty, "InputSurface");
         var kind = rule.Restricted ? "只读说明" : rule.TaskGroup ? "计划任务" :
-            rule.TopicOnly ? "核对清单" : rule.PlanOnly ? "离线草案" : "配置核对";
+            rule.TopicOnly ? "核对清单" : rule.PlanOnly || rule.Unverified ? "离线草案" : "配置核对";
         panel.Children.Add(Text($"{rule.Id}    ·    {kind}", "Blue", 12));
         void Info(string message, string role = "Quiet")
         {
@@ -125,20 +135,25 @@ public partial class WindowsPage
                 Info("任务    " + string.Join("、", rule.TaskNames));
             }
             else if (rule.TopicOnly) Info("当前只收录优化主题。加入核对会保存关注项，不代表已读取设置或支持执行。");
+            else if (rule.Unverified) Info("待核对字段    " + string.Join("、", rule.Fields), "Thermal");
             else if (rule.PlanOnly) Info("仅记录离线目标，没有可靠的本机读数，不能作为恢复原值。", "Thermal");
             else
             {
                 Info("读数仅表示配置条件匹配，不保证当前系统实际生效。未配置不等于关闭。");
                 if (rule.Fields.Length > 0) Info("核对字段    " + string.Join("、", rule.Fields.Take(4)));
             }
-            foreach (var scope in rule.Scopes)
+            if (rule.Scopes.All(scope => Draft.Catalog.Get(rule.Id, scope).Status == RuleStatus.Inapplicable))
+                Info("当前系统或组件不满足条件，所有范围均不可选。", "Thermal");
+            else foreach (var scope in rule.Scopes)
             {
                 var state = Draft.Catalog.Get(rule.Id, scope);
                 if (state.Status == RuleStatus.Inapplicable)
                 {
-                    Info("当前系统或组件不满足规则条件，跳过目标编辑。", "Thermal");
+                    Info(WindowsCatalog.ScopeName(scope) + " · 条件不符，不能选择目标。", "Thermal");
                     continue;
                 }
+                if (state.Status == RuleStatus.Mixed)
+                    Info("各成员的配置不一致。只能预览整组目标，无法据此恢复每个成员的原值。", "Thermal");
                 if (scope == "Default") Info("新用户仅作模板草案，不读取或改写默认配置。");
                 var line = new WrapPanel { Margin = new Thickness(0, 7, 0, 0) };
                 var label = Text(rule.TopicOnly || rule.TaskGroup ? "核对清单" : WindowsCatalog.ScopeName(scope), "Quiet");

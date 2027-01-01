@@ -155,11 +155,101 @@ internal static class WindowsCatalogTests
         check(!draft.HasConflict && draft.Count == 3, "Only the drifted entry was removed");
         draft.Clear();
         check(!draft.Dirty && draft.Count == 0, "Reset both groups");
+        CheckSavedState(check);
+        CheckDependencies(check, reject);
+        CheckCapacity(check, reject);
+    }
+
+    private static void CheckSavedState(Action<bool, string> check)
+    {
+        var draft = new PreferenceDraft(PreferenceSample.Create());
+        draft.Set("SHELL-01", new(1));
+        draft.Catalog.Select("D006", "Current", "从不合并");
+        draft.MarkSaved();
+        check(!draft.Dirty, "Saved goals are clean");
+        draft.Set("SHELL-01", null);
+        check(draft.Dirty && draft.Count == 1, "Removing the last saved native goal is an edit");
+        draft.Set("SHELL-01", new(1));
+        check(!draft.Dirty, "Returning to saved native goal clears dirty state");
+        draft.Catalog.Select("D006", "Current", null);
+        check(draft.Dirty && draft.Count == 1, "Removing the last saved catalog goal is an edit");
+        draft.Catalog.Select("D006", "Default", "从不合并");
+        check(draft.Dirty, "Same goal in another scope differs from saved selection");
+        draft.Clear();
+        check(draft.Dirty && draft.Count == 0, "Clearing saved goals is an edit");
+        draft.Catalog.Select("D006", "Current", "从不合并");
+        draft.Set("SHELL-01", new(1));
+        check(!draft.Dirty, "Restoring both saved groups is independent of edit order");
+        draft.Clear();
+        draft.MarkSaved();
+        check(!draft.Dirty, "Empty backup replaces the prior baseline");
+    }
+
+    private static void CheckDependencies(Action<bool, string> check, Action<Action, string> reject)
+    {
+        var draft = new PreferenceDraft(PreferenceSample.Create());
+        draft.Catalog.Select("D153", "System", "开启");
+        draft.Catalog.Select("D154", "System", "开启");
+        var plan = draft.Backup();
+        draft.Catalog.Select("D154", "System", "关闭");
+        check(draft.HasConflict && draft.DependencyConflict != null, "Contradictory power goals require review");
+        reject(() => draft.Backup(), "Do not save conflicting power goals");
+        var json = System.Text.Json.Nodes.JsonNode.Parse(plan.Encode())!;
+        json["selections"]![1]!["target"] = "关闭";
+        var old = PreferenceBackup.Decode(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(json));
+        check(old.DependencyConflict != null && old.Review(draft.Snapshot).Length == 12, "Old conflicting file remains readable");
+        reject(() => old.Encode(), "Conflicting file cannot be exported as a new plan");
+        draft.Catalog.Select("D153", "System", null);
+        check(!draft.HasConflict && !draft.CanUse(old, old.Selections![0]), "Recovery cannot reintroduce conflicting startup goal");
+        draft.Clear();
+        draft.Catalog.Select("D153", "System", "开启");
+        check(!draft.CanUse(old, old.Selections![1]), "Recovery cannot disable hibernation under proposed fast startup");
+        draft.Catalog.Select("D154", "System", "开启");
+        check(!draft.HasConflict, "Compatible power goals remain editable");
+
+        draft.Clear();
+        draft.Catalog.Select("D004", "Default", "显示");
+        var priorJson = System.Text.Json.Nodes.JsonNode.Parse(draft.Backup().Encode())!;
+        priorJson["selections"]![0]!["id"] = "D003";
+        var loaded = PreferenceBackup.Decode(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(priorJson));
+        var template = loaded.Selections!.Single();
+        draft.Clear();
+        check(!draft.CanUse(loaded, template), "Legacy template is viewable but inapplicable on Windows 11");
+        reject(() => loaded.Encode(), "Inapplicable template cannot be newly exported");
+        draft.Catalog.Refresh(WindowsCatalog.Evaluate(null));
+        check(!draft.CanUse(loaded, template), "Missing build in refreshed evidence cannot relax a version gate");
+        reject(() => draft.Catalog.Select("D003", "Default", "显示"), "Cannot stage incompatible templates offline");
+        var prior = new PreferenceDraft(draft.Snapshot with { Build = 19045 });
+        reject(() => prior.Catalog.Select("D001", "Current", "图标和标签"), "Build-specific option checked at selection");
+
+        var readings = WindowsCatalog.Evaluate(null, build: draft.Snapshot.Build);
+        readings["D046/System"] = new(RuleStatus.Mixed);
+        draft.Catalog.Refresh(readings);
+        draft.Catalog.Select("D046", "System", "显示");
+        var mixed = PreferenceBackup.Decode(draft.Backup().Encode());
+        draft.Clear();
+        var item = mixed.Selections!.Single();
+        check(item.Before.Status == RuleStatus.Mixed && !draft.CanUse(mixed, item),
+            "Mixed evidence round trips without allowing one-click reuse");
+        reject((item with { Id = "D063" }).Validate, "Mixed evidence requires a combination rule");
+    }
+
+    private static void CheckCapacity(Action<bool, string> check, Action<Action, string> reject)
+    {
         var full = new PreferenceDraft(PreferenceSample.Create());
-        foreach (var rule in catalog.Values)
+        foreach (var rule in WindowsCatalog.Rules.Values.Where(r => r.Alias == null))
             foreach (string scope in rule.Scopes)
-                if (rule.Options(scope) is [var firstOption, ..]) full.Catalog.Select(rule.Id, scope, firstOption);
-        check(full.Count > 250 && PreferenceBackup.Decode(full.Backup().Encode()).Selections!.Length == full.Count,
-            "Every selectable scope fits in one backup");
+                if (full.Catalog.Get(rule.Id, scope).Status != RuleStatus.Inapplicable &&
+                    rule.Options(scope, full.Snapshot.Build) is [var firstOption, ..])
+                    full.Catalog.Select(rule.Id, scope, firstOption);
+        var backup = full.Backup();
+        var bytes = backup.Encode();
+        check(full.Count > 250 && backup.MeasureBytes() == bytes.Length &&
+            PreferenceBackup.Decode(bytes).Selections!.Length == full.Count, "All applicable sample goals fit");
+        var schemes = backup.Original.Schemes.Concat(Enumerable.Range(1, 126)
+            .Select(i => new PowerChoice(new Guid(i, 0, 0, new byte[8]), new string('测', 80) + i))).ToArray();
+        var large = backup with { Original = backup.Original with { Schemes = schemes } };
+        check(large.MeasureBytes() > PreferenceBackup.MaxBytes, "Measure escaped UTF-8 size before saving");
+        reject(() => large.Encode(), "Oversized preview blocked before writing");
     }
 }

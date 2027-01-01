@@ -9,7 +9,8 @@ namespace TayaGioc.Desktop;
 public partial class WindowsPage
 {
     private CancellationTokenSource? _pending;
-    private bool _ended, _saving, _stale;
+    private string? _archiveName;
+    private bool _ended, _saving, _stale, _savedNotice;
     private static readonly SemaphoreSlim Reader = new(1, 1);
 
     internal void EndSession()
@@ -32,6 +33,7 @@ public partial class WindowsPage
 
     private void Notice(string text, bool error = false)
     {
+        _savedNotice = false;
         Message.Visibility = text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         Message.Text = text;
         Message.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, error ? "Thermal" : "Accent");
@@ -56,14 +58,26 @@ public partial class WindowsPage
         else Draft.Refresh(result);
         Draft.Catalog.Refresh(rules);
         _stale = false;
-        Notice(Draft.HasConflict ? "原值或计划已变化，清除冲突项后才能重新选择和备份。" : "", Draft.HasConflict);
+        Notice("");
     });
 
     private async void SaveClick(object sender, RoutedEventArgs args)
     {
+        if (_draft == null || Draft.HasConflict || _invalid || _stale || _pending != null) return;
+        int size = 0;
+        await RunAsync("正在核对备份大小…", async token =>
+        {
+            var snapshot = Draft.Backup();
+            size = await Task.Run(snapshot.MeasureBytes, token);
+            token.ThrowIfCancellationRequested();
+            if (size > PreferenceBackup.MaxBytes)
+                Notice($"备份需要 {size:N0} 字节，超过 128 KiB。请减少目标数量后重试。", true);
+            else Notice("");
+        });
+        if (size == 0 || size > PreferenceBackup.MaxBytes || _ended) return;
         var dialog = new SaveFileDialog
         {
-            Title = "保存原值与目标到新文件", Filter = "Windows 优化备份 (*.winplan.json)|*.winplan.json",
+            Title = $"保存原值与目标到新文件  ·  {size:N0} 字节", Filter = "Windows 优化备份 (*.winplan.json)|*.winplan.json",
             DefaultExt = ".winplan.json", OverwritePrompt = false,
             FileName = $"Windows-{(_live ? "" : "模拟-")}{DateTime.Now:yyyyMMdd-HHmmss}.winplan.json"
         };
@@ -92,6 +106,7 @@ public partial class WindowsPage
         token.ThrowIfCancellationRequested();
         Draft.MarkSaved();
         Notice("已保存本次读数及目标    " + Path.GetFileName(path));
+        _savedNotice = true;
     }, save: true);
 
     private Task OpenAsync(string path) => RunAsync("正在核对备份…", async token =>
@@ -99,12 +114,16 @@ public partial class WindowsPage
         var archive = await Task.Run(() => PreferenceBackup.Open(path, token), token);
         token.ThrowIfCancellationRequested();
         _archive = archive;
+        _archiveName = Path.GetFileName(path);
         _showAll = false;
         ClearSearch();
         _view = View.Restore;
+        _returnTo = null;
+        _listOffset = 0;
+        PageScroll.ScrollToTop();
         AreaPicker.Visibility = Visibility.Collapsed;
         _selected = "";
-        Notice("对照文件    " + Path.GetFileName(path) + "    ·    当前目标保持不变");
+        Notice("");
     });
 
     private async Task RunAsync(string status, Func<CancellationToken, Task> work, bool save = false)
@@ -114,7 +133,7 @@ public partial class WindowsPage
         _pending = request;
         _saving = save;
         IsEnabled = false;
-        Render();
+        Sidebar.IsEnabled = SearchBar.IsEnabled = false;
         Notice(status);
         try { await work(request.Token); }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { }

@@ -5,15 +5,18 @@ public sealed record PreferenceEdit(string Id, PreferenceValue Target);
 public sealed class PreferenceDraft(PreferenceSnapshot snapshot)
 {
     private readonly Dictionary<string, (PreferenceReading Original, PreferenceValue Target)> _edits = [];
+    private Dictionary<string, (PreferenceReading Original, PreferenceValue Target)> _saved = [];
     public PreferenceSnapshot Snapshot { get; private set; } = snapshot;
-    public CatalogPlan Catalog { get; } = new();
+    public CatalogPlan Catalog { get; } = new(snapshot.Build);
     public int Count => _edits.Count + Catalog.Count;
-    private bool _modified;
-    public bool Dirty => _modified || Catalog.Modified;
+    public bool Dirty => _edits.Count != _saved.Count || _edits.Any(pair =>
+        !_saved.TryGetValue(pair.Key, out var saved) || pair.Value.Target != saved.Target ||
+        !pair.Value.Original.SameAs(saved.Original)) || Catalog.Modified;
     public PreferenceValue? Target(string id) => _edits.TryGetValue(id, out var edit) ? edit.Target : null;
     public bool Conflict(string id) => _edits.TryGetValue(id, out var edit) &&
         (!Snapshot.Get(id).SameAs(edit.Original) || !WindowsPreferences.Rule(id).Accepts(edit.Target, Snapshot.Schemes));
     public bool HasConflict => _edits.Keys.Any(Conflict) || Catalog.HasConflict;
+    public string? DependencyConflict => Catalog.DependencyConflict;
 
     public void Refresh(PreferenceSnapshot latest)
     {
@@ -32,17 +35,15 @@ public sealed class PreferenceDraft(PreferenceSnapshot snapshot)
         if (Target(id) == target) return;
         if (target == null) _edits.Remove(id);
         else _edits[id] = (current, target);
-        _modified = _edits.Count != 0;
     }
 
     public void Clear()
     {
         _edits.Clear();
-        _modified = false;
         Catalog.Clear();
     }
 
-    public void MarkSaved() { _modified = false; Catalog.MarkSaved(); }
+    public void MarkSaved() { _saved = new(_edits); Catalog.MarkSaved(); }
 
     // Import is comparison-only. An explicit per-row choice can reuse a goal
     // against this session's evidence, without replacing another pending goal.
@@ -55,11 +56,12 @@ public sealed class PreferenceDraft(PreferenceSnapshot snapshot)
     public bool CanUse(PreferenceBackup source, CatalogSelection item) =>
         source.Original.Build == Snapshot.Build && source.Original.Context == Snapshot.Context &&
         source.Original.Session == Snapshot.Session && Catalog.Target(item.Id, item.Scope) == null &&
-        !Catalog.Conflict(item) && item.Before.Status is not (RuleStatus.Unknown or RuleStatus.Inapplicable);
+        !Catalog.Conflict(item) && !Catalog.WouldConflict(item) && WindowsCatalog.Rules[item.Id].AppliesToBuild(Snapshot.Build) &&
+        item.Before.Status is not (RuleStatus.Unknown or RuleStatus.Inapplicable or RuleStatus.Mixed);
 
     public PreferenceBackup Backup()
     {
-        if (HasConflict) throw new InvalidDataException("原值或电源计划已变化，请先清除冲突项并重新选择。");
+        if (HasConflict) throw new InvalidDataException(DependencyConflict ?? "原值或电源计划已变化，请先清除冲突项并重新选择。");
         return new(Catalog.Count == 0 ? 1 : 2, PreferenceBackup.Format, Snapshot, WindowsPreferences.Rules
             .Where(r => _edits.ContainsKey(r.Id)).Select(r => new PreferenceEdit(r.Id, _edits[r.Id].Target)).ToArray())
         {
