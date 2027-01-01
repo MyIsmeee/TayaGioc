@@ -67,7 +67,7 @@ internal static class WindowsCatalogTests
             catalog["D063"].Options("Current").SequenceEqual(["跟随系统", "显示", "隐藏"]), "Scope-specific options");
         var seen = new HashSet<string>();
         WindowsCatalog.Evaluate(x => { seen.Add(x.Name.LocalName); return null; });
-        check(seen.All(n => n is "RegExist" or "QueryServiceStart" or "ScheduledTask" or "FileExist" or "ImageFlags" or "OSVersion" or "Arch"),
+        check(seen.All(n => n is "RegExist" or "QueryServiceStart" or "ScheduledTask" or "FileExist" or "StickyKeys" or "OSVersion" or "Arch"),
             "Predicates only");
         var none = WindowsCatalog.Evaluate(_ => null);
         check(none["D065/Current"].Status == RuleStatus.Unknown, "NOT must preserve unreadable fields");

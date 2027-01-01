@@ -2266,7 +2266,13 @@
         </case>
       </Current>
     </rule>
-    <rule id="B135" title="粘滞键" topic="customization/sticky-keys" scope="Current" mode="draft" choices="开启|关闭" note="属于辅助功能，仅记录候选，不改变用户当前的输入方式。" />
+    <rule id="B135" title="粘滞键" topic="customization/sticky-keys" scope="Current" note="只核对当前会话的粘滞键开关。按五次 Shift 的快捷键是另一项偏好，后台会话无法代表使用中的桌面。">
+      <Current>
+        <test yes="开启" no="关闭">
+          <StickyKeys />
+        </test>
+      </Current>
+    </rule>
     <rule id="B136" title="文本与手写改进" topic="customization/text-handwriting-collection" scope="Current" note="只核对文本采集偏好，不能代替手写偏好。">
       <Current>
         <case label="开启">
@@ -2316,7 +2322,22 @@
     </rule>
     <rule id="B055" title="云端设置同步" topic="privacy/cloud-sync" scope="Current" mode="draft" choices="开启|关闭" note="账户同步项目需要按设备和账户核对。" />
     <rule id="B056" title="隐私授权体验" topic="privacy/windows-privacy-consent" scope="Current" mode="topic" />
-    <rule id="B057" title=".NET 使用情况数据" topic="privacy/dotnet-telemetry" scope="Current" mode="draft" choices="开启|关闭" note="仅用于本地规划开发工具的数据收集偏好。" />
+    <rule id="B057" title=".NET CLI 使用情况数据" topic="privacy/dotnet-telemetry" scope="Current" note="仅核对用户保存的 DOTNET_CLI_TELEMETRY_OPTOUT。1 或 true 表示关闭，0 或 false 表示未选择退出。进程环境可能不同，不能据此判断实际发送情况。">
+      <Current>
+        <case label="关闭">
+          <Or>
+            <RegExist Key="HKEY_CURRENT_USER\Environment" Value="DOTNET_CLI_TELEMETRY_OPTOUT" Type="REG_SZ" Data="1" />
+            <RegExist Key="HKEY_CURRENT_USER\Environment" Value="DOTNET_CLI_TELEMETRY_OPTOUT" Type="REG_SZ" Data="true" />
+          </Or>
+        </case>
+        <case label="开启">
+          <Or>
+            <RegExist Key="HKEY_CURRENT_USER\Environment" Value="DOTNET_CLI_TELEMETRY_OPTOUT" Type="REG_SZ" Data="0" />
+            <RegExist Key="HKEY_CURRENT_USER\Environment" Value="DOTNET_CLI_TELEMETRY_OPTOUT" Type="REG_SZ" Data="false" />
+          </Or>
+        </case>
+      </Current>
+    </rule>
     <rule id="B058" title="PowerShell 诊断数据" topic="privacy/powershell-telemetry" scope="Current" mode="review" />
     <rule id="B059" title="Visual Studio 使用数据" topic="privacy/visual-studio-telemetry" scope="Current" mode="draft" choices="开启|关闭" note="此处仅保存意向，未读取开发环境的用户配置。" />
     <rule id="B060" title="VS Code 使用数据" topic="privacy/vscode-telemetry" scope="Current" mode="draft" choices="开启|关闭" note="此处仅保存意向，未读取编辑器的工作区配置。" />

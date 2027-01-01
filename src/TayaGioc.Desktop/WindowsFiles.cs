@@ -9,6 +9,7 @@ namespace TayaGioc.Desktop;
 public partial class WindowsPage
 {
     private CancellationTokenSource? _pending;
+    private PowerCapabilities? _powerSupport;
     private string? _archiveName;
     private bool _ended, _saving, _stale, _savedNotice;
     private static readonly SemaphoreSlim Reader = new(1, 1);
@@ -48,15 +49,22 @@ public partial class WindowsPage
         if (!Reader.Wait(0)) throw new InvalidOperationException("上次读取尚未完成，稍后再试。");
         var query = Task.Run(() =>
         {
-            try { return (WindowsPreferenceReader.Capture(token), CatalogReader.Capture(token)); }
+            try
+            {
+                var preferences = WindowsPreferenceReader.Capture(token);
+                var catalog = CatalogReader.Capture(token);
+                token.ThrowIfCancellationRequested();
+                return (preferences, catalog, PowerCapabilities.Read());
+            }
             finally { Reader.Release(); }
         });
-        var (result, rules) = await query.WaitAsync(TimeSpan.FromSeconds(10), token);
+        var (result, rules, power) = await query.WaitAsync(TimeSpan.FromSeconds(10), token);
         token.ThrowIfCancellationRequested();
         new PreferenceBackup(1, PreferenceBackup.Format, result, []).Validate();
         if (_draft == null) _draft = new(result);
         else Draft.Refresh(result);
         Draft.Catalog.Refresh(rules);
+        _powerSupport = power;
         _stale = false;
         Notice("");
     });
@@ -119,6 +127,7 @@ public partial class WindowsPage
         ClearSearch();
         _view = View.Restore;
         _returnTo = null;
+        _bookmark = null;
         _listOffset = 0;
         PageScroll.ScrollToTop();
         AreaPicker.Visibility = Visibility.Collapsed;

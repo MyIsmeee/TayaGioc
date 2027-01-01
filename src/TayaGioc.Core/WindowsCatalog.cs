@@ -55,7 +55,8 @@ public sealed class CatalogRule
         SupportsMixed = definition.Descendants("test").Any(t => (bool?)t.Attribute("consensus") == true);
         TaskNames = definition.Descendants("ScheduledTask").Select(t => (string)t.Attribute("path")!).ToArray();
         Scopes = ((string)definition.Attribute("scope")!).Split(' ');
-        Fields = Unverified ? ((string)definition.Attribute("fields")!).Split(' ') :
+        Fields = definition.Descendants("StickyKeys").Any() ? ["SPI_GETSTICKYKEYS"] :
+            Unverified ? ((string)definition.Attribute("fields")!).Split(' ') :
             definition.Descendants("RegExist").Attributes("Value").Select(a => a.Value)
             .Where(s => s.Length > 0 && !s.StartsWith('{')).Distinct().ToArray();
     }
@@ -104,7 +105,7 @@ public static class WindowsCatalog
                     ? node.Elements().Count() > 1 : node.Elements().Count() == 1,
                 "Current" or "System" or "case" or "And" or "Or" => node.HasElements,
                 "when" => true,
-                "RegExist" or "ScheduledTask" or "OSVersion" or "Arch" or "FileExist" or "QueryServiceStart" => !node.HasElements,
+                "RegExist" or "StickyKeys" or "ScheduledTask" or "OSVersion" or "Arch" or "FileExist" or "QueryServiceStart" => !node.HasElements,
                 _ => false
             };
             if (!valid) throw new InvalidDataException($"规则 {(string?)rule.Attribute("id")} 的条件 {node.Name} 未接入或结构无效。");

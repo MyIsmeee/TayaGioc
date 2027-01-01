@@ -31,8 +31,11 @@ public partial class WindowsPage
 
     private void BuildNavigation()
     {
-        var picker = ActionButton("分类  ▾", () => AreaPicker.Visibility =
-            AreaPicker.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible);
+        var picker = ActionButton("分类  ▾", () =>
+        {
+            CloseFilters();
+            AreaPicker.Visibility = AreaPicker.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+        });
         picker.Margin = new Thickness(0, 0, 5, 0);
         CompactNav.Children.Add(picker);
         Link("我的调整", "\uE9D5", () => SelectView(View.Preview), () => _view == View.Preview);
@@ -63,36 +66,28 @@ public partial class WindowsPage
             }
         }
 
-        SearchBar.Children.Add(Text("查找设置    ", "Quiet"));
+        BuildFilters();
+        SearchBar.Children.Add(Text("查找  ", "Quiet"));
         AutomationProperties.SetName(_search, "查找优化设置");
         _search.SetResourceReference(BackgroundProperty, "InputSurface");
         _search.SetResourceReference(BorderBrushProperty, "ControlLine");
         _search.SetResourceReference(ForegroundProperty, "Ink");
         _search.SetResourceReference(TextBox.CaretBrushProperty, "Accent");
         SearchBar.Children.Add(_search);
-        var clear = ActionButton("清除", () => _search.Clear());
+        var clear = ActionButton("清除", ExitSearch);
         clear.Height = 30;
         clear.Margin = new Thickness(6, 0, 0, 0);
         SearchBar.Children.Add(clear);
         _search.TextChanged += (_, _) =>
         {
             if (_clearing || _draft == null) return;
-            if (_view != View.Search)
-            {
-                _beforeSearch = _view;
-                _beforeSearchOffset = ReviewScroll?.VerticalOffset ?? 0;
-            }
-            _view = string.IsNullOrWhiteSpace(_search.Text) ? _beforeSearch : View.Search;
-            _listOffset = _view == View.Search ? 0 : _beforeSearchOffset;
-            AreaPicker.Visibility = Visibility.Collapsed;
-            Render();
-            PageScroll.ScrollToTop();
+            ShowResults();
         };
         _search.KeyDown += (_, e) =>
         {
-            if (e.Key == Key.Escape && _search.Text.Length > 0)
+            if (e.Key == Key.Escape && (_view == View.Search || FilterPanel.Visibility == Visibility.Visible))
             {
-                _search.Clear();
+                ExitSearch();
                 e.Handled = true;
             }
             if (e.Key == Key.Enter && _view == View.Search && Matches() is [var match])
@@ -157,14 +152,23 @@ public partial class WindowsPage
 
     private void ClearSearch()
     {
+        _filter = SettingFilter.All;
+        _filterPage = null;
+        FilterPanel.Visibility = Visibility.Collapsed;
         _clearing = true;
         try { _search.Clear(); }
         finally { _clearing = false; }
     }
 
-    private WindowsMenu.Entry[] Matches() => WindowsMenu.Search(_search.Text);
+    private WindowsMenu.Entry[] Matches() => WindowsFilters.Find(Draft, _search.Text, _filter, _filterPage);
 
-    private void Locate(WindowsMenu.Entry entry) => SelectView(View.Browse, entry.Page, entry.Id);
+    private void Locate(WindowsMenu.Entry entry)
+    {
+        var bookmark = new SearchBookmark(_search.Text, _filter, _filterPage, _page, _selected, _expanded);
+        SelectView(View.Browse, entry.Page, entry.Id, (View.Search, ReviewScroll?.VerticalOffset ?? 0));
+        _bookmark = bookmark;
+        BackToReview.Content = "‹ 返回查找结果";
+    }
 
     private void LocateRule(CatalogRule rule) => SelectView(View.Browse, WindowsMenu.ForRule(rule.Id), rule.Id);
 
@@ -181,16 +185,18 @@ public partial class WindowsPage
     private void RenderMatches()
     {
         var results = Matches();
-        ReviewTitle.Text = $"匹配 {results.Length} 项    ·    点击名称定位到所属分组";
+        var range = _filterPage == null ? "全部分类" : _filterPage.Name;
+        var status = _filter == SettingFilter.All ? "" : $"  ·  {Filters.Single(f => f.Mode == _filter).Name}";
+        ReviewTitle.Text = $"{range}{status}    ·    匹配 {results.Length} 项";
         Reset.Content = "退出查找";
         Reset.IsEnabled = true;
         if (results.Length == 0)
         {
             var query = _search.Text.Trim();
-            var help = WindowsCatalog.Rules.Values.FirstOrDefault(r => r.Intro &&
+            var help = _filterPage != null || _filter != SettingFilter.All ? null : WindowsCatalog.Rules.Values.FirstOrDefault(r => r.Intro &&
                 (r.Id.Equals(query, StringComparison.OrdinalIgnoreCase) || r.Title == query));
             if (help != null) ReviewTitle.Text = "分类说明";
-            var message = Text(help == null ? "没有匹配的设置，请尝试分类、编号或字段名。" :
+            var message = Text(help == null ? "没有匹配的设置，请更换关键词或筛选条件。" :
                 help.Title + "    " + WindowsCatalog.Sections.Single(s => s.Id == help.Section).About, "Quiet");
             message.TextWrapping = TextWrapping.Wrap;
             Rows.Children.Add(message);
@@ -222,6 +228,7 @@ public partial class WindowsPage
                     string.Join("\n", scopes.Select(s => WindowsCatalog.ScopeName(s) + "  " + StateFor(rule, s))));
                 var label = GoalLabel(rule);
                 goal = Text(label, Pending(label) ? "Accent" : "Quiet");
+                if (_filter == SettingFilter.Conflict) goal.SetResourceReference(TextBlock.ForegroundProperty, "Thermal");
             }
             var path = Text(entry.Page.Path, "Quiet");
             path.TextWrapping = TextWrapping.Wrap;

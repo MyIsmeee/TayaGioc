@@ -19,6 +19,16 @@
     </UserControl.Resources>
     <DockPanel>
       <StackPanel DockPanel.Dock="Top">
+        <Border x:Name="FilterPanel" Visibility="Collapsed" Background="{DynamicResource Surface}"
+                BorderBrush="{DynamicResource Stroke}" BorderThickness="1" CornerRadius="8" Padding="10,7" Margin="0,0,0,8">
+            <StackPanel>
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="收起" Click="HideFilters" Padding="8,0" Height="25"/>
+                    <StackPanel x:Name="FilterScope" Orientation="Horizontal"/>
+                </DockPanel>
+                <WrapPanel x:Name="FilterOptions" Margin="0,6,0,0"/>
+            </StackPanel>
+        </Border>
         <DockPanel>
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                 <Button x:Name="Refresh" Content="重新读取" Click="RefreshClick" ToolTip="重读本机设置，检查原值与规则匹配情况"/>
@@ -52,7 +62,7 @@
         <StackPanel x:Name="FixedHeader" Margin="0,7,0,0"/>
       </StackPanel>
       <Grid>
-       <Border x:Name="ReviewPanel" Style="{StaticResource Panel}" Visibility="Collapsed" Padding="12,4" VerticalAlignment="Top">
+       <Border x:Name="ReviewPanel" Style="{StaticResource Panel}" Visibility="Collapsed" Padding="12,4">
         <local:WindowsReviewList x:Name="ReviewList" BorderThickness="0" Padding="0" Background="Transparent"
                  VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
                  VirtualizingPanel.CacheLength="0.25" VirtualizingPanel.CacheLengthUnit="Page"

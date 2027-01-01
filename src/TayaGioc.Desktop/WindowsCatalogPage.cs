@@ -9,11 +9,6 @@ namespace TayaGioc.Desktop;
 public partial class WindowsPage
 {
     private string? _expanded;
-    private bool _onlyValues;
-
-    private bool HasValue(CatalogRule rule) => _live &&
-        rule.Scopes.Any(scope => Draft.Catalog.Get(rule.Id, scope).Status == RuleStatus.Matched);
-
     private string StateFor(CatalogRule rule, string scope)
     {
         var state = Draft.Catalog.Get(rule.Id, scope);
@@ -21,13 +16,14 @@ public partial class WindowsPage
         return state.Label;
     }
 
-    private static bool Pending(string goal) => goal is not ("保持" or "核对" or "只读");
+    private static bool Pending(string goal) => goal is not ("保持" or "核对" or "只读" or "不适用");
 
     private string GoalLabel(CatalogRule rule)
     {
         var targets = rule.Scopes.Where(s => Draft.Catalog.Target(rule.Id, s) != null).ToArray();
         return targets.Length switch
         {
+            0 when rule.Scopes.All(s => Draft.Catalog.Get(rule.Id, s).Status == RuleStatus.Inapplicable) => "不适用",
             0 => rule.Restricted ? "只读" : rule.TopicOnly || rule.TaskGroup ? "核对" : "保持",
             1 => (rule.Scopes.Length == 1 ? "" : WindowsCatalog.ScopeName(targets[0]) + " · ") +
                 Draft.Catalog.Target(rule.Id, targets[0]), _ => $"{targets.Length} 个范围"
@@ -36,29 +32,20 @@ public partial class WindowsPage
 
     private void RenderCatalog()
     {
-        var visible = _page.Rules.Where(r => !_onlyValues || HasValue(r)).ToArray();
-        var bar = new DockPanel();
-        var filter = ActionButton(_onlyValues ? "显示全部" : "只看有值", () =>
+        var scopes = new[] { "Current", "Default", "System" }
+            .Where(scope => _page.Rules.Any(r => r.Scopes.Contains(scope))).ToArray();
+        var editors = _page.Rules.Select(rule => (Rule: rule, Choices: QuickChoices(rule))).ToArray();
+        bool inline = editors.Any(editor => editor.Choices.Length != 0);
+        void Line(bool header, FrameworkElement title, Func<string, TextBlock> state, FrameworkElement target)
         {
-            _onlyValues = !_onlyValues;
-            _expanded = null;
-            Render();
-            PageScroll.ScrollToTop();
-        });
-        filter.Margin = new Thickness(6, 0, 12, 0);
-        filter.Height = 25;
-        filter.ToolTip = "仅显示本组有明确配置或任务状态的项目";
-        filter.FontSize = 12;
-        SelectButton(filter, _onlyValues);
-        filter.Visibility = _live ? Visibility.Visible : Visibility.Collapsed;
-        DockPanel.SetDock(filter, Dock.Right);
-        bar.Children.Add(filter);
-        string label = _onlyValues ? $"  有值 {visible.Length} / {_page.Count}" : "  设置名称";
-        bar.Children.Add(Text(label, "Quiet", 12));
-        Row(true, (bar, 2.5), (Text("当前用户", "Quiet", 12), .91), (Text("新用户", "Quiet", 12), .75),
-            (Text("系统", "Quiet", 12), .96), (Text("目标", "Quiet", 12), -108));
-        if (visible.Length == 0) Rows.Children.Add(Text("本组没有已核对的配置值，可选择「显示全部」查看原因。", "Quiet"));
-        foreach (var rule in visible)
+            List<(FrameworkElement, double)> cells = [(title, 2.5)];
+            foreach (var scope in scopes) cells.Add((state(scope), 1));
+            cells.Add((target, inline ? -196 : -112));
+            Row(header, cells.ToArray());
+        }
+        Line(true, Text("  设置名称", "Quiet", 12), scope => Text(WindowsCatalog.ScopeName(scope), "Quiet", 12),
+            Text(inline ? "预览目标" : "目标", "Quiet", 12));
+        foreach (var (rule, choices) in editors)
         {
             bool expanded = _expanded == rule.Id;
             var title = ActionButton("", () => ExpandRule(rule));
@@ -73,20 +60,6 @@ public partial class WindowsPage
             title.Content = name;
             title.ToolTip = rule.Note ?? rule.Title;
             AutomationProperties.SetName(title, rule.Title);
-            string goal = GoalLabel(rule);
-            var pick = ActionButton("", () => ExpandRule(rule));
-            bool pending = Pending(goal);
-            var goalText = Text(goal + "  ⌄", pending ? "Accent" : "Quiet", 12);
-            if (pending && rule.Scopes.Length > 1) goalText.Text = goalText.Text.Replace(" · ", "\n");
-            goalText.TextWrapping = TextWrapping.Wrap;
-            pick.Content = goalText;
-            pick.Height = double.NaN;
-            pick.MinHeight = 29;
-            pick.VerticalAlignment = VerticalAlignment.Center;
-            SelectButton(pick, pending);
-            pick.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-            pick.ToolTip = "展开查看适用条件、影响和预览选项";
-            AutomationProperties.SetName(pick, rule.Title + " 目标");
             TextBlock State(string scope)
             {
                 if (!rule.Scopes.Contains(scope)) return Text("—", "Quiet");
@@ -97,9 +70,84 @@ public partial class WindowsPage
                     "未配置" or "仅模板" or "仅说明" or "未接入" or "离线" or "未安装" => "Quiet", _ => "Cyan"
                 }, 13);
             }
-            Row(false, (title, 2.5), (State("Current"), .91), (State("Default"), .75), (State("System"), .96), (pick, -108));
+            Line(false, title, State, choices.Length == 0 || expanded ? GoalButton(rule) : QuickEditor(rule, choices));
             if (expanded) Rows.Children.Add(RuleDetails(rule));
         }
+    }
+
+    private Button GoalButton(CatalogRule rule)
+    {
+        string goal = GoalLabel(rule);
+        var pick = ActionButton("", () => ExpandRule(rule));
+        bool pending = Pending(goal);
+        var goalText = Text(goal + "  ⌄", pending ? "Accent" : "Quiet", 12);
+        if (pending && rule.Scopes.Length > 1) goalText.Text = goalText.Text.Replace(" · ", "\n");
+        goalText.TextWrapping = TextWrapping.Wrap;
+        pick.Content = goalText;
+        pick.Height = double.NaN;
+        pick.MinHeight = 29;
+        pick.VerticalAlignment = VerticalAlignment.Center;
+        SelectButton(pick, pending);
+        pick.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        pick.ToolTip = "展开查看适用条件、影响和预览选项";
+        AutomationProperties.SetName(pick, rule.Title + " 目标");
+        return pick;
+    }
+
+    private string[] EditorOptions(CatalogRule rule, string scope)
+    {
+        var options = rule.Options(scope, Data.Build);
+        return options is ["关闭", "开启"] ? ["开启", "关闭"] : options;
+    }
+
+    // Keep multi-scope, uncertain and long choices in the expanded editor.
+    private string[] QuickChoices(CatalogRule rule)
+    {
+        if (rule.Scopes is not [var scope] || rule.Restricted || rule.Unverified || rule.PlanOnly) return [];
+        var state = Draft.Catalog.Get(rule.Id, scope);
+        if (state.Status is RuleStatus.Inapplicable or RuleStatus.Mixed or RuleStatus.Unknown ||
+            Draft.Catalog.Conflict(rule.Id, scope)) return [];
+        var options = EditorOptions(rule, scope);
+        return options.Length is 1 or 2 && options.All(o => o.Length <= 4) ? options : [];
+    }
+
+    private FrameworkElement QuickEditor(CatalogRule rule, string[] choices)
+    {
+        string scope = rule.Scopes[0];
+        var editor = new StackPanel { Orientation = Orientation.Horizontal };
+        bool checklist = rule.TopicOnly || rule.TaskGroup;
+        void RefreshChoices()
+        {
+            var target = Draft.Catalog.Target(rule.Id, scope);
+            foreach (Button button in editor.Children)
+            {
+                var option = (string?)button.Tag;
+                string caption = checklist ? target == null ? "加入核对" : "移除关注" : option ?? "保持";
+                button.Content = caption;
+                AutomationProperties.SetName(button, $"{rule.Title} · {WindowsCatalog.ScopeName(scope)} · {caption}");
+                SelectButton(button, option == target);
+            }
+        }
+        foreach (var option in checklist ? choices : new string?[] { null }.Concat(choices))
+        {
+            var button = ActionButton("", () =>
+            {
+                bool remove = checklist && Draft.Catalog.Target(rule.Id, scope) != null;
+                Draft.Catalog.Select(rule.Id, scope, remove ? null : option);
+                RefreshChoices();
+                UpdateSummary();
+            });
+            button.Tag = option;
+            button.Width = checklist ? 104 : 61;
+            button.Padding = new Thickness(2, 0, 2, 0);
+            button.Margin = new Thickness(0, 0, 4, 0);
+            button.IsEnabled = option == null || option != Draft.Catalog.Get(rule.Id, scope).Value;
+            button.ToolTip = button.IsEnabled ? "只调整预览目标，点击设置名查看详情" : "与当前值相同";
+            ToolTipService.SetShowOnDisabled(button, true);
+            editor.Children.Add(button);
+        }
+        RefreshChoices();
+        return editor;
     }
 
     private void ExpandRule(CatalogRule rule)
@@ -114,7 +162,7 @@ public partial class WindowsPage
         var box = new Border { Child = panel, CornerRadius = new CornerRadius(7), Padding = new Thickness(12, 8, 12, 10),
             Margin = new Thickness(0, 0, 0, 6) };
         box.SetResourceReference(BackgroundProperty, "InputSurface");
-        var kind = rule.Restricted ? "只读说明" : rule.TaskGroup ? "计划任务" :
+        var kind = rule.Id == "B135" ? "会话查询" : rule.Restricted ? "只读说明" : rule.TaskGroup ? "计划任务" :
             rule.TopicOnly ? "核对清单" : rule.PlanOnly || rule.Unverified ? "离线草案" : "配置核对";
         panel.Children.Add(Text($"{rule.Id}    ·    {kind}", "Blue", 12));
         void Info(string message, string role = "Quiet")
@@ -126,6 +174,15 @@ public partial class WindowsPage
             panel.Children.Add(text);
         }
         if (rule.Note != null) Info(rule.Note, "Ink");
+        if (rule.Id is "D153" or "D154" && _powerSupport is { } support)
+        {
+            if (support.Error != null) Info(support.Error, "Thermal");
+            else
+            {
+                Info($"{(_live ? "系统报告" : "模拟能力")}    S4 休眠支持  {(support.SupportsS4 == true ? "是" : "否")}    ·    休眠文件  {(support.FilePresent == true ? "存在" : "未发现")}    ·    GetPwrCapabilities", "Blue");
+                Info("系统能力和文件存在性无法确认文件类型、快速启动开关或上次启动方式。");
+            }
+        }
         if (rule.Restricted) Info("此项仅供核对，不提供更改目标。", "Thermal");
         else
         {
@@ -134,6 +191,7 @@ public partial class WindowsPage
                 Info("按任务的启用标志汇总。只要有成员不可读，整组就标为待核对。");
                 Info("任务    " + string.Join("、", rule.TaskNames));
             }
+            else if (rule.Id == "B135") Info("核对字段    SPI_GETSTICKYKEYS · SKF_STICKYKEYSON");
             else if (rule.TopicOnly) Info("当前只收录优化主题。加入核对会保存关注项，不代表已读取设置或支持执行。");
             else if (rule.Unverified) Info("待核对字段    " + string.Join("、", rule.Fields), "Thermal");
             else if (rule.PlanOnly) Info("仅记录离线目标，没有可靠的本机读数，不能作为恢复原值。", "Thermal");
@@ -160,9 +218,9 @@ public partial class WindowsPage
                 label.Width = 76;
                 line.Children.Add(label);
                 var target = Draft.Catalog.Target(rule.Id, scope);
-                bool conflict = Draft.Catalog.Items.Any(t => t.Id == rule.Id && t.Scope == scope && Draft.Catalog.Conflict(t));
+                bool conflict = Draft.Catalog.Conflict(rule.Id, scope);
                 if (conflict) Info("原值已变化，请清除原目标再核对。", "Thermal");
-                foreach (var option in new string?[] { null }.Concat(rule.Options(scope, Data.Build)))
+                foreach (var option in new string?[] { null }.Concat(EditorOptions(rule, scope)))
                 {
                     var choice = ActionButton(option ?? (rule.TopicOnly ? "移除" : "保持"), () =>
                     {

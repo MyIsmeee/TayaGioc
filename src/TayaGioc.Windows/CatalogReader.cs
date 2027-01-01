@@ -20,6 +20,7 @@ public static class CatalogReader
             {
                 switch (item.Name.LocalName)
                 {
+                    case "StickyKeys": return WindowsPreferenceReader.StickyKeys();
                     case "ScheduledTask":
                         return tasks.Enabled((string)item.Attribute("path")!);
                     case "OSVersion":

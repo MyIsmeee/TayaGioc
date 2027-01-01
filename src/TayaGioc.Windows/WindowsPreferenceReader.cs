@@ -86,6 +86,10 @@ public static class WindowsPreferenceReader
     private static InvalidDataException SpiError() =>
         new($"会话参数读取失败，Win32 错误 {Marshal.GetLastPInvokeError()}。");
 
+    // SPI_GETSTICKYKEYS returns two DWORDs. Only SKF_STICKYKEYSON (bit 0)
+    // describes the feature state, independently of the shortcut flag.
+    internal static bool? StickyKeys() => Accessibility(0x003A, 2);
+
     private static bool? Accessibility(uint action, int words)
     {
         int[] data = new int[words];

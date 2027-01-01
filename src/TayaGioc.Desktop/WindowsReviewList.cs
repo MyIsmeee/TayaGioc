@@ -83,6 +83,7 @@ public partial class WindowsPage
         _view = target.Origin;
         _selected = "";
         _expanded = null;
+        if (_view == View.Search && _bookmark != null) RestoreSearch(_bookmark);
         Render();
     }
 

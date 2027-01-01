@@ -14,7 +14,11 @@ public partial class MainWindow
         Navigate(7);
         var page = _windows ?? throw new InvalidOperationException("未进入 Windows 工作区。");
         await page.Ready;
-        await page.VerifyAsync(live, folder, draw);
+        await page.VerifyAsync(live, folder, (name, compact) =>
+        {
+            draw(name, compact);
+            page.VerifyVisibleRows(name);
+        });
         PreviewAppearance("light", false);
         draw(live ? "windows-light" : "windows-sample-light", false);
         PreviewAppearance("light", true, hide: true);
@@ -165,19 +169,22 @@ public partial class WindowsPage
                     draw(prefix + page.Rules[0].Id, false);
                 if (live && page.Name is "任务栏" or "计划任务")
                 {
-                    var header = (Grid)((Border)FixedHeader.Children[0]).Child;
-                    Tap(((DockPanel)header.Children[0]).Children.OfType<Button>().Single());
-                    int count = page.Rules.Count(HasValue);
-                    if (!_onlyValues || Rows.Children.Count != Math.Max(1, count))
+                    Tap(_filterButton);
+                    Tap(FilterScope.Children[2]);
+                    Tap(_filters[SettingFilter.Observed]);
+                    int count = page.Rules.Count(r => r.Scopes.Any(s => Draft.Catalog.Get(r.Id, s).Status == RuleStatus.Matched));
+                    if (_filterPage != page || Matches().Length != count)
                         throw new InvalidDataException("读数筛选不符。");
                     draw(prefix + page.Rules[0].Id + "-filtered", true);
+                    Tap(Reset);
                 }
             }
             Tap(_links[0].Rail);
             Tap(_links[index + 2].Compact);
-            if (_page != group.Last() || _view != View.Browse || _onlyValues)
+            if (_page != group.Last() || _view != View.Browse || _filter != SettingFilter.All)
                 throw new InvalidDataException("返回分类时未定位上次子组。");
         }
+        if (!live) VerifyFilters(draw);
         LocateRule(WindowsCatalog.Rules["D006"]);
         draw(prefix + "choices", true);
         LocateRule(WindowsCatalog.Rules["D001"]);
@@ -203,10 +210,20 @@ public partial class WindowsPage
             throw new InvalidDataException("未打开鼠标参数编辑器。");
         if (live)
         {
+            LocateRule(WindowsCatalog.Rules["B135"]);
+            draw("windows-live-sticky-keys", true);
+            LocateRule(WindowsCatalog.Rules["B057"]);
+            draw("windows-live-cli-preference", true);
+            LocateRule(WindowsCatalog.Rules["D153"]);
+            draw("windows-live-power-evidence", false);
             if (folder != null)
+            {
+                await File.WriteAllTextAsync(Path.Combine(folder, "windows-power.json"),
+                    System.Text.Json.JsonSerializer.Serialize(_powerSupport));
                 await File.WriteAllTextAsync(Path.Combine(folder, "catalog.json"),
                     System.Text.Json.JsonSerializer.Serialize(Draft.Catalog.Values,
                         new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+            }
         }
         else
         {
@@ -236,6 +253,73 @@ public partial class WindowsPage
             _archive = null;
         }
         SelectView(View.Browse, WindowsMenu.Pages[0]);
+    }
+
+    private void VerifyFilters(Action<string, bool> draw)
+    {
+        static void Tap(UIElement button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var page = WindowsMenu.ForRule("B006");
+        SelectView(View.Browse, page);
+        var first = (Grid)((Border)Rows.Children[0]).Child;
+        var editor = (StackPanel)first.Children[first.Children.Count - 1];
+        Tap(editor.Children.OfType<Button>().Single(b => b.Content as string == "开启"));
+        if (Draft.Catalog.Target("B006", "Current") != "开启" || Draft.Count != 1)
+            throw new InvalidDataException("行内编辑未保存候选。");
+        draw("windows-inline-editor", false);
+        Tap(_filterButton);
+        draw("windows-filter-menu", false);
+        draw("windows-filter-menu-compact", true);
+        Tap(FilterScope.Children[2]);
+        Tap(_filters[SettingFilter.Selected]);
+        if (Matches() is not [{ Id: "B006" }] || _filterPage != page) throw new InvalidDataException("本组目标筛选失败。");
+        _search.Text = "模式";
+        draw("windows-filter-selected", true);
+        Tap(ReviewRow(0).Children[0]);
+        Tap(BackToReview);
+        if (_view != View.Search || _filterPage != page || _search.Text != "模式" || Matches().Length != 1)
+            throw new InvalidDataException("未恢复筛选及查找词。");
+        _search.Text = "电源";
+        if (ReviewList.Items.Count != 0 || Matches().Length != 0) throw new InvalidDataException("空筛选结果残留。");
+        Tap(Reset);
+        if (_view != View.Browse || _page != page || _filter != SettingFilter.All || Draft.Count != 1)
+            throw new InvalidDataException("清除筛选改变了候选或分类。");
+        Tap(_filterButton);
+        Tap(_filters[SettingFilter.All]);
+        draw("windows-filter-all", true);
+        if (ReviewList.Items.Count != WindowsMenu.All.Count) throw new InvalidDataException("完整目录不可用。");
+        VerifyListEnd();
+        double offset = ReviewScroll!.VerticalOffset;
+        Tap(ReviewRow(ReviewList.Items.Count - 1).Children[0]);
+        Tap(BackToReview);
+        ReviewList.UpdateLayout();
+        if (_view != View.Search || ReviewScroll!.VerticalOffset != offset) throw new InvalidDataException("返回查找丢失列表位置。");
+        Tap(Reset);
+        Tap(_filterButton);
+        Tap(_filters[SettingFilter.DraftOnly]);
+        draw("windows-filter-drafts", true);
+        if (Matches().Length != 19) throw new InvalidDataException("草案数量错误。");
+        Tap(Reset);
+        Draft.Clear();
+        SelectView(View.Browse, WindowsMenu.ForRule("B135"));
+        LocateRule(WindowsCatalog.Rules["B135"]);
+        draw("windows-sticky-keys", true);
+        LocateRule(WindowsCatalog.Rules["B057"]);
+        draw("windows-cli-preference", true);
+        _powerSupport = new(true, false, null);
+        LocateRule(WindowsCatalog.Rules["D153"]);
+        draw("windows-power-evidence", false);
+        if (StateFor(WindowsCatalog.Rules["D153"], "System") != "离线")
+            throw new InvalidDataException("能力信息不能代替配置读数。");
+        _powerSupport = null;
+    }
+
+    internal void VerifyVisibleRows(string name)
+    {
+        if (ReviewList.Items.Count == 0) return;
+        var panel = ReviewScroll;
+        if (panel == null || panel.ActualHeight < 29 || ReviewList.ActualHeight < 29 ||
+            ReviewList.ItemContainerGenerator.ContainerFromIndex((int)panel.VerticalOffset) is not ListBoxItem { ActualHeight: >= 29 })
+            throw new InvalidDataException($"列表未显示首个可见项目。{name} · {ReviewList.Items.Count} 项 · {ReviewList.ActualHeight} / {panel?.ActualHeight} · {panel?.VerticalOffset}");
     }
 
     private Grid ReviewRow(int index)
@@ -290,6 +374,11 @@ public partial class WindowsPage
             Draft.Catalog.Select("D154", "System", "关闭");
             SelectView(View.Preview);
             draw("windows-dependency", true);
+            Tap(_filterButton);
+            Tap(_filters[SettingFilter.Conflict]);
+            if (Matches().Length != 2) throw new InvalidDataException("筛选未显示双方冲突。");
+            draw("windows-filter-conflicts", true);
+            Tap(Reset);
             if (Save.IsEnabled || PlanWarning.Visibility != Visibility.Visible)
                 throw new InvalidDataException("缺少电源依赖提示。");
             Draft.Clear();
@@ -370,6 +459,7 @@ public partial class WindowsPage
 
     private void VerifyListEnd()
     {
+        ReviewList.UpdateLayout();
         var scroll = ReviewScroll ?? throw new InvalidDataException("缺少列表视口。");
         var rows = ReviewList.ItemContainerGenerator;
         int count = ReviewList.Items.Count;

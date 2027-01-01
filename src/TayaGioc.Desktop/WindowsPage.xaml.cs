@@ -102,12 +102,12 @@ public partial class WindowsPage : UserControl
     {
         if (_invalid || _draft == null || _pending != null || _ended) return;
         _returnTo = returnTo;
+        _bookmark = null;
         _listOffset = 0;
         ClearSearch();
         AreaPicker.Visibility = Visibility.Collapsed;
         _view = view;
         _page = page ?? _page;
-        _onlyValues = false;
         _expanded = _page.Editor == null ? id : null;
         _selected = id ?? "";
         Render();
@@ -147,7 +147,7 @@ public partial class WindowsPage : UserControl
         Save.IsEnabled = _draft != null && !_invalid && !_stale && !Draft.HasConflict;
         Open.IsEnabled = _draft != null && !_invalid;
         Refresh.IsEnabled = !_invalid;
-        BackToReview.IsEnabled = Groups.IsEnabled = _draft != null && !_invalid;
+        FilterPanel.IsEnabled = BackToReview.IsEnabled = Groups.IsEnabled = _draft != null && !_invalid;
         CompactNav.IsEnabled = AreaPicker.IsEnabled = Groups.IsEnabled;
         Sidebar.IsEnabled = SearchBar.IsEnabled = Groups.IsEnabled && _pending == null && !_ended;
         if (_draft == null)
@@ -181,6 +181,7 @@ public partial class WindowsPage : UserControl
             $"已选  {Draft.Count} 项" + (Draft.HasConflict ? "    ·    存在冲突" : Draft.Dirty ? "    ·    未保存" : "");
         Summary.SetResourceReference(TextBlock.ForegroundProperty, Draft.HasConflict || _invalid || _stale ? "Thermal" : "Ink");
         UpdateNavigation();
+        RefreshFilters();
     }
 
     private Button ItemTitle(PreferenceRule rule)

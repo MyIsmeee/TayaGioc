@@ -15,7 +15,10 @@ public sealed record CatalogSelection(string Id, string Scope, RuleState Before,
             (Before.Status == RuleStatus.Matched ? (rule.TaskGroup ?
                 Before.Value is not ("已启用" or "已停用" or "部分启用") : !choices.Contains(Before.Value)) : Before.Value != null) ||
             rule.TopicOnly != (Before.Status == RuleStatus.Reference) ||
-            rule.PlanOnly != (Before.Status == RuleStatus.PlanOnly) ||
+            // Older v2 backups stored these preferences as draft-only.
+            // They remain comparable, but cannot match newly observed evidence.
+            (rule.PlanOnly != (Before.Status == RuleStatus.PlanOnly) &&
+                !(Id is "B057" or "B135" && Before.Status == RuleStatus.PlanOnly)) ||
             (Scope == "Default") != (Before.Status == RuleStatus.Template))
             throw new InvalidDataException("扩展规则的编号、范围、原值或目标不匹配。");
     }
@@ -35,6 +38,8 @@ public sealed class CatalogPlan(int build = int.MaxValue)
     public void Refresh(IReadOnlyDictionary<string, RuleState> values) => _values = values;
     public RuleState Get(string id, string scope) => _values[WindowsCatalog.Key(id, scope)];
     public string? Target(string id, string scope) => _targets.GetValueOrDefault(WindowsCatalog.Key(id, scope))?.Target;
+    public bool Conflict(string id, string scope) =>
+        _targets.TryGetValue(WindowsCatalog.Key(id, scope), out var item) && Conflict(item);
     public bool Conflict(CatalogSelection item) => item.Before != Get(item.Id, item.Scope);
     public bool HasConflict => DependencyConflict != null || Items.Any(Conflict);
 

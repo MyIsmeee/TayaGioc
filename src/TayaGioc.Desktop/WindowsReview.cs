@@ -63,6 +63,15 @@ public partial class WindowsPage
             Rows.Children.Add(Text("尚未选择目标。请按功能分类逐项选择。", "Quiet"));
             return;
         }
+        var scopes = Draft.Catalog.Items
+            .Where(item => WindowsCatalog.Rules[item.Id] is not { TopicOnly: true } and not { TaskGroup: true })
+            .Select(item => WindowsCatalog.ScopeName(item.Scope))
+            .Concat(WindowsPreferences.Rules.Where(rule => Draft.Target(rule.Id) != null)
+                .Select(rule => rule.Group == PreferenceGroup.Power ? "系统" : "当前用户")).ToArray();
+        ReviewInfo.Text = string.Join("    ·    ", scopes.GroupBy(s => s).Select(g => $"{g.Key} {g.Count()}")
+            .Append($"关注项 {Draft.Count - scopes.Length}"));
+        ReviewInfo.Visibility = Visibility.Visible;
+        ReviewInfo.ToolTip = "按目标作用域统计，同一设置可以选择多个范围";
         Row(true, (Text("设置", "Quiet"), 1.6), (Text("当前", "Quiet"), 1), (Text("目标", "Quiet"), 1),
             (Text("范围或状态", "Quiet"), 1.1), (Text("操作", "Quiet"), -60));
         var entries = WindowsPreferences.Rules.Where(r => Draft.Target(r.Id) != null)
@@ -90,7 +99,7 @@ public partial class WindowsPage
         bool conflict = Draft.Catalog.Conflict(item) || (item.Id is "D153" or "D154" && Draft.DependencyConflict != null);
         return TableRow(false, (ReviewLink(rule.Id, rule.Title), 1.6),
             (Text(Draft.Catalog.Get(item.Id, item.Scope).Label, "Cyan"), 1),
-            (Text(item.Target, "Accent"), 1), (Text(conflict ? "存在冲突" : rule.TopicOnly ? "仅关注" :
+            (Text(item.Target, "Accent"), 1), (Text(conflict ? "存在冲突" : rule.TopicOnly || rule.TaskGroup ? "仅关注" :
                 WindowsCatalog.ScopeName(item.Scope), conflict ? "Thermal" : "Quiet"), 1.1),
             (ActionButton("移除", () => { Draft.Catalog.Select(item.Id, item.Scope, null); Render(); }), -60));
     }
@@ -145,7 +154,7 @@ public partial class WindowsPage
         string result = source.Context != Data.Context || source.Session != Data.Session || source.Build != Data.Build ?
             "环境不同" : current.Status == RuleStatus.Inapplicable ? "条件不符" :
             current.Status is RuleStatus.Unknown or RuleStatus.Mixed ? "证据不足" :
-            rule.TopicOnly ? "仅关注" : rule.PlanOnly ? "仅草案" : current.Status == RuleStatus.Template ? "仅模板" :
+            rule.TopicOnly || rule.TaskGroup ? "仅关注" : rule.PlanOnly || entry.Before.Status == RuleStatus.PlanOnly ? "仅草案" : current.Status == RuleStatus.Template ? "仅模板" :
             current.Status == RuleStatus.Offline ? "模拟预览" :
             Draft.Catalog.Conflict(entry) ? "匹配已变化" : "匹配未变";
         var link = ReviewLink(rule.Id, rule.TopicOnly ? rule.Title : rule.Title + "\n" + WindowsCatalog.ScopeName(entry.Scope));
@@ -179,7 +188,7 @@ public partial class WindowsPage
 
     private void ResetClick(object sender, RoutedEventArgs args)
     {
-        if (_view == View.Search) { _search.Clear(); return; }
+        if (_view == View.Search) { ExitSearch(); return; }
         if (_view == View.Restore) { _archive = null; _archiveName = null; Notice(""); }
         else Draft.Clear();
         Render();

@@ -95,6 +95,7 @@ public static class WindowsMenu
 
     private sealed record Indexed(Entry Item, string[] Fields, CatalogRule[] Aliases);
     private static readonly Indexed[] Entries = Index().ToArray();
+    public static IReadOnlyList<Entry> All { get; } = Array.AsReadOnly(Entries.Select(e => e.Item).ToArray());
     private static readonly Dictionary<string, SettingsPage> Locations = Entries.ToDictionary(e => e.Item.Id, e => e.Item.Page);
 
     private static IEnumerable<Indexed> Index()
@@ -109,7 +110,7 @@ public static class WindowsMenu
                 yield return Item(rule.Id, rule.Name, [rule.Source, rule.Scope, rule.Impact, .. rule.Fields]);
             foreach (var rule in page.Rules)
                 yield return Item(rule.Id, rule.Title, [.. rule.Fields, .. rule.TaskNames,
-                    rule.Id == "D036" ? "快速访问" : ""]);
+                    rule.Id switch { "D036" => "快速访问", "B057" => ".NET 使用情况数据", _ => "" }]);
         }
     }
 
