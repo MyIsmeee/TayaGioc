@@ -45,7 +45,7 @@
         </test>
       </Current>
     </rule>
-    <rule id="D004" title="操作中心图标 · 组件策略" scope="Current Default" note="涉及通知中心访问，通知本身和图标显示可能有差异。">
+    <rule id="D004" title="通知中心图标策略" scope="Current Default" note="仅预览用户目标，系统字段只供核对。">
       <when>
         <OSVersion Compare="&gt;=">10.0</OSVersion>
       </when>
@@ -1883,7 +1883,7 @@
       </Current>
     </rule>
     <rule id="B010" title="搜索索引" topic="basic/windows-search-indexing" scope="Current" alias="D140" note="关联搜索服务的启动配置，不推断索引范围。" />
-    <rule id="B011" title="SysMain 与预取" topic="basic/sysmain" scope="System" note="只核对 SysMain 启动类型，不推断预取状态或实际运行情况。 启动方式与运行状态分开。">
+    <rule id="B011" title="SysMain 与预取" topic="basic/sysmain" scope="System" note="SysMain 的启动配置和运行状态都不能证明文件预取效果。">
       <when>
         <QueryServiceStart Name="SysMain" />
       </when>
@@ -1899,7 +1899,7 @@
         </case>
       </System>
     </rule>
-    <rule id="B012" title="系统打印支持" topic="basic/print-services" scope="System" note="打印队列涉及物理设备和虚拟打印机。这里只核对启动类型。 启动方式与运行状态分开。">
+    <rule id="B012" title="系统打印支持" topic="basic/print-services" scope="System" note="打印队列涉及物理设备和虚拟打印机。服务运行不代表打印机可用。">
       <when>
         <QueryServiceStart Name="Spooler" />
       </when>
@@ -2239,7 +2239,7 @@
   </section>
   <section id="B06" name="服务与后台" about="服务有依赖和触发条件。不会切换运行状态。">
     <rule id="B140" title="服务分组" topic="services" scope="Current" mode="topic" note="服务分组不表示运行状态，启动配置请逐项核对。" />
-    <rule id="B141" title="服务管理" topic="services/manager" scope="Current" mode="topic" note="不改变服务状态或恢复类型。" />
+    <rule id="B141" title="服务管理" topic="services/manager" scope="Current" mode="topic" note="按服务对照启动配置、运行状态和触发器，点击服务名可前往相应设置。" />
     <rule id="B143" title="后台进程" topic="background" scope="Current" mode="topic" note="后台进程与后台应用权限是两个不同维度。" />
   </section>
   <section id="B07" name="隐私" about="影响数据共享及个性化功能，需要区分用户偏好和组织策略。">

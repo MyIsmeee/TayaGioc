@@ -38,10 +38,8 @@ public sealed class CatalogPlan(int build = int.MaxValue)
         _targets.Any(pair => _saved.GetValueOrDefault(pair.Key) != pair.Value);
     public IReadOnlyDictionary<string, RuleState> Values => _values;
 
-    // Topic selections remain personal bookmarks. Machine evidence is
-    // independently scoped, even when a bookmark exists for the same rule.
-    internal FieldReading? TopicReading(string id) =>
-        _fields.GetValueOrDefault(WindowsCatalog.Key(id, "System"))?.SingleOrDefault();
+    internal IReadOnlyList<FieldReading> Readings(string id, string scope) =>
+        _fields.GetValueOrDefault(WindowsCatalog.Key(id, scope)) ?? [];
 
     public void Refresh(IReadOnlyDictionary<string, RuleState> values, FieldSnapshot? fields = null)
     {
@@ -123,7 +121,10 @@ public sealed class CatalogPlan(int build = int.MaxValue)
         if (_targets.TryGetValue(key, out var old) && Conflict(old))
             throw new InvalidDataException("规则读数已经变化，请先移除旧目标。");
         _targets[key] = next;
-        if (_fields.TryGetValue(key, out var members)) _selectedFields.TryAdd(key, members);
+        // A topic is a bookmark even when we have evidence in the same
+        // scope (e.g. a diagnostic policy for the current user).
+        if (!WindowsCatalog.Rules[id].TopicOnly && _fields.TryGetValue(key, out var members))
+            _selectedFields.TryAdd(key, members);
     }
 
     public void MarkSaved() => _saved = new(_targets);

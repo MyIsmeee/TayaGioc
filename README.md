@@ -54,6 +54,7 @@ Set-Location TayaGioc
 | 鼠标加速与指针速度 | 「输入与设备 → 鼠标与键盘」，也可搜 `INPUT-` |
 | 游戏模式、GPU 硬件调度 | 「游戏与性能 → 游戏与录制」和「显卡」 |
 | 休眠与快速启动、计划任务 | 「电源与启动 → 休眠与启动」和「更新与维护 → 计划任务」 |
+| 服务启动、运行状态与触发器 | 「更新与维护 → 服务与后台 → 服务一览」，也可搜 `DiagTrack`、`Spooler` 等服务名 |
 
 ### 筛选与查找
 
@@ -77,13 +78,23 @@ Set-Location TayaGioc
 | 设置 | 查找字段 | 核对要点 |
 |---|---|---|
 | Windows 更新机制 | `NoAutoUpdate` | [自动更新总策略和安装模式](https://learn.microsoft.com/en-us/windows/deployment/update/waas-wu-settings)分开。安装模式查 `AUOptions`，重启安排和驱动更新另查 D122、D123 |
-| 诊断数据策略 | `AllowTelemetry` | [诊断级别](https://learn.microsoft.com/en-us/windows/privacy/configure-windows-diagnostic-data-in-your-organization)受系统版本限制。专业版保存 0 也不能据此判断已关闭。未核对用户策略或实际发送情况 |
+| 诊断数据策略 | `AllowTelemetry` | 分列[用户和系统策略](https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-system#allowtelemetry)。必需与可选级别不同时提示哪侧更严格。[版本限制](https://learn.microsoft.com/en-us/windows/privacy/configure-windows-diagnostic-data-in-your-organization)仍适用，专业版保存 0 不能证明诊断数据已关闭 |
 | 软件清单收集 | `DisableInventory` | [清单策略](https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-admx-appcompat#appcompatturnoffprograminventory)不能证明收集任务运行过 |
 | 反馈请求 | `DoNotShowFeedbackNotifications` | [反馈通知](https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-experience#donotshowfeedbacknotifications)与诊断数据收集分开 |
 | 系统响应资源分配 | `SystemResponsiveness` | 按 [MMCSS 规则](https://learn.microsoft.com/en-us/windows/win32/procthread/multimedia-class-scheduler-service)解释低优先级任务的资源比例，不测量 CPU 占用 |
 | 后台功耗节流 | `PowerThrottlingOff` | [机器策略](https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-admx-power#powerthrottlingturnoff)不能说明单个应用的例外或进程实时状态 |
 
+「桌面与任务栏 → 托盘与通知」的[通知中心图标策略](https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-admx-taskbar#disablenotificationcenter)分列当前用户、新用户模板和系统字段。系统侧只供核对。策略模板的适用范围可能不同，两侧冲突时不判断优先级。
+
 悬停在读数上可核对重开应用、重启资源管理器、注销和系统重启要求。缺少依据时显示「未核实」。规则来自[内嵌目录](src/TayaGioc.Core/WindowsCatalog.xml)与[固定机器字段](src/TayaGioc.Core/MachineEvidence.cs)，不执行外部脚本。规则来源与许可见[组件说明](src/TayaGioc.Desktop/ThirdPartyNotices.txt)。
+
+### 服务一览
+
+进入「更新与维护 → 服务与后台」，点「服务管理」行的「服务一览」。可按运行中、已停止、有触发器或待核对筛选 10 项内置服务。点击服务名进入设置，返回时保留筛选和列表位置。点「重新读取」更新本次结果。离线模式只列名称。
+
+- **启动与延迟**　启动类型取自注册表 `Start`。延迟标志由服务控制管理器报告，悬停可对照注册表 `DelayedAutoStart`。缺值和明确的 0 分开保留。两处明确值不同时提示复核。[延迟标志](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/ns-winsvc-service_delayed_auto_start_info)仅适用于自动启动，不能推算具体启动时刻。
+- **状态与触发器**　[运行状态](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-queryservicestatus)是上次读取时服务报告的状态。未安装、已停止、过渡状态和无法查询分别显示。[触发器数量](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/ns-winsvc-service_trigger_info)包含启动与停止事件，不能证明发生过触发。全局「有读数」按启动配置筛选。
+- **诊断数据服务**　在「账户与隐私 → 诊断数据」查看 DiagTrack。服务运行、诊断策略和实际发送情况分开核对。这里只能加入关注清单，不启停服务。
 
 ### 会话读数与电源计划
 
@@ -121,8 +132,8 @@ Set-Location TayaGioc
 - **本机读数**　「保存本次」将上次读取的字段另存为新的 `.winfields.json`。「打开原值」载入以前的文件，与本机读数逐项比较。「重新读取」更新本机一侧。
 - **文件对照**　打开原值后选择「对照文件」可比较两份外部记录。在内置样本中也可以使用，不会将模拟值当成本机读数。点「改用本次」切回本机，离线时点「关闭对照」回到单份记录。重新打开原值会清除旧对照。导入失败保留已有记录。
 - **判断差异**　支持筛选有变化、缺键或值、不可读、策略、合并视图和需复核的字段。Build 或会话不同不判断变化。已配置的策略和合并视图即使两次相同也提示复核。「导出差异」始终保存全部字段和分组结果，文件后缀为 `.windiff.json`。
-- **跨版本核对**　两份 v1 文件仍按 118 条记录比较并导出 v1 报告。任一侧为 v2 时列出 134 条，报告标明两侧版本。v1 缺少的 16 条可用「版本未采集」筛选，不计入配置变化。另一侧的缺键、缺值或读取失败仍单独显示。
-- **成员变化**　选择目标或加入关注清单后，重读会比较同一范围内已覆盖的原始成员。即使任务组仍显示「部分启用」，成员变化也会阻止保存目标方案及预览备份。展开设置可查看变化的字段。核对后移除原目标，再按需要重新选择。外部对照不参与这项检查。
+- **跨版本核对**　支持 v1（118 条）、v2（134 条）和 v3（148 条）。报告按双方较新的版本导出，v2 起标明两侧版本。可用「版本未采集」筛选旧清单缺少的字段，不计入配置变化。另一侧的缺键、缺值或读取失败仍单独显示。
+- **成员变化**　选择目标或计划任务组后，重读会比较同一范围内已覆盖的原始成员。即使任务组仍显示「部分启用」或服务启动类型相同，成员或延迟标志的变化也会阻止保存方案及备份。展开设置核对后可移除原目标再选择。纯关注主题和外部对照不参与这项检查。
 
 也可在发布目录的 PowerShell 中指定新的输出文件。前两行各采集一次只读记录，第三行仅离线比较两份文件。
 
@@ -132,7 +143,7 @@ dotnet .\TayaGioc.dll --windows-fields current.winfields.json
 dotnet .\TayaGioc.dll --windows-diff before.winfields.json current.winfields.json review.windiff.json
 ```
 
-[固定清单](src/TayaGioc.Core/FieldInventory.cs)按 v2 采集，覆盖部分用户配置、19 组组合设置、9 项服务启动配置、21 个任务启用标志、粘滞键、当前电源计划 GUID、[六项机器配置](#系统配置与关注项)、壁纸、休眠与快速启动及部分策略。同名的快速启动偏好和强制策略分列。多个规则可引用同一字段。服务运行状态、任务动作和完整电源计划不在采集范围内。
+[固定清单](src/TayaGioc.Core/FieldInventory.cs)按 v3 采集，覆盖部分用户配置、19 组组合设置、10 项服务的启动类型和延迟配置、21 个任务启用标志、粘滞键、当前电源计划 GUID、[系统配置与两级策略](#系统配置与关注项)、壁纸、休眠与快速启动。同名的快速启动偏好和强制策略分列。多个规则可引用同一字段。字段文件不含服务控制管理器的即时读数、任务动作或完整电源计划。
 
 [记录格式](src/TayaGioc.Core/FieldSnapshot.cs)上限 512 KiB，注册表值最多读取 1024 字节。分开保存键不存在、值不存在、DWORD、QWORD、字符串、二进制和无法读取的原因。差异文件按规则与作用域汇总。遇到环境不同、未能读取、策略值存在、合并视图或原值变化时提示复核。即使全部相同也不能证明设备和账户身份，不能据此判断修改者或自动恢复。文件含用户偏好和配置，请妥善保管。
 

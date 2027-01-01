@@ -129,12 +129,18 @@ internal static class FieldReviewTests
     private static void Versions(FieldSnapshot legacy, Action<bool, string> check, Action<Action, string> reject)
     {
         // Pin the public manifest of field IDs, without persisting any readings.
-        var ids = string.Join('\n', FieldInventory.ForVersion(1).Select(f => f.Id).Order(StringComparer.Ordinal));
-        check(Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(ids))) ==
-            "477FBD9B447D8EC65E9D7B834D7C1BD2F2478BD9A4892A869DE3A0FDE1B12146", "Preserve v1 field identities");
+        void Manifest(int version, string expected)
+        {
+            var ids = string.Join('\n', FieldInventory.ForVersion(version).Select(f => f.Id).Order(StringComparer.Ordinal));
+            check(Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(ids))) == expected,
+                $"Preserve v{version} field identities");
+        }
+        Manifest(1, "477FBD9B447D8EC65E9D7B834D7C1BD2F2478BD9A4892A869DE3A0FDE1B12146");
+        Manifest(2, "E05570F8112F1DE3DB5932395542B33A2315DAC930172FED931B1D550337D6BA");
+        Manifest(3, "7E20BF645BD01DB8ABBB4624CBBE308FA8F823B7E9F4838E5A4252A0A2C7370C");
         var fields = FieldInventory.ForVersion(2);
         var additions = fields.Skip(legacy.Fields.Length).ToArray();
-        check(fields == FieldInventory.Latest && fields.Take(118).SequenceEqual(FieldInventory.All) &&
+        check(fields.Take(118).SequenceEqual(FieldInventory.All) &&
             additions.Length == 16 && additions.All(f => f.Source == FieldSource.Registry64 &&
                 f.Scope == (f.Rule == "D016" ? "Current" : "System")), "v2 fixed registry scope");
         var expanded = legacy with
@@ -179,7 +185,8 @@ internal static class FieldReviewTests
             report.GetProperty("groups").EnumerateArray().Sum(g => g.GetProperty("unknown").GetInt32()) == additions.Length,
             "Report identifies both manifests, counts only version gaps as unknown here");
 
-        reject(() => (expanded with { Version = 3 }).Encode(), "Unknown manifest version");
+        ServiceAndPolicyFields(legacy, expanded, check, reject);
+        reject(() => (expanded with { Version = 4 }).Encode(), "Unknown manifest version");
         reject(() => (expanded with { Version = 1 }).Encode(), "Reject extra v1 rows");
         reject(() => (legacy with { Version = 2 }).Encode(), "Reject missing v2 rows");
         var field = additions[0];
@@ -191,5 +198,60 @@ internal static class FieldReviewTests
         reject(() => FieldSnapshot.Decode(Encoding.UTF8.GetBytes(forged)), "A version gap cannot be supplied as a reading");
         copy.Fields[index] = new("unknown", FieldKind.MissingKey);
         reject(() => legacy.Compare(copy), "Cannot hide a missing v2 identity through cross-version comparison");
+    }
+
+    private static void ServiceAndPolicyFields(FieldSnapshot v1, FieldSnapshot v2, Action<bool, string> check,
+        Action<Action, string> reject)
+    {
+        var fields = FieldInventory.ForVersion(3);
+        var additions = fields.Skip(v2.Fields.Length).ToArray();
+        check(fields == FieldInventory.Latest && fields.Take(134).SequenceEqual(FieldInventory.ForVersion(2)) &&
+            additions.Length == 14 && additions.Single(f => f.Source == FieldSource.ServiceStart) is
+                { Rule: "B062", Path: "DiagTrack", Scope: "System", Name: "Start" }, "v3 extends the v2 manifest");
+        check(FieldInventory.Services.Count == 10 && FieldInventory.Delayed.Count == 10 &&
+            FieldInventory.Services.All(service => FieldInventory.Delayed.Any(field =>
+                field.Rule == service.Rule && field.Scope == "System" && field.Name == "DelayedAutoStart" &&
+                field.Path == @"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\" + service.Path &&
+                field.Source == FieldSource.Registry64 && !field.Policy)), "One delay flag per service, no runtime state");
+        check(FieldInventory.AdditionalPolicies.Count == 3 && FieldInventory.AdditionalPolicies.All(f => f.Policy &&
+            f.Source == FieldSource.Registry64 && (f.Rule, f.Scope) is ("D004", "Current" or "System") or ("B064", "Current")),
+            "Current and machine policy fields do not sample a default profile");
+
+        var v3 = v2 with
+        {
+            Version = 3, Fields = [.. v2.Fields, .. additions.Select(f => new FieldReading(f.Id, FieldKind.Dword, "1"))]
+        };
+        var copy = FieldSnapshot.Decode(v3.Encode());
+        Array.Reverse(copy.Fields);
+        var rows = FieldReview.Inspect(copy);
+        check(rows.Length == 148 && rows.SequenceEqual(FieldReview.Inspect(v3)) &&
+            rows.DistinctBy(r => (r.Id, r.Scope, r.Field)).Count() == 148 &&
+            rows.Single(r => r.Id == "B062" && r.Field == "DelayedAutoStart").Detail.Contains(@"Services\DiagTrack\") &&
+            rows.Count(r => r.Id is "B064" or "D004" && r.Policy && r.RequiresReview) == 4,
+            "Stable v3 field navigation, policy scopes and service names");
+        foreach (var older in new[] { v1, v2 })
+        foreach (var (left, right) in new[] { (older, copy), (copy, older) })
+        {
+            int gap = 148 - older.Fields.Length;
+            var review = new FieldReview(left, right);
+            check(review.Rows.Count(r => r.NotCollected && r.RequiresReview && r.Difference == FieldDifference.Unknown) == gap &&
+                review.Rows.Count(r => r.Difference == FieldDifference.Same) == older.Fields.Length,
+                $"Only shared fields determine v{left.Version}/v{right.Version} differences");
+            using var report = JsonDocument.Parse(left.DifferenceReport(right));
+            var root = report.RootElement;
+            check(root.GetProperty("version").GetInt32() == 3 &&
+                root.GetProperty("original").GetProperty("version").GetInt32() == left.Version &&
+                root.GetProperty("current").GetProperty("version").GetInt32() == right.Version &&
+                root.GetProperty("groups").EnumerateArray().Sum(g => g.GetProperty("unknown").GetInt32()) == gap,
+                $"v{left.Version}/v{right.Version} exports retain both versions and all groups");
+        }
+        reject(() => (v3 with { Version = 2 }).Encode(), "Reject extra v2 readings");
+        reject(() => (v2 with { Version = 3 }).Encode(), "Reject missing v3 readings");
+        int index = Array.FindIndex(copy.Fields, r => r.Id == FieldInventory.Delayed[0].Id);
+        copy.Fields[index] = copy.Fields[index] with { Data = "0" };
+        check(new FieldReview(v3, copy).Rows.Single(r => r.Difference == FieldDifference.Changed).Field == "DelayedAutoStart",
+            "A delay flag may change independently of the startup mode");
+        copy.Fields[index] = copy.Fields[index] with { Kind = FieldKind.Flag };
+        reject(() => v1.Compare(copy), "A runtime flag cannot replace a stored registry value");
     }
 }

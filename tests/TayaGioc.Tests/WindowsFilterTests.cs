@@ -27,7 +27,7 @@ internal static class WindowsFilterTests
             "Multiple targets do not multiply rows or invent readings");
         draft.Clear();
 
-        FieldSnapshot Fields(string value) => new(FieldSnapshot.Format, 2, sample.Captured, sample.Build, sample.Session,
+        FieldSnapshot Fields(string value) => new(FieldSnapshot.Format, FieldInventory.LatestVersion, sample.Captured, sample.Build, sample.Session,
             FieldInventory.Latest.Select(field => field.Rule is "D153" or "B019" or "B052" or "D016"
                 ? new FieldReading(field.Id, FieldKind.Dword, value)
                 : new FieldReading(field.Id, FieldKind.Unavailable, Issue: FieldIssue.QueryFailed)).ToArray());
@@ -52,6 +52,27 @@ internal static class WindowsFilterTests
         draft.Catalog.Refresh(topics, Fields("2"));
         check(Has("B019", SettingFilter.Observed) && Has("B019", SettingFilter.Pending),
             "An unrecognized DWORD is visible but still needs review");
+        var supplement = Fields("1");
+        var start = FieldInventory.Services.Single(f => f.Rule == "B062");
+        var delay = FieldInventory.Delayed.Single(f => f.Rule == "B062");
+        void SetValue(string id, string value)
+        {
+            int index = Array.FindIndex(supplement.Fields, row => row.Id == id);
+            supplement.Fields[index] = new(id, FieldKind.Dword, value);
+        }
+        SetValue(delay.Id, "1");
+        SetValue(FieldInventory.AdditionalPolicies.Single(f => f.Rule == "B064").Id, "1");
+        SetValue(FieldInventory.AdditionalPolicies.Single(f => f.Rule == "D004" && f.Scope == "System").Id, "1");
+        draft.Catalog.Refresh(topics, supplement);
+        check(!Has("B062", SettingFilter.Observed) && Has("B062", SettingFilter.Pending) &&
+            Has("B064", SettingFilter.Observed) && Has("B064", SettingFilter.Pending) &&
+            Has("D004", SettingFilter.Observed) && !Has("D004", SettingFilter.Different),
+            "Explicit policy evidence is independent, delay alone does not supply a start type");
+        SetValue(start.Id, "2");
+        draft.Catalog.Refresh(topics, supplement);
+        check(Has("B062", SettingFilter.Observed) && !Has("B062", SettingFilter.Pending) &&
+            Has("B062", SettingFilter.Checklist) && !Has("B062", SettingFilter.Editable),
+            "A diagnostic service reading cannot enable editing");
 
         var observed = WindowsCatalog.Evaluate(null, build: sample.Build);
         observed["D006/Current"] = new(RuleStatus.Matched, "占满合并");

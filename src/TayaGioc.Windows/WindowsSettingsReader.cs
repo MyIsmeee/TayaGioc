@@ -3,7 +3,8 @@ using TayaGioc.Core;
 namespace TayaGioc.Windows;
 
 public sealed record WindowsSettingsSnapshot(PreferenceSnapshot Preferences, Dictionary<string, RuleState> Catalog,
-    PowerCapabilities Power, WindowsSupplement Supplement, CatalogObservations Observations, FieldSnapshot Fields);
+    PowerCapabilities Power, WindowsSupplement Supplement, CatalogObservations Observations, FieldSnapshot Fields,
+    ServiceEvidence[] Services);
 
 public static class WindowsSettingsReader
 {
@@ -18,13 +19,14 @@ public static class WindowsSettingsReader
         var catalog = CatalogReader.Capture(session, observations);
         var fields = FieldReader.Capture(session, preferences);
         var supplement = WindowsSupplement.Read(session);
+        var services = ServiceEvidenceReader.Capture(session);
         token.ThrowIfCancellationRequested();
         var power = PowerCapabilities.Read();
         token.ThrowIfCancellationRequested();
         // The timestamp is the end of this read, not an atomic system snapshot.
         var captured = DateTimeOffset.Now;
         return new(preferences with { Captured = captured }, catalog, power, supplement, observations,
-            fields with { Captured = captured });
+            fields with { Captured = captured }, services);
     }
 }
 

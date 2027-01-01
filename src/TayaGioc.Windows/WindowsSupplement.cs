@@ -12,6 +12,8 @@ public sealed record WindowsSupplement(DwordEvidence WallpaperQuality, DwordEvid
 {
     public IReadOnlyDictionary<string, DwordEvidence> Machine { get; init; } =
         new Dictionary<string, DwordEvidence>();
+    public DwordEvidence DiagnosticUser { get; init; } = new(null, "未读取");
+    public DwordEvidence NotificationSystem { get; init; } = new(null, "未读取");
     public uint? ProductType { get; init; }
 
     [DllImport("kernel32.dll", ExactSpelling = true)]
@@ -33,11 +35,13 @@ public sealed record WindowsSupplement(DwordEvidence WallpaperQuality, DwordEvid
             ReadValue("B052", true), ReadValue("B096", true), ReadValue("B059", true))
         {
             Machine = MachineEvidence.Fields.ToDictionary(field => field.Rule, Query),
+            DiagnosticUser = Query(FieldInventory.AdditionalPolicies.Single(f => f.Rule == "B064" && f.Scope == "Current")),
+            NotificationSystem = Query(FieldInventory.AdditionalPolicies.Single(f => f.Rule == "D004" && f.Scope == "System")),
             ProductType = GetProductInfo(10, 0, 0, 0, out uint sku) && sku != 0 ? sku : null
         };
     }
 
-    private static DwordEvidence Decode(RegistryProbe field)
+    internal static DwordEvidence Decode(RegistryProbe field)
     {
         if (field.OpenError == 2) return new(null, "键不存在");
         if (field.OpenError == 0 && field.ValueError == 2) return new(null, "值不存在");
@@ -48,8 +52,10 @@ public sealed record WindowsSupplement(DwordEvidence WallpaperQuality, DwordEvid
             : new(null, "类型或长度不符");
     }
 
-    public string[] Describe(string id) => id switch
+    public string[] Describe(string id, RuleState? current = null) => id switch
     {
+        "D004" => PolicyEvidence.Notifications(current, NotificationSystem),
+        "B064" => PolicyEvidence.Diagnostics(DiagnosticUser, Machine.GetValueOrDefault(id) ?? new(null, "未读取"), ProductType),
         "D016" => [$"当前用户 · JPEGImportQuality    {WallpaperQuality.Label}"],
         "D153" => [$"快速启动偏好    {FastStartup.FastStartupLabel}    ·    强制策略    {FastStartupPolicy.FastStartupPolicyLabel}"],
         "D154" => [$"系统配置 · HibernateEnabled    {Hibernate.Label}"],

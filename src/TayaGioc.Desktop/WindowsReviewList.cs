@@ -71,7 +71,8 @@ public partial class WindowsPage
             SelectView(View.Browse, page, id, (origin, offset));
             BackToReview.Content = origin switch
             {
-                View.Restore => "‹ 返回恢复核对", View.Fields => "‹ 返回字段核对", _ => "‹ 返回我的调整"
+                View.Restore => "‹ 返回恢复核对", View.Fields => "‹ 返回字段核对",
+                View.Services => "‹ 返回服务一览", _ => "‹ 返回我的调整"
             };
         });
         WrapTitle(button, title);
@@ -88,6 +89,7 @@ public partial class WindowsPage
         _returnTo = null;
         _listOffset = target.Offset;
         _view = target.Origin;
+        if (_view == View.Services) _page = WindowsMenu.ForRule("B141");
         _selected = "";
         _expanded = null;
         if (_view == View.Search && _bookmark != null) RestoreSearch(_bookmark);

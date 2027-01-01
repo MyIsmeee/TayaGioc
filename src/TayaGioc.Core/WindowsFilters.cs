@@ -9,6 +9,8 @@ public enum SettingFilter
 
 public static class WindowsFilters
 {
+    private static readonly string DiagnosticStart = FieldInventory.Services.Single(f => f.Rule == "B062").Id;
+
     // A menu entry may have independent user, template and machine targets.
     // Compare each against its own evidence before combining its flags.
     public static SettingFilter Describe(WindowsMenu.Entry entry, PreferenceDraft draft)
@@ -33,13 +35,26 @@ public static class WindowsFilters
         bool checklist = rule.TaskGroup || rule.TopicOnly;
         SettingFilter flags = rule.Restricted ? SettingFilter.ReadOnly :
             checklist ? SettingFilter.Checklist : rule.Unverified || rule.PlanOnly ? SettingFilter.DraftOnly : 0;
-        if (rule.TopicOnly && draft.Catalog.TopicReading(id) is { } topicReading)
+        void Observe(FieldReading field)
         {
-            if (topicReading.Kind == FieldKind.Dword) flags |= SettingFilter.Observed;
-            if (topicReading.Kind != FieldKind.Dword || !uint.TryParse(topicReading.Data, out uint raw) ||
-                !MachineEvidence.IsRecognized(id, raw))
-                flags |= SettingFilter.Pending;
+            if (field.Kind == FieldKind.Dword && uint.TryParse(field.Data, out uint raw))
+            {
+                flags |= SettingFilter.Observed;
+                bool known = id switch
+                {
+                    "D004" => raw <= 1,
+                    "B062" => raw is 2 or 3 or 4,
+                    _ => MachineEvidence.IsRecognized(id, raw)
+                };
+                if (known) return;
+            }
+            flags |= SettingFilter.Pending;
         }
+        if (rule.TopicOnly || id == "D004")
+            foreach (var field in draft.Catalog.Readings(id, "System"))
+                if (id != "B062" || field.Id == DiagnosticStart) Observe(field);
+        if (id == "B064")
+            foreach (var field in draft.Catalog.Readings(id, "Current")) Observe(field);
         bool applicable = false;
         foreach (string scope in rule.Scopes)
         {

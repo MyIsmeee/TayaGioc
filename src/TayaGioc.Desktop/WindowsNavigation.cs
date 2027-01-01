@@ -31,7 +31,7 @@ public partial class WindowsPage
     }
 
     private void UpdateSectionTitle() =>
-        SectionName.Visibility = CompactNav.Visibility == Visibility.Visible && _view is View.Preview or View.Restore or View.Fields
+        SectionName.Visibility = CompactNav.Visibility == Visibility.Visible && _view is View.Preview or View.Restore or View.Fields or View.Services
             ? Visibility.Collapsed : Visibility.Visible;
 
     private void BuildNavigation()
@@ -60,7 +60,7 @@ public partial class WindowsPage
                 "更新与维护" => "\uE895", _ => "\uE71D"
             };
             Link(key, icon, () => SelectView(View.Browse, _lastPage[key]),
-                () => _view == View.Browse && _page.Area == key, area.Sum(p => p.Count));
+                () => _view is View.Browse or View.Services && _page.Area == key, area.Sum(p => p.Count));
             foreach (var page in area)
             {
                 var tab = ActionButton("", () => SelectView(View.Browse, page));
@@ -230,7 +230,10 @@ public partial class WindowsPage
             {
                 var rule = WindowsCatalog.Rules[entry.Id];
                 var scopes = rule.Scopes.Where(s => s != "Default").ToArray();
-                current = Text(MachineTopics.ContainsKey(rule.Id) ? "系统 · " + MachineLabel(rule.Id) :
+                current = Text(rule.Id == "B064" ? $"用户  {DiagnosticUserLabel}\n系统  {MachineLabel(rule.Id)}" :
+                    rule.Id == "D004" ? $"用户  {StateFor(rule, "Current")}\n系统  {NotificationSystemLabel}" :
+                    IsServiceTopic(rule.Id) ? ServiceTopicLabel(rule.Id) :
+                    MachineTopics.ContainsKey(rule.Id) ? "系统 · " + MachineLabel(rule.Id) :
                     scopes.Length == 1 ? StateFor(rule, scopes[0]) :
                     string.Join("\n", scopes.Select(s => WindowsCatalog.ScopeName(s) + "  " + StateFor(rule, s))));
                 var label = GoalLabel(rule);

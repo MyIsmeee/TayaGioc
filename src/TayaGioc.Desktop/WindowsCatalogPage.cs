@@ -15,6 +15,15 @@ public partial class WindowsPage
     private string MachineLabel(string id) => _live && _supplement?.Machine.GetValueOrDefault(id) is { } value
         ? MachineEvidence.Label(id, value, _supplement.ProductType) : "离线";
 
+    private string DiagnosticUserLabel => _live && _supplement != null
+        ? MachineEvidence.Label("B064", _supplement.DiagnosticUser, _supplement.ProductType) : "离线";
+
+    private string NotificationSystemLabel => _supplement?.NotificationSystem switch
+    {
+        null => "离线", { Value: 1 } => "隐藏", { Value: 0 } => "显示",
+        { Value: null, Reason: "键不存在" or "值不存在" } => "未配置", _ => "待核对"
+    };
+
     private string StateFor(CatalogRule rule, string scope)
     {
         var state = Draft.Catalog.Get(rule.Id, scope);
@@ -23,6 +32,14 @@ public partial class WindowsPage
     }
 
     private static bool Pending(string goal) => goal is not ("保持" or "核对" or "只读" or "不适用");
+
+    private static bool ShowsScope(CatalogRule rule, string scope) => rule.Id switch
+    {
+        "D004" => true, // User goal, template and read-only system evidence.
+        "B064" => scope is "Current" or "System",
+        _ when MachineTopics.ContainsKey(rule.Id) || IsServiceTopic(rule.Id) => scope == "System",
+        _ => rule.Scopes.Contains(scope)
+    };
 
     private string GoalLabel(CatalogRule rule)
     {
@@ -39,8 +56,7 @@ public partial class WindowsPage
     private void RenderCatalog()
     {
         var scopes = new[] { "Current", "Default", "System" }
-            .Where(scope => _page.Rules.Any(r => MachineTopics.ContainsKey(r.Id)
-                ? scope == "System" : r.Scopes.Contains(scope))).ToArray();
+            .Where(scope => _page.Rules.Any(r => ShowsScope(r, scope))).ToArray();
         var editors = _page.Rules.Select(rule => (Rule: rule, Choices: QuickChoices(rule))).ToArray();
         bool inline = editors.Any(editor => editor.Choices.Length != 0);
         bool hasMachineTopics = _page.Rules.Any(r => MachineTopics.ContainsKey(r.Id));
@@ -70,11 +86,28 @@ public partial class WindowsPage
             AutomationProperties.SetName(title, rule.Title);
             TextBlock State(string scope)
             {
+                if (rule.Id == "D004" && scope == "System")
+                {
+                    var policy = Text(NotificationSystemLabel, _supplement?.NotificationSystem.Value == null ? "Quiet" : "Blue");
+                    policy.ToolTip = "系统字段 · DisableNotificationCenter\n" +
+                        (_supplement?.NotificationSystem.Label ?? "离线") + "    ·    仅作核对，不推断策略优先级";
+                    return policy;
+                }
+                if (IsServiceTopic(rule.Id))
+                {
+                    if (scope != "System") return Text("—", "Quiet");
+                    var summary = Text(ServiceTopicLabel(rule.Id), _live ? "Blue" : "Quiet");
+                    summary.TextWrapping = TextWrapping.Wrap;
+                    summary.ToolTip = rule.Id == "B062" ? "DiagTrack · 启动类型和服务控制管理器报告的状态" : "查看已收录服务的启动与运行状态";
+                    return summary;
+                }
                 if (MachineTopics.TryGetValue(rule.Id, out var field))
                 {
-                    if (scope != field.Scope) return Text("—", "Quiet");
-                    var value = _supplement?.Machine.GetValueOrDefault(rule.Id);
-                    var machine = Text(MachineLabel(rule.Id), value?.Value == null ? "Quiet" : "Blue");
+                    bool user = rule.Id == "B064" && scope == "Current";
+                    if (user) field = FieldInventory.AdditionalPolicies.Single(f => f.Rule == rule.Id);
+                    else if (scope != field.Scope) return Text("—", "Quiet");
+                    var value = user ? _supplement?.DiagnosticUser : _supplement?.Machine.GetValueOrDefault(rule.Id);
+                    var machine = Text(user ? DiagnosticUserLabel : MachineLabel(rule.Id), value?.Value == null ? "Quiet" : "Blue");
                     machine.TextWrapping = TextWrapping.Wrap;
                     machine.ToolTip = field.Name;
                     machine.ToolTipOpening += (_, _) =>
@@ -82,7 +115,7 @@ public partial class WindowsPage
                         var details = CatalogDetails.Inspect(rule, "Current", Draft, _observations);
                         machine.ToolTip = new TextBlock
                         {
-                            Text = $"{field.Label}\n{value?.Label ?? "离线"}    ·    仅核对保存的系统配置\n" +
+                            Text = $"{field.Label}\n{value?.Label ?? "离线"}    ·    仅核对保存的配置\n" +
                                 $"{details.Guidance}\n{details.Activation.Summary}",
                             MaxWidth = 510, TextWrapping = TextWrapping.Wrap
                         };
@@ -150,11 +183,12 @@ public partial class WindowsPage
     {
         string scope = rule.Scopes[0];
         var editor = new StackPanel { Orientation = Orientation.Horizontal };
+        List<Button> options = [];
         bool checklist = rule.TopicOnly || rule.TaskGroup;
         void RefreshChoices()
         {
             var target = Draft.Catalog.Target(rule.Id, scope);
-            foreach (Button button in editor.Children)
+            foreach (var button in options)
             {
                 var option = (string?)button.Tag;
                 string caption = checklist ? target == null ? "加入核对" : "移除关注" : option ?? "保持";
@@ -179,7 +213,15 @@ public partial class WindowsPage
             button.IsEnabled = option == null || option != Draft.Catalog.Get(rule.Id, scope).Value;
             button.ToolTip = button.IsEnabled ? "只调整预览目标，点击设置名查看详情" : "与当前值相同";
             ToolTipService.SetShowOnDisabled(button, true);
+            options.Add(button);
             editor.Children.Add(button);
+        }
+        if (rule.Id == "B141")
+        {
+            var overview = ActionButton("服务一览", OpenServices);
+            overview.Width = 80;
+            overview.Margin = new Thickness(0, 0, 4, 0);
+            editor.Children.Insert(0, overview);
         }
         RefreshChoices();
         return editor;
@@ -198,7 +240,9 @@ public partial class WindowsPage
             Margin = new Thickness(0, 0, 0, 6) };
         box.SetResourceReference(BackgroundProperty, "InputSurface");
         var machine = MachineTopics.GetValueOrDefault(rule.Id);
-        var kind = machine != null ? "机器配置 · 仅核对" : rule.Id == "B135" ? "会话查询" : rule.Restricted ? "只读说明" : rule.TaskGroup ? "计划任务" :
+        var service = FieldInventory.Services.SingleOrDefault(s => s.Rule == rule.Id);
+        var kind = IsServiceTopic(rule.Id) ? "服务状态 · 仅核对" : rule.Id == "B064" ? "两级策略 · 仅核对" :
+            machine != null ? "机器配置 · 仅核对" : rule.Id == "B135" ? "会话查询" : rule.Restricted ? "只读说明" : rule.TaskGroup ? "计划任务" :
             rule.TopicOnly ? "核对清单" : rule.Unverified ? "目标待核实" : rule.PlanOnly ? "离线草案" : "配置核对";
         var heading = new DockPanel();
         if (HasFields(rule.Id))
@@ -208,6 +252,14 @@ public partial class WindowsPage
             inspect.ToolTip = "在逐字段核对中查看本项全部成员";
             DockPanel.SetDock(inspect, Dock.Right);
             heading.Children.Add(inspect);
+        }
+        if ((rule.Id == "B141" || service != null) && _returnTo?.Origin != View.Services)
+        {
+            var overview = ActionButton("服务一览", OpenServices);
+            overview.Height = 24;
+            overview.Margin = new Thickness(0, 0, 5, 0);
+            DockPanel.SetDock(overview, Dock.Right);
+            heading.Children.Add(overview);
         }
         heading.Children.Add(Text($"{rule.Id}    ·    {kind}", "Blue", 12));
         panel.Children.Add(heading);
@@ -219,9 +271,16 @@ public partial class WindowsPage
             text.LineHeight = 19;
             panel.Children.Add(text);
         }
+        if (service != null)
+        {
+            if (_services.FirstOrDefault(s => s.Rule == rule.Id) is { } status)
+                foreach (var line in status.Describe()) Info(line, "Blue");
+            else Info($"服务    {service.Path}    ·    离线未读取", "Blue");
+        }
         if (_live && _supplement != null)
-            foreach (var line in _supplement.Describe(rule.Id)) Info(line, "Blue");
-        else if (machine != null) Info($"系统字段    {machine.Name}    ·    离线未读取", "Blue");
+            foreach (var line in _supplement.Describe(rule.Id, Draft.Catalog.Get(rule.Id, rule.Scopes[0]))) Info(line, "Blue");
+        else if (machine != null)
+            Info($"{(rule.Id == "B064" ? "用户与系统" : "系统")}字段    {machine.Name}    ·    离线未读取", "Blue");
         if (rule.Note != null) Info(rule.Note, "Ink");
         var guidance = CatalogDetails.Inspect(rule, rule.Scopes[0], Draft, _observations).Guidance;
         if (!string.IsNullOrEmpty(guidance)) Info(guidance);
@@ -260,14 +319,14 @@ public partial class WindowsPage
                 if (!_live || _observations == null) Info("任务    " + string.Join("、", rule.TaskNames));
             }
             else if (rule.Id == "B135") Info("核对字段    SPI_GETSTICKYKEYS · SKF_STICKYKEYSON");
-            else if (machine != null) Info("加入核对只保存关注标记，不设定系统目标。");
+            else if (machine != null || IsServiceTopic(rule.Id)) Info("加入核对只保存关注标记，不设定系统目标。");
             else if (rule.TopicOnly) Info("当前只收录优化主题。加入核对会保存关注项，不代表已读取设置或支持执行。");
             else if (rule.Unverified)
             {
                 if (!_live || _supplement == null) Info("待核对字段    " + string.Join("、", rule.Fields), "Thermal");
             }
             else if (rule.PlanOnly) Info("当前用户目标仅作预览，不能作为恢复原值。", "Thermal");
-            else
+            else if (rule.Id != "D004")
             {
                 Info("读数仅表示配置条件匹配，不保证当前系统实际生效。未配置不等于关闭。");
                 if (rule.Fields.Length > 0) Info("核对字段    " + string.Join("、", rule.Fields.Take(4)));
@@ -336,6 +395,9 @@ public partial class WindowsPage
         PageScroll.UpdateLayout();
         var y = box.TranslatePoint(new Point(), PageScroll).Y;
         if (y < 40 || y + box.ActualHeight > PageScroll.ViewportHeight)
-            PageScroll.ScrollToVerticalOffset(Math.Max(0, PageScroll.VerticalOffset + y - 68));
+        {
+            double context = Math.Clamp(PageScroll.ViewportHeight - box.ActualHeight - 6, 36, 68);
+            PageScroll.ScrollToVerticalOffset(Math.Max(0, PageScroll.VerticalOffset + y - context));
+        }
     }
 }

@@ -75,6 +75,32 @@ internal static class FieldSessionTests
         check(!draft.HasConflict && expanded.Compare(updated).Single(c => c.Id == policy.Id) is
             { Difference: FieldDifference.Changed, Policy: true, RequiresReview: true }, "v2 policy change and return to baseline");
 
+        FieldSnapshot WithServices(bool change) => expanded with
+        {
+            Version = 3,
+            Fields = [.. FieldInventory.ForVersion(3).Select(f => f.Rule switch
+            {
+                "B011" when f.Name == "Start" => new FieldReading(f.Id, FieldKind.Dword, "2"),
+                "B011" or "B064" or "D004" => new FieldReading(f.Id, FieldKind.Dword, change ? "1" : "0"),
+                _ => new FieldReading(f.Id, FieldKind.Unavailable, Issue: FieldIssue.QueryFailed)
+            })]
+        };
+        var latest = WithServices(false);
+        draft.Clear();
+        var services = new Dictionary<string, RuleState>(catalog) { ["B011/System"] = new(RuleStatus.Matched, "自动") };
+        draft.Catalog.Refresh(services, latest);
+        draft.Catalog.Select("B011", "System", "手动");
+        draft.Catalog.Select("B064", "Current", "加入核对");
+        draft.Catalog.Select("D004", "Default", "隐藏");
+        draft.Catalog.Refresh(services, WithServices(true));
+        check(draft.Catalog.Conflict("B011", "System") &&
+            draft.Catalog.ChangedOriginals("B011", "System").Single().Id == FieldInventory.Delayed.Single(f => f.Rule == "B011").Id,
+            "A changed delay setting blocks the selected service even with the same Start value");
+        check(!draft.Catalog.Conflict("B064", "Current") && !draft.Catalog.Conflict("D004", "Default"),
+            "User and system policies cannot change a bookmark or a new-user template");
+        draft.Catalog.Refresh(services, latest);
+        check(!draft.HasConflict, "Restoring service delay clears the conflict");
+
         var dir = Directory.CreateTempSubdirectory("TayaGioc-FieldSession-");
         string a = Path.Combine(dir.FullName, "a.winfields.json"), b = Path.Combine(dir.FullName, "b.winfields.json");
         try
@@ -104,6 +130,11 @@ internal static class FieldSessionTests
             check(mixed.Rows.Length == 118 && switched.Rows.Count(r => r.NotCollected) == 16 &&
                 switched.Export(true, false).SequenceEqual(before.DifferenceReport(expanded)) &&
                 switched.Clear().Rows.Length == 134, "Switch v1 files to v2 live without borrowing unavailable readings");
+            File.WriteAllBytes(b, expanded.Encode());
+            var servicesSession = pair.WithLive(latest).Open(b, false, default);
+            check(servicesSession.Rows.Count(r => r.NotCollected) == 14 &&
+                servicesSession.Export(true, false).SequenceEqual(expanded.DifferenceReport(latest)) &&
+                servicesSession.Clear().Rows.Length == 148, "Replacing the v1 pair exposes v2 versus v3 live");
             File.WriteAllText(b, "{}");
             reject(() => session.Open(b, true, default), "Invalid reference rejected");
             check(session.Right == pair.Reference && session.Original == pair.Original, "Failed load preserves both files");

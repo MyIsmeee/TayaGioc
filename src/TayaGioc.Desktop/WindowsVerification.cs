@@ -18,11 +18,12 @@ public partial class MainWindow
         {
             draw(name, compact);
             page.VerifyVisibleRows(name);
-            if (name == "windows-fields-compare")
+            if (name is "windows-fields-compare" or "windows-services-live")
             {
                 PreviewAppearance("light", true, hide: true);
-                draw("windows-fields-light", true);
-                page.VerifyVisibleRows("windows-fields-light");
+                string light = name == "windows-fields-compare" ? "windows-fields-light" : "windows-services-light";
+                draw(light, true);
+                page.VerifyVisibleRows(light);
                 PreviewAppearance("dark", false);
             }
             if (name == "windows-profile-compare")
@@ -201,6 +202,7 @@ public partial class WindowsPage
                 throw new InvalidDataException("返回分类时未定位上次子组。");
         }
         if (!live) VerifyFilters(draw);
+        VerifyServices(live, draw);
         LocateRule(WindowsCatalog.Rules["D006"]);
         draw(prefix + "choices", true);
         LocateRule(WindowsCatalog.Rules["D001"]);
@@ -250,7 +252,7 @@ public partial class WindowsPage
             draw("windows-live-sticky-keys", true);
             LocateRule(WindowsCatalog.Rules["B057"]);
             draw("windows-live-cli-preference", true);
-            foreach (var id in new[] { "B053", "B060", "B052", "B096", "B059", "D016", "D154", "B077", "D031" })
+            foreach (var id in new[] { "B053", "B060", "B052", "B096", "B059", "D016", "D154", "B077", "D031", "D004" })
             {
                 LocateRule(WindowsCatalog.Rules[id]);
                 draw("windows-live-" + id, true);
@@ -262,7 +264,10 @@ public partial class WindowsPage
                 await File.WriteAllTextAsync(Path.Combine(folder, "windows-power.json"),
                     System.Text.Json.JsonSerializer.Serialize(_powerSupport));
                 await File.WriteAllTextAsync(Path.Combine(folder, "windows-evidence.json"),
-                    System.Text.Json.JsonSerializer.Serialize(new { Supplement = _supplement, Observations = _observations }));
+                    System.Text.Json.JsonSerializer.Serialize(new
+                    {
+                        Supplement = _supplement, Observations = _observations, Services = _services
+                    }));
                 await File.WriteAllTextAsync(Path.Combine(folder, "catalog.json"),
                     System.Text.Json.JsonSerializer.Serialize(Draft.Catalog.Values,
                         new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
@@ -296,6 +301,61 @@ public partial class WindowsPage
             _archive = null;
         }
         SelectView(View.Browse, WindowsMenu.Pages[0]);
+    }
+
+    private void VerifyServices(bool live, Action<string, bool> draw)
+    {
+        static void Tap(UIElement button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var inventory = FieldInventory.Services;
+        if (live ? !_services.Select(s => (s.Rule, s.Name)).SequenceEqual(inventory.Select(f => (f.Rule, f.Path)))
+            : _services.Length != 0)
+            throw new InvalidDataException("服务核对清单或数据源错误。");
+        int targets = Draft.Count;
+        SelectView(View.Browse, WindowsMenu.ForRule("B141"));
+        PageScroll.UpdateLayout();
+        PageScroll.ScrollToBottom();
+        draw(live ? "windows-services-entry" : "windows-services-entry-offline", true);
+        var shortcut = Rows.Children.OfType<Border>().Select(r => r.Child).OfType<Grid>()
+            .SelectMany(g => g.Children.OfType<StackPanel>()).SelectMany(p => p.Children.OfType<Button>())
+            .Single(b => b.Content as string == "服务一览");
+        Tap(shortcut);
+        if (_view != View.Services) throw new InvalidDataException("服务一览入口未打开清单。");
+        Tap(Reset);
+        _search.Text = "服务一览";
+        Locate(Matches().Single());
+        var buttons = Rows.Children.OfType<Border>().Select(b => b.Child).OfType<StackPanel>()
+            .Single().Children.OfType<DockPanel>().Single().Children.OfType<Button>();
+        Tap(buttons.Single(b => b.Content as string == "服务一览"));
+        if (_view != View.Services || ReviewList.Items.Count != inventory.Count)
+            throw new InvalidDataException("没有显示完整服务清单。");
+        draw(live ? "windows-services-live" : "windows-services-offline", false);
+        if (live)
+        {
+            foreach (var (kind, _, match) in ServiceFilters.Reverse())
+            {
+                var button = ComparisonFilters.Children.OfType<Button>().Single(b => Equals(b.Tag, kind));
+                int count = _services.Count(match);
+                if (button.IsEnabled != (count > 0)) throw new InvalidDataException("服务筛选可用性错误。");
+                if (!button.IsEnabled) continue;
+                Tap(button);
+                if (ReviewList.Items.Count != count) throw new InvalidDataException("服务筛选数量错误。");
+                if (kind == ServiceFilter.Running) draw("windows-services-running", true);
+            }
+        }
+        draw(live ? "windows-services-compact" : "windows-services-offline-compact", true);
+        ReviewScroll!.SetVerticalOffset(inventory.Count - 1);
+        ReviewList.UpdateLayout();
+        double offset = ReviewScroll.VerticalOffset;
+        Tap(ReviewRow(inventory.Count - 1).Children[0]);
+        if (_expanded != "B062") throw new InvalidDataException("服务清单末行定位错误。");
+        draw(live ? "windows-service-diagtrack" : "windows-service-offline", true);
+        Tap(BackToReview);
+        ReviewList.UpdateLayout();
+        if (_view != View.Services || ReviewScroll!.VerticalOffset != offset)
+            throw new InvalidDataException("服务清单未恢复位置。");
+        Tap(Reset);
+        if (_view != View.Browse || _expanded != "B141" || Draft.Count != targets)
+            throw new InvalidDataException("返回服务管理时改变了目标或导航位置。");
     }
 
     private void VerifyFilters(Action<string, bool> draw)

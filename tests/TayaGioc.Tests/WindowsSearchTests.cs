@@ -17,6 +17,11 @@ internal static class WindowsSearchTests
             WindowsMenu.Search("B106 游戏").Length == 0, "All search terms must match the same setting");
 
         var sample = PreferenceSample.Create();
+        foreach (var field in FieldInventory.Services)
+            check(WindowsMenu.Search(field.Path).Any(entry => entry.Id == field.Rule),
+                $"Service name lookup for {field.Rule}");
+        check(WindowsMenu.Search("DiagTrack") is [{ Id: "B062" }] &&
+            WindowsMenu.Search("DelayedAutoStart").Length == 10, "Find each service once across configuration fields");
         foreach (var field in MachineEvidence.Fields.Concat(FieldInventory.Supplement))
             check(WindowsMenu.Search(field.Name).Any(entry => entry.Id == field.Rule),
                 $"Supplemental field search for {field.Rule}");

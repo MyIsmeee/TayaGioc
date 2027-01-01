@@ -8,7 +8,7 @@ namespace TayaGioc.Desktop;
 
 public partial class WindowsPage : UserControl
 {
-    private enum View { Browse, Preview, Restore, Fields, Search }
+    private enum View { Browse, Preview, Restore, Fields, Search, Services }
     private SettingsPage _page = WindowsMenu.Pages[0];
     private View _view;
     private readonly bool _live;
@@ -140,6 +140,7 @@ public partial class WindowsPage : UserControl
         if (_draft != null)
         {
             if (_view == View.Search) RenderMatches();
+            else if (_view == View.Services) RenderServices();
             else if (_view == View.Fields) RenderFieldReview();
             else if (_view == View.Restore) RenderRecovery();
             else if (_view == View.Preview && _comparison != null) RenderComparison(_comparison);
@@ -194,6 +195,7 @@ public partial class WindowsPage : UserControl
         SectionName.Text = _view switch
         {
             View.Search => "查找设置", View.Preview => "我的调整", View.Restore or View.Fields => "恢复核对",
+            View.Services => "服务一览",
             _ => _page.Path
         };
         Summary.Text = _stale ? "上次读数 · 请重读后再保存" : _invalid ? "请修正鼠标参数或点「保持」" :

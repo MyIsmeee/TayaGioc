@@ -40,14 +40,21 @@ public partial class WindowsPage
         foreach (var field in FieldInventory.Latest)
         {
             var reading = map[field.Id];
-            if (MachineTopics.ContainsKey(field.Rule))
+            var service = _services.FirstOrDefault(s => s.Rule == field.Rule);
+            var evidence = (field.Rule, field.Scope) switch
             {
-                var evidence = _supplement.Machine[field.Rule];
+                ("B064", "Current") => _supplement.DiagnosticUser,
+                ("D004", "System") => _supplement.NotificationSystem,
+                _ when service != null => field.Source == FieldSource.ServiceStart ? service.Start : service.Delayed,
+                _ => _supplement.Machine.GetValueOrDefault(field.Rule)
+            };
+            if (evidence != null)
+            {
                 if (evidence.Value?.ToString(System.Globalization.CultureInfo.InvariantCulture) !=
                     (reading.Kind == FieldKind.Dword ? reading.Data : null) ||
                     reading.Kind == FieldKind.MissingKey && evidence.Reason != "键不存在" ||
                     reading.Kind == FieldKind.MissingValue && evidence.Reason != "值不存在")
-                    throw new InvalidDataException($"{field.Rule} 的机器配置与字段记录不一致。");
+                    throw new InvalidDataException($"{field.Rule} 的配置与字段记录不一致。");
             }
             if (field.Source == FieldSource.ActiveScheme && reading.Data != Data.Get(field.Rule).Current?.Scheme?.ToString("D"))
                 throw new InvalidDataException("活动计划证据不一致。");
@@ -124,6 +131,14 @@ public partial class WindowsPage
                 draw("windows-fields-startup", true);
                 if (ReviewList.Items.Count != 2 || _fields.Rows.Count(r => r.Id == "D153" && r.Policy) != 1)
                     throw new InvalidDataException("快速启动偏好与策略未分列。");
+                foreach (string id in new[] { "B062", "D004", "B064" })
+                {
+                    LocateRule(WindowsCatalog.Rules[id]);
+                    InspectRule(id);
+                    if (_fieldRule != id || ReviewList.Items.Count != 2)
+                        throw new InvalidDataException($"{id} 字段未完整列出。");
+                    draw("windows-fields-" + id, true);
+                }
                 return;
             }
             if (SaveFields.Visibility != Visibility.Collapsed || CompareFields.IsEnabled || _fields.Live != null)

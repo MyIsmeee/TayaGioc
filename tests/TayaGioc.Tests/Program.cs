@@ -65,6 +65,8 @@ FieldSnapshotTests.Run(Check, Reject);
 FieldReviewTests.Run(Check, Reject);
 FieldSessionTests.Run(Check, Reject);
 WindowsEvidenceTests.Run(Check);
+ServiceEvidenceTests.Run(Check);
+PolicyEvidenceTests.Run(Check);
 Console.WriteLine($"Windows preference checks passed: {checks - beforePreferences}");
 
 var beforeWhea = checks;

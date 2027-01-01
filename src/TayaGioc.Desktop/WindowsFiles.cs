@@ -69,6 +69,7 @@ public partial class WindowsPage
         Draft.Catalog.Refresh(read.Catalog, read.Fields);
         _powerSupport = read.Power;
         _supplement = read.Supplement;
+        _services = read.Services;
         _observations = read.Observations;
         _fields = fields;
         _stale = false;

@@ -47,14 +47,31 @@ public static class FieldInventory
         new("B059", "System", FieldSource.Registry64, @"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\VisualStudio\SQM", "OptIn")
     ]);
 
-    public const int LatestVersion = 2;
-    public static IReadOnlyList<FieldLocator> Latest { get; } = Array.AsReadOnly<FieldLocator>(
+    private static readonly IReadOnlyList<FieldLocator> Version2 = Array.AsReadOnly<FieldLocator>(
         [.. All, .. Supplement, .. MachineEvidence.Fields, .. RegistryFields(["D122", "D123", "D126"]).Distinct()]);
+
+    private static readonly FieldLocator DiagTrack = new("B062", "System", FieldSource.ServiceStart, "DiagTrack", "Start");
+    public static IReadOnlyList<FieldLocator> Services { get; } = Array.AsReadOnly<FieldLocator>(
+        [.. All.Where(f => f.Source == FieldSource.ServiceStart), DiagTrack]);
+    public static IReadOnlyList<FieldLocator> Delayed { get; } = Array.AsReadOnly(Services.Select(f =>
+        new FieldLocator(f.Rule, f.Scope, FieldSource.Registry64,
+            @"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\" + f.Path, "DelayedAutoStart")).ToArray());
+    public static IReadOnlyList<FieldLocator> AdditionalPolicies { get; } = Array.AsReadOnly<FieldLocator>(
+    [
+        RegistryFields(["D004"]).Single(f => f.Scope == "Current"),
+        new("D004", "System", FieldSource.Registry64, @"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\Explorer", "DisableNotificationCenter"),
+        new("B064", "Current", FieldSource.Registry64, @"HKEY_CURRENT_USER\SOFTWARE\Policies\Microsoft\Windows\DataCollection", "AllowTelemetry")
+    ]);
+
+    public const int LatestVersion = 3;
+    public static IReadOnlyList<FieldLocator> Latest { get; } = Array.AsReadOnly<FieldLocator>(
+        [.. Version2, DiagTrack, .. Delayed, .. AdditionalPolicies]);
 
     public static IReadOnlyList<FieldLocator> ForVersion(int version) => version switch
     {
         1 => All,
-        2 => Latest,
+        2 => Version2,
+        3 => Latest,
         _ => throw new InvalidDataException("不支持此字段记录版本。")
     };
 

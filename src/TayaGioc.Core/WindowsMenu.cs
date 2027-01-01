@@ -103,6 +103,7 @@ public static class WindowsMenu
         var aliases = WindowsCatalog.Rules.Values.Where(r => r.Alias != null).ToLookup(r => r.Alias);
         var evidence = FieldInventory.Latest.Where(f => f.Source == FieldSource.Registry64)
             .ToLookup(f => f.Rule, f => f.Name);
+        var services = FieldInventory.Services.ToLookup(f => f.Rule, f => f.Path);
         foreach (var page in Pages)
         {
             Indexed Item(string id, string name, string[] fields) =>
@@ -111,8 +112,13 @@ public static class WindowsMenu
             foreach (var rule in page.Preferences)
                 yield return Item(rule.Id, rule.Name, [rule.Source, rule.Scope, rule.Impact, .. rule.Fields]);
             foreach (var rule in page.Rules)
-                yield return Item(rule.Id, rule.Title, [.. rule.Fields, .. rule.TaskNames, .. evidence[rule.Id].Except(rule.Fields),
-                    rule.Id switch { "D036" => "快速访问", "B057" => ".NET 使用情况数据", _ => "" }]);
+                yield return Item(rule.Id, rule.Title, [.. rule.Fields, .. rule.TaskNames, .. services[rule.Id],
+                    .. evidence[rule.Id].Except(rule.Fields),
+                    rule.Id switch
+                    {
+                        "D004" => "操作中心图标 · 组件策略", "D036" => "快速访问",
+                        "B057" => ".NET 使用情况数据", "B141" => "服务一览", _ => ""
+                    }]);
         }
     }
 

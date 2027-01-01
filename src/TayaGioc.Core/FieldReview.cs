@@ -76,6 +76,8 @@ public sealed class FieldReview
             detail.Append("\n系统版本或会话不同，未判定配置变化。");
         if (field.Merged) detail.Append("\n用户和计算机的合并视图，来源需复核。");
         if (field.Policy) detail.Append("\n策略字段，不能据此确认实际生效状态。");
+        if (field.Source == FieldSource.ServiceStart) detail.Append("\n启动配置不能证明服务正在运行。");
+        if (field.Name == "DelayedAutoStart") detail.Append("\n延迟只适用于自动启动，不能确定启动时刻。");
         string before = original == null ? "—" : Format(original);
         string now = Format(current);
         // Keep the actual differing part visible when truncation hides a change.
