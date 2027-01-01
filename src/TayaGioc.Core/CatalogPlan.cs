@@ -38,14 +38,23 @@ public sealed class CatalogPlan(int build = int.MaxValue)
         _targets.Any(pair => _saved.GetValueOrDefault(pair.Key) != pair.Value);
     public IReadOnlyDictionary<string, RuleState> Values => _values;
 
+    // Topic selections remain personal bookmarks. Machine evidence is
+    // independently scoped, even when a bookmark exists for the same rule.
+    internal FieldReading? TopicReading(string id) =>
+        _fields.GetValueOrDefault(WindowsCatalog.Key(id, "System"))?.SingleOrDefault();
+
     public void Refresh(IReadOnlyDictionary<string, RuleState> values, FieldSnapshot? fields = null)
     {
         if (fields != null && build != int.MaxValue && fields.Build != build)
             throw new InvalidDataException("逐字段记录与当前系统版本不同。");
-        var data = fields?.Validate();
-        _fields = data == null ? new Dictionary<string, FieldReading[]>() : FieldInventory.All
-            .GroupBy(f => WindowsCatalog.Key(f.Rule, f.Scope))
-            .ToDictionary(g => g.Key, g => g.Select(f => data[f.Id]).ToArray());
+        if (fields == null) _fields = new Dictionary<string, FieldReading[]>();
+        else
+        {
+            var data = fields.Validate();
+            _fields = FieldInventory.ForVersion(fields.Version)
+                .GroupBy(f => WindowsCatalog.Key(f.Rule, f.Scope))
+                .ToDictionary(g => g.Key, g => g.Select(f => data[f.Id]).ToArray());
+        }
         _values = values;
     }
 
@@ -69,8 +78,8 @@ public sealed class CatalogPlan(int build = int.MaxValue)
         string key = WindowsCatalog.Key(id, scope);
         if (!_selectedFields.TryGetValue(key, out var before)) yield break;
         _fields.TryGetValue(key, out var now);
-        for (int i = 0; i < before.Length; i++)
-            if (now == null || now[i] != before[i]) yield return before[i];
+        foreach (var original in before)
+            if (now == null || !now.Contains(original)) yield return original;
     }
     public RuleState Get(string id, string scope) => _values[WindowsCatalog.Key(id, scope)];
     public CatalogSelection? Selection(string id, string scope) => _targets.GetValueOrDefault(WindowsCatalog.Key(id, scope));

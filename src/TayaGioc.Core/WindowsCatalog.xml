@@ -1595,22 +1595,17 @@
         </Or>
       </when>
       <System>
-        <case label="不检查">
+        <case label="禁用自动更新">
           <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU" Value="AUOptions" Type="REG_DWORD" Data="1" />
         </case>
-        <case label="仅检查">
+        <case label="下载和安装前通知">
           <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU" Value="AUOptions" Type="REG_DWORD" Data="2" />
         </case>
-        <case label="检查并下载">
+        <case label="自动下载，安装前通知">
           <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU" Value="AUOptions" Type="REG_DWORD" Data="3" />
         </case>
-        <case label="自动安装" missing="true">
-          <Or>
-            <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU" Value="AUOptions" Type="REG_DWORD" Data="4" />
-            <Not>
-              <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU" Value="AUOptions" />
-            </Not>
-          </Or>
+        <case label="自动下载，计划安装">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU" Value="AUOptions" Type="REG_DWORD" Data="4" />
         </case>
       </System>
     </rule>
@@ -1959,7 +1954,7 @@
         </case>
       </System>
     </rule>
-    <rule id="B019" title="Windows 更新机制" topic="basic/windows-update" scope="Current" mode="topic" note="更新模式、重启和驱动策略分项核对。此项仅标记关注。" />
+    <rule id="B019" title="Windows 更新机制" topic="basic/windows-update" scope="Current" mode="topic" note="自动更新总策略与安装模式（D126）、登录期间重启（D122）、驱动更新（D123）分开核对。" />
     <rule id="B020" title="暂停系统更新" topic="basic/pause-windows-updates" scope="Current" mode="topic" note="暂停截止时间不能由当前更新状态推算。" />
   </section>
   <section id="B02" name="安全性" about="涉及安全保护或网络兼容性。仅作识别与风险提示，不提供关闭或绕过选项。">

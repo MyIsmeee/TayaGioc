@@ -11,7 +11,7 @@ public partial class WindowsPage
     [
         (SettingFilter.All, "全部", "包含说明和关注项，同一个设置只列一次"),
         (SettingFilter.Editable, "可调整", "至少一个范围可拟定目标，包括离线意向"),
-        (SettingFilter.Observed, "有读数", "有会话值、配置匹配或明确的任务组读数"),
+        (SettingFilter.Observed, "有读数", "有会话值、配置匹配、机器字段数值或明确的任务组读数"),
         (SettingFilter.Selected, "已选择", "已指定目标或加入核对清单"),
         (SettingFilter.Different, "有差异", "目标与同一范围的读数不同，或会话与用户配置不一致"),
         (SettingFilter.Pending, "待核对", "读数缺失、未配置或成员状态混合"),

@@ -5,7 +5,7 @@ namespace TayaGioc.Core;
 
 public sealed record FieldReviewRow(string FieldId, string Id, string Scope, string Name, string Field,
     string Before, string Now, string Verdict, string Detail, FieldDifference Difference,
-    bool Missing, bool Unavailable, bool RequiresReview, bool Policy, bool Merged)
+    bool Missing, bool Unavailable, bool RequiresReview, bool Policy, bool Merged, bool NotCollected)
 {
     public string ScopeName => WindowsCatalog.ScopeName(Scope);
 }
@@ -13,7 +13,7 @@ public sealed record FieldReviewRow(string FieldId, string Id, string Scope, str
 public sealed class FieldReview
 {
     private static readonly (WindowsMenu.Entry Entry, FieldLocator Field)[] Order = WindowsMenu.All
-        .GroupJoin(FieldInventory.All, entry => entry.Id, field => field.Rule,
+        .GroupJoin(FieldInventory.Latest, entry => entry.Id, field => field.Rule,
             (entry, fields) => fields.Select(field => (entry, field))).SelectMany(group => group).ToArray();
 
     public FieldReviewRow[] Rows { get; }
@@ -22,7 +22,7 @@ public sealed class FieldReview
     public FieldReview(FieldSnapshot original, FieldSnapshot current)
     {
         var changes = original.Compare(current).ToDictionary(change => change.Id);
-        Rows = Order.Select(item =>
+        Rows = Order.Where(item => changes.ContainsKey(item.Field.Id)).Select(item =>
         {
             var change = changes[item.Field.Id];
             return Describe(item.Entry, item.Field, change.Current, change);
@@ -35,7 +35,8 @@ public sealed class FieldReview
     public static FieldReviewRow[] Inspect(FieldSnapshot snapshot)
     {
         var readings = snapshot.Validate();
-        return Order.Select(item => Describe(item.Entry, item.Field, readings[item.Field.Id], null)).ToArray();
+        return Order.Where(item => readings.ContainsKey(item.Field.Id))
+            .Select(item => Describe(item.Entry, item.Field, readings[item.Field.Id], null)).ToArray();
     }
 
     private static FieldReviewRow Describe(WindowsMenu.Entry entry, FieldLocator field,
@@ -43,8 +44,10 @@ public sealed class FieldReview
     {
         var original = change?.Original;
         static bool Missing(FieldReading? value) => value?.Kind is FieldKind.MissingKey or FieldKind.MissingValue;
+        static bool Failed(FieldReading? value) => value is { Kind: FieldKind.Unavailable, Issue: not FieldIssue.NotCollected };
         bool missing = Missing(original) || Missing(current);
-        bool unavailable = original?.Kind == FieldKind.Unavailable || current.Kind == FieldKind.Unavailable;
+        bool unavailable = Failed(original) || Failed(current);
+        bool notCollected = original?.Issue == FieldIssue.NotCollected || current.Issue == FieldIssue.NotCollected;
         bool review = change?.RequiresReview ?? (unavailable || field.Merged || field.Policy && !missing);
         string verdict = change?.Difference switch
         {
@@ -93,7 +96,7 @@ public sealed class FieldReview
         }
         return new(field.Id, field.Rule, field.Scope, entry.Name, ShortName(field),
             before, now, verdict, detail.ToString(),
-            change?.Difference ?? FieldDifference.Unknown, missing, unavailable, review, field.Policy, field.Merged);
+            change?.Difference ?? FieldDifference.Unknown, missing, unavailable, review, field.Policy, field.Merged, notCollected);
     }
 
     // Similar settings often have the same value name in two registry views
@@ -109,6 +112,7 @@ public sealed class FieldReview
             FieldSource.ActiveScheme => "活动计划",
             _ when field.Rule == "D012" => field.Path.EndsWith(@"\DWM", StringComparison.Ordinal) ? "窗口颜色" : "个性化颜色",
             _ when field.Rule == "D035" => field.Policy ? "系统策略" : "登录偏好",
+            _ when field.Rule == "D153" => field.Policy ? "强制策略" : "快速启动偏好",
             _ when field.Rule == "D042" => field.Path.Contains(@"\Background\", StringComparison.Ordinal) ? "目录背景" : "目录",
             _ when field.Name == "ThisPCPolicy" => $"{view} · {field.Path.Substring(field.Path.LastIndexOf('{') + 1, 8)}",
             _ when field.Merged => $"{view} · {field.Name}",
@@ -137,6 +141,7 @@ public sealed class FieldReview
                 FieldIssue.InvalidData => "数据无效",
                 FieldIssue.TooLarge => "超过读取上限",
                 FieldIssue.NotFound => "未找到对象",
+                FieldIssue.NotCollected => "该版本未采集",
                 _ => "查询失败"
             }
         };

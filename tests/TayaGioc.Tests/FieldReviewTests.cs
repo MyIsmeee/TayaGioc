@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Security.Cryptography;
 using TayaGioc.Core;
 
 internal static class FieldReviewTests
@@ -122,5 +123,73 @@ internal static class FieldReviewTests
         reject(() => FieldReview.Inspect(original with { Fields = [.. initial.Skip(1)] }), "Never inspect partial manifests");
         reject(() => new FieldReview(original, current with { Kind = "tayagioc.windows-field-diff" }),
             "Never compare a report as a reading");
+        Versions(original, check, reject);
+    }
+
+    private static void Versions(FieldSnapshot legacy, Action<bool, string> check, Action<Action, string> reject)
+    {
+        // Pin the public manifest of field IDs, without persisting any readings.
+        var ids = string.Join('\n', FieldInventory.ForVersion(1).Select(f => f.Id).Order(StringComparer.Ordinal));
+        check(Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(ids))) ==
+            "477FBD9B447D8EC65E9D7B834D7C1BD2F2478BD9A4892A869DE3A0FDE1B12146", "Preserve v1 field identities");
+        var fields = FieldInventory.ForVersion(2);
+        var additions = fields.Skip(legacy.Fields.Length).ToArray();
+        check(fields == FieldInventory.Latest && fields.Take(118).SequenceEqual(FieldInventory.All) &&
+            additions.Length == 16 && additions.All(f => f.Source == FieldSource.Registry64 &&
+                f.Scope == (f.Rule == "D016" ? "Current" : "System")), "v2 fixed registry scope");
+        var expanded = legacy with
+        {
+            Version = 2,
+            Fields = [.. legacy.Fields, .. additions.Select(f => new FieldReading(f.Id, FieldKind.Dword, "0"))]
+        };
+        var copy = FieldSnapshot.Decode(expanded.Encode());
+        Array.Reverse(copy.Fields);
+        var rows = FieldReview.Inspect(copy);
+        check(rows.Length == fields.Count && rows.DistinctBy(r => (r.Id, r.Scope, r.Field)).Count() == rows.Length &&
+            rows.SequenceEqual(FieldReview.Inspect(expanded)), "Both fast startup fields are distinct and reachable");
+        var equal = new FieldReview(expanded, copy);
+        check(equal.Rows.All(r => r.Difference == FieldDifference.Same && !r.NotCollected) &&
+            equal.Rows.Count(r => r.Id == "D153" && r.Policy && r.RequiresReview) == 1 &&
+            equal.Rows.Single(r => r.Id == "B167") is { Policy: true, RequiresReview: true } &&
+            equal.Rows.Single(r => r.Id == "B162") is { Policy: false, RequiresReview: false },
+            "Distinguish nonstandard policy paths from machine preferences");
+        var before = new FieldReview(legacy, copy);
+        var after = new FieldReview(copy, legacy);
+        check(before.Rows.Count(r => r.NotCollected) == additions.Length &&
+            before.Rows.Where(r => r.NotCollected).All(r => r.Difference == FieldDifference.Unknown &&
+                !r.Missing && !r.Unavailable && r.RequiresReview && r.Before == "该版本未采集" && r.Now == "DWORD 0") &&
+            before.Rows.Where(r => !r.NotCollected).All(r => r.Difference == FieldDifference.Same),
+            "Only shared fields can establish changes");
+        check(after.Rows.Select(r => (r.FieldId, r.Before, r.Now, r.Difference, r.NotCollected)).SequenceEqual(
+            before.Rows.Select(r => (r.FieldId, r.Now, r.Before, r.Difference, r.NotCollected))),
+            "Version gaps are symmetric");
+        check(legacy.Compare(copy with { Build = legacy.Build + 1 }).All(c => c.Difference == FieldDifference.OtherContext),
+            "Different environments still block comparisons across versions");
+        using var v1 = JsonDocument.Parse(legacy.DifferenceReport(legacy));
+        check(v1.RootElement.GetProperty("version").GetInt32() == 1 &&
+            !v1.RootElement.GetProperty("original").TryGetProperty("version", out _) &&
+            v1.RootElement.GetProperty("fields").GetArrayLength() == 118, "Preserve v1 report shape");
+        using var v2 = JsonDocument.Parse(copy.DifferenceReport(legacy));
+        var report = v2.RootElement;
+        check(report.GetProperty("version").GetInt32() == 2 &&
+            report.GetProperty("original").GetProperty("version").GetInt32() == 2 &&
+            report.GetProperty("current").GetProperty("version").GetInt32() == 1 &&
+            report.GetProperty("fields").EnumerateArray().Count(f =>
+                f.GetProperty("current").GetProperty("issue").GetString() == "NotCollected") == additions.Length &&
+            report.GetProperty("groups").EnumerateArray().Sum(g => g.GetProperty("unknown").GetInt32()) == additions.Length,
+            "Report identifies both manifests, counts only version gaps as unknown here");
+
+        reject(() => (expanded with { Version = 3 }).Encode(), "Unknown manifest version");
+        reject(() => (expanded with { Version = 1 }).Encode(), "Reject extra v1 rows");
+        reject(() => (legacy with { Version = 2 }).Encode(), "Reject missing v2 rows");
+        var field = additions[0];
+        int index = Array.FindIndex(copy.Fields, row => row.Id == field.Id);
+        copy.Fields[index] = new(field.Id, FieldKind.Unavailable, Issue: FieldIssue.AccessDenied);
+        check(new FieldReview(legacy, copy).Rows.Single(r => r.FieldId == field.Id) is
+            { NotCollected: true, Unavailable: true, Missing: false }, "Report actual failure alongside a version gap");
+        var forged = Encoding.UTF8.GetString(copy.Encode()).Replace("AccessDenied", "NotCollected");
+        reject(() => FieldSnapshot.Decode(Encoding.UTF8.GetBytes(forged)), "A version gap cannot be supplied as a reading");
+        copy.Fields[index] = new("unknown", FieldKind.MissingKey);
+        reject(() => legacy.Compare(copy), "Cannot hide a missing v2 identity through cross-version comparison");
     }
 }

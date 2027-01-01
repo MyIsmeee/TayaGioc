@@ -7,7 +7,7 @@ namespace TayaGioc.Desktop;
 
 public partial class WindowsPage
 {
-    private static FieldSnapshot ExampleFields(bool changed)
+    private static FieldSnapshot ExampleFields(bool changed, int version = 1)
     {
         FieldReading Read(FieldLocator field)
         {
@@ -22,10 +22,12 @@ public partial class WindowsPage
             if (field.Rule == "D031" || field.Rule == "D012" && field.Path.EndsWith("DWM"))
                 return new(key, FieldKind.Dword, changed ? "1" : "0");
             if (field.Rule == "D035" && field.Policy) return new(key, FieldKind.Unavailable, Issue: FieldIssue.AccessDenied);
+            if (field.Rule == "B162") return new(key, FieldKind.Dword, "20");
+            if (field.Rule == "B019") return new(key, FieldKind.Dword, "0");
             return new(key, FieldKind.MissingKey);
         }
-        return new(FieldSnapshot.Format, 1, DateTimeOffset.UnixEpoch.AddHours(changed ? 1 : 0),
-            26100, 1, FieldInventory.All.Select(Read).ToArray());
+        return new(FieldSnapshot.Format, version, DateTimeOffset.UnixEpoch.AddHours(changed ? 1 : 0),
+            26100, 1, FieldInventory.ForVersion(version).Select(Read).ToArray());
     }
 
     private void CheckFieldSources(FieldSnapshot snapshot)
@@ -33,9 +35,20 @@ public partial class WindowsPage
         if (snapshot.Build != Data.Build || snapshot.Session != Data.Session || snapshot.Captured != Data.Captured)
             throw new InvalidDataException("逐字段记录和偏好不在同一批次。");
         var map = snapshot.Fields.ToDictionary(r => r.Id);
-        foreach (var field in FieldInventory.All)
+        if (snapshot.Version != FieldInventory.LatestVersion || _supplement == null)
+            throw new InvalidDataException("本次记录缺少系统配置。");
+        foreach (var field in FieldInventory.Latest)
         {
             var reading = map[field.Id];
+            if (MachineTopics.ContainsKey(field.Rule))
+            {
+                var evidence = _supplement.Machine[field.Rule];
+                if (evidence.Value?.ToString(System.Globalization.CultureInfo.InvariantCulture) !=
+                    (reading.Kind == FieldKind.Dword ? reading.Data : null) ||
+                    reading.Kind == FieldKind.MissingKey && evidence.Reason != "键不存在" ||
+                    reading.Kind == FieldKind.MissingValue && evidence.Reason != "值不存在")
+                    throw new InvalidDataException($"{field.Rule} 的机器配置与字段记录不一致。");
+            }
             if (field.Source == FieldSource.ActiveScheme && reading.Data != Data.Get(field.Rule).Current?.Scheme?.ToString("D"))
                 throw new InvalidDataException("活动计划证据不一致。");
             if (field.Source == FieldSource.SessionFlag &&
@@ -106,6 +119,11 @@ public partial class WindowsPage
                 Tap(header.Children.OfType<DockPanel>().Single().Children.OfType<Button>().Single());
                 draw("windows-fields-live-group", true);
                 if (_fieldRule != "D031" || ReviewList.Items.Count != 2) throw new InvalidDataException("规则成员定位错误。");
+                LocateRule(WindowsCatalog.Rules["D153"]);
+                InspectRule("D153");
+                draw("windows-fields-startup", true);
+                if (ReviewList.Items.Count != 2 || _fields.Rows.Count(r => r.Id == "D153" && r.Policy) != 1)
+                    throw new InvalidDataException("快速启动偏好与策略未分列。");
                 return;
             }
             if (SaveFields.Visibility != Visibility.Collapsed || CompareFields.IsEnabled || _fields.Live != null)
@@ -154,6 +172,20 @@ public partial class WindowsPage
             Tap(CloseReference);
             if (_fields.Reference != null || _fields.Original == null || ExportFieldDiff.Visibility == Visibility.Visible)
                 throw new InvalidDataException("关闭对照没有恢复单份记录。");
+            var latest = ExampleFields(true, FieldInventory.LatestVersion);
+            await File.WriteAllBytesAsync(b, latest.Encode());
+            await OpenFieldAsync(b, true);
+            Filter(FieldFilter.NotCollected);
+            draw("windows-fields-versions", true);
+            if (ReviewList.Items.Count != latest.Fields.Length - FieldInventory.All.Count ||
+                _fields.Rows.Any(r => r.NotCollected && r.Difference != FieldDifference.Unknown) ||
+                _fields.Rows.Count(r => r.Difference == FieldDifference.Changed) != 5)
+                throw new InvalidDataException("跨版本核对误判缺测或变化。");
+            LocateRule(WindowsCatalog.Rules["B162"]);
+            InspectRule("B162");
+            draw("windows-fields-topic", false);
+            if (_fieldRule != "B162" || ReviewList.Items.Count != 1 || _fields.Live != null)
+                throw new InvalidDataException("离线对照无法定位机器配置。");
             Tap(Reset);
             if (_fields.Rows.Length != 0) throw new InvalidDataException("关闭原值没有清空记录。");
             var values = WindowsCatalog.Evaluate(null, build: Data.Build);

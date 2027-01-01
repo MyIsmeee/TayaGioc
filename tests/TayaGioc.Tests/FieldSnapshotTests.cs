@@ -16,6 +16,38 @@ internal static class FieldSnapshotTests
         check(WindowsMenu.Pages.SelectMany(p => p.Rules).All(rule => rule.Scopes.All(scope =>
             CatalogDetails.Inspect(rule, scope, draft).Category == WindowsMenu.ForRule(rule.Id).Path)),
             "All expanded menu details are available per scope");
+        CatalogDetails Inspect(string rule, string scope = "Current") =>
+            CatalogDetails.Inspect(WindowsCatalog.Rules[rule], scope, draft);
+        var notification = Inspect("D004");
+        check(notification.Activation == new ActivationRequirements(RestartSystem: ActivationNeed.Required) &&
+            notification.Guidance.Contains("系统重启") && notification.Tooltip.Contains("注销 未核实") &&
+            Inspect("D004", "Default").Activation == new ActivationRequirements(),
+            "Action Center reboot guidance never implies a sign out or a template change");
+        check(Inspect("B057").Activation.ReopenApp == ActivationNeed.MayRequire &&
+            Inspect("D153", "System").Activation.RestartSystem == ActivationNeed.Unknown &&
+            Inspect("D154", "System").Guidance.Contains("快速启动"),
+            "Process inheritance and startup behavior are distinct from reboot requirements");
+        check(Inspect("D122", "System").Guidance.Contains("AUOptions") &&
+            Inspect("D126", "System").Guidance.Contains("B019") &&
+            Inspect("B064").Guidance.Contains("从严") && Inspect("B068").Guidance.Contains("体验改善计划"),
+            "Policy guidance identifies related settings and limits");
+        check(MachineEvidence.Fields.All(f => Inspect(f.Rule) is
+            { Guidance.Length: > 0, Current.Status: RuleStatus.Reference, Target: null }),
+            "Machine evidence never turns a topic into an observed user preference");
+        var policies = WindowsCatalog.Evaluate(null);
+        foreach (var rule in new[] { "B053", "B060" })
+        {
+            policies[rule + "/Current"] = new(RuleStatus.Matched, "开启");
+            policies[rule + "/System"] = new(RuleStatus.Matched, "关闭");
+            draft.Catalog.Refresh(policies);
+            var policy = Inspect(rule);
+            check(policy.Guidance.Contains("两级配置不同") && policy.Guidance.Contains("系统策略优先") == (rule == "B060") &&
+                Inspect(rule, "System").Guidance == policy.Guidance && policy.Current.Value == "开启",
+                "Only VS Code reports known system precedence without replacing user evidence");
+            policies[rule + "/System"] = new(RuleStatus.Unknown);
+            draft.Catalog.Refresh(policies);
+            check(Inspect(rule).Guidance.Contains("未能判定"), "Unknown policy cannot establish an effective value");
+        }
         var observations = new CatalogObservations("other");
         var group = WindowsCatalog.Rules["B077"];
         observations.Tasks[group.TaskNames[0]] = "已停用";

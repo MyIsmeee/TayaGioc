@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
+using System.Text.Json.Serialization;
 using System.Xml.Linq;
 
 namespace TayaGioc.Core;
@@ -10,11 +11,13 @@ public sealed record DwordEvidence(uint? Value, string? Reason)
     public string Label => Value is uint value ? $"{value} (0x{value:X8})" : Reason ?? "未能读取";
 
     // A disabled requirement leaves the local setting in control.
+    [JsonIgnore]
     public string FastStartupPolicyLabel => Value switch
     {
         1 => "要求快速启动", 0 => "使用本机偏好", null => Label, _ => $"未识别 · {Label}"
     };
 
+    [JsonIgnore]
     public string FastStartupLabel => Value switch
     {
         1 => "开启", 0 => "关闭", null => Label, _ => $"未识别 · {Label}"

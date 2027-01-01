@@ -16,17 +16,17 @@ public static class FieldReader
     internal static FieldSnapshot Capture(SettingsReadSession session, PreferenceSnapshot? preferences)
     {
         var token = session.Token;
-        var rows = new FieldReading[FieldInventory.All.Count];
+        var rows = new FieldReading[FieldInventory.Latest.Count];
         for (int index = 0; index < rows.Length; index++)
         {
             token.ThrowIfCancellationRequested();
-            rows[index] = Read(FieldInventory.All[index], session, preferences);
+            rows[index] = Read(FieldInventory.Latest[index], session, preferences);
         }
         token.ThrowIfCancellationRequested();
         if (preferences != null)
-            return new(FieldSnapshot.Format, 1, preferences.Captured, preferences.Build, preferences.Session, rows);
+            return new(FieldSnapshot.Format, FieldInventory.LatestVersion, preferences.Captured, preferences.Build, preferences.Session, rows);
         using var process = Process.GetCurrentProcess();
-        return new(FieldSnapshot.Format, 1, DateTimeOffset.Now, Environment.OSVersion.Version.Build,
+        return new(FieldSnapshot.Format, FieldInventory.LatestVersion, DateTimeOffset.Now, Environment.OSVersion.Version.Build,
             process.SessionId, rows);
     }
 

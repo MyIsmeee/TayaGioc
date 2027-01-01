@@ -21,10 +21,19 @@ internal static class FieldCommands
             if (File.Exists(output)) throw new IOException("文件已存在，请指定新文件。");
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             var token = timeout.Token;
-            var bytes = await Task.Run(() => capture ? FieldReader.Capture(token).Encode() :
-                FieldSnapshot.Open(args[1]).DifferenceReport(FieldSnapshot.Open(args[2])), token).WaitAsync(token);
+            var (bytes, count) = await Task.Run(() =>
+            {
+                if (capture)
+                {
+                    var snapshot = FieldReader.Capture(token);
+                    return (snapshot.Encode(), snapshot.Fields.Length);
+                }
+                var original = FieldSnapshot.Open(args[1]);
+                var current = FieldSnapshot.Open(args[2]);
+                return (original.DifferenceReport(current), Math.Max(original.Fields.Length, current.Fields.Length));
+            }, token).WaitAsync(token);
             await SaveNewAsync(output, bytes, token);
-            Console.WriteLine($"已保存 {FieldInventory.All.Count} 条字段核对记录。系统设置未更改。");
+            Console.WriteLine($"已保存 {count} 条字段核对记录。系统设置未更改。");
             return 0;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)

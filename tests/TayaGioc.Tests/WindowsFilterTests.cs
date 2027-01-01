@@ -27,6 +27,32 @@ internal static class WindowsFilterTests
             "Multiple targets do not multiply rows or invent readings");
         draft.Clear();
 
+        FieldSnapshot Fields(string value) => new(FieldSnapshot.Format, 2, sample.Captured, sample.Build, sample.Session,
+            FieldInventory.Latest.Select(field => field.Rule is "D153" or "B019" or "B052" or "D016"
+                ? new FieldReading(field.Id, FieldKind.Dword, value)
+                : new FieldReading(field.Id, FieldKind.Unavailable, Issue: FieldIssue.QueryFailed)).ToArray());
+        var topics = WindowsCatalog.Evaluate(null, build: sample.Build);
+        draft.Catalog.Refresh(topics, Fields("0"));
+        draft.Catalog.Select("B019", "Current", "加入核对");
+        draft.Catalog.Select("B052", "Current", "开启");
+        draft.Catalog.Select("D153", "System", "开启");
+        draft.Catalog.Select("D016", "Default", "高");
+        check(Has("B019", SettingFilter.Checklist) && Has("B019", SettingFilter.Selected) &&
+            Has("B019", SettingFilter.Observed) && !Has("B019", SettingFilter.Editable) &&
+            !Has("B019", SettingFilter.Different) && Has("B064", SettingFilter.Pending) &&
+            !Has("B064", SettingFilter.Observed), "Machine evidence does not make a bookmark editable");
+        draft.Catalog.Refresh(topics, Fields("1"));
+        check(!Has("B019", SettingFilter.Conflict) && !Has("B052", SettingFilter.Conflict) &&
+            !Has("D016", SettingFilter.Conflict) && Has("D153", SettingFilter.Conflict) &&
+            draft.Catalog.ChangedOriginals("D153", "System").Count() == 2,
+            "Only the matching scope tracks machine policy and preference drift");
+        draft.Catalog.Refresh(topics, Fields("0"));
+        check(!draft.HasConflict, "Restoring both startup fields clears the conflict");
+        draft.Clear();
+        draft.Catalog.Refresh(topics, Fields("2"));
+        check(Has("B019", SettingFilter.Observed) && Has("B019", SettingFilter.Pending),
+            "An unrecognized DWORD is visible but still needs review");
+
         var observed = WindowsCatalog.Evaluate(null, build: sample.Build);
         observed["D006/Current"] = new(RuleStatus.Matched, "占满合并");
         observed["D046/System"] = new(RuleStatus.Mixed);

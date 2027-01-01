@@ -81,5 +81,59 @@ internal static class WindowsEvidenceTests
                 Read(id, "Current", 4, BitConverter.GetBytes(1)).Status == RuleStatus.PlanOnly,
                 $"{id} machine policy cannot be used as a user observation");
         }
+
+        var topics = MachineEvidence.Fields.ToDictionary(field => field.Rule);
+        check(!System.Text.Json.JsonSerializer.Serialize(new DwordEvidence(1, null)).Contains("FastStartup"),
+            "Do not export startup interpretations on unrelated DWORDs");
+        check(topics.Count == 6 && topics.Values.All(field =>
+            field.Scope == "System" && field.Source == FieldSource.Registry64 &&
+            field.Path.StartsWith(@"HKEY_LOCAL_MACHINE\") && field.Policy == (field.Rule != "B162")),
+            "Machine topics have a fixed view, including the power policy outside the Policies branch");
+        foreach (var (id, field) in topics)
+        {
+            var rule = WindowsCatalog.Rules[id];
+            check(rule.TopicOnly && rule.Options("Current") is ["加入核对"] && rule.Options("System").Length == 0 &&
+                Read(id, "Current", 4, BitConverter.GetBytes(1)).Status == RuleStatus.Reference,
+                $"{id} machine evidence does not create a system target or a user observation");
+            foreach (string reason in new[] { "键不存在", "值不存在", "类型或长度不符", "读取失败（Win32 5）" })
+            {
+                var missing = new DwordEvidence(null, reason);
+                var text = MachineEvidence.Describe(field, missing);
+                check(text.Contains(field.Name) && text.Contains(reason) &&
+                    MachineEvidence.Label(id, missing) == (reason.EndsWith("不存在") ? "未配置" : "待核对"),
+                    $"{id} preserves absence or unreadable evidence: {reason}");
+            }
+        }
+        static string Label(string id, uint raw) => MachineEvidence.Label(id, new(raw, null));
+        check(MachineEvidence.Label("B064", new(0, null), 0x30) == "专业版不支持关闭" &&
+            MachineEvidence.Label("B064", new(0, null), 0x65) == "家庭版不支持关闭" &&
+            MachineEvidence.Label("B064", new(0, null), 0xFFFF).Contains("限版本") &&
+            MachineEvidence.Label("B064", new(1, null), 0x30) == "必需诊断" &&
+            MachineEvidence.Label("B019", new(0, null), 0x30) == "启用自动更新",
+            "Edition evidence only narrows diagnostic level zero and never confirms adoption");
+        foreach (string id in topics.Keys)
+            check(MachineEvidence.IsRecognized(id, 0) && MachineEvidence.IsRecognized(id, 1) &&
+                MachineEvidence.IsRecognized(id, 2) == (id is "B064" or "B162") &&
+                MachineEvidence.IsRecognized(id, uint.MaxValue) == (id == "B162"),
+                $"{id} recognition respects the field's domain");
+        check(!MachineEvidence.IsRecognized("D126", 1) && MachineEvidence.IsRecognized("B064", 3) &&
+            !MachineEvidence.IsRecognized("B064", 4), "Do not apply another rule's policy interpretation");
+        foreach (var (id, zero, one) in new[]
+        {
+            ("B019", "启用自动更新", "停用自动更新"), ("B068", "未禁止清单收集", "禁止清单收集"),
+            ("B074", "未禁止反馈通知", "禁止反馈通知"), ("B167", "由用户控制", "关闭功耗节流")
+        })
+            check(Label(id, 0) == zero && Label(id, 1) == one && Label(id, 2) == "未识别" &&
+                MachineEvidence.Describe(topics[id], new(2, null)).Contains("0x00000002"),
+                $"{id} only decodes explicit policy values and keeps unrecognized DWORDs");
+        check(Label("B064", 0).Contains("限版本") && Label("B064", 1) == "必需诊断" &&
+            Label("B064", 2) == "旧版增强" && Label("B064", 3) == "可选诊断" && Label("B064", 4) == "未识别",
+            "The legacy enhanced level and edition-dependent setting remain distinct");
+        check(Label("B162", 0) == "按规则 20%" && Label("B162", 9) == "按规则 20%" &&
+            Label("B162", 10) == "按规则 10%" && Label("B162", 99) == "按规则 90%" &&
+            Label("B162", 100) == "停用 MMCSS" && Label("B162", 101) == "按规则 20%" &&
+            Label("B162", uint.MaxValue) == "按规则 20%" &&
+            MachineEvidence.Describe(topics["B162"], new(99, null)).Contains("99 (0x00000063)"),
+            "MMCSS rounding, out-of-range values and the special 100 code preserve the stored DWORD");
     }
 }

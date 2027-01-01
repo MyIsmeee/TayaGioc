@@ -33,6 +33,13 @@ public static class WindowsFilters
         bool checklist = rule.TaskGroup || rule.TopicOnly;
         SettingFilter flags = rule.Restricted ? SettingFilter.ReadOnly :
             checklist ? SettingFilter.Checklist : rule.Unverified || rule.PlanOnly ? SettingFilter.DraftOnly : 0;
+        if (rule.TopicOnly && draft.Catalog.TopicReading(id) is { } topicReading)
+        {
+            if (topicReading.Kind == FieldKind.Dword) flags |= SettingFilter.Observed;
+            if (topicReading.Kind != FieldKind.Dword || !uint.TryParse(topicReading.Data, out uint raw) ||
+                !MachineEvidence.IsRecognized(id, raw))
+                flags |= SettingFilter.Pending;
+        }
         bool applicable = false;
         foreach (string scope in rule.Scopes)
         {

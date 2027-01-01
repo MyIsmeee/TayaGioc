@@ -7,7 +7,7 @@ using System.Text.Json.Serialization;
 namespace TayaGioc.Core;
 
 public enum FieldKind { MissingKey, MissingValue, Dword, Qword, String, Binary, Flag, Scheme, Unavailable }
-public enum FieldIssue { AccessDenied, UnsupportedType, InvalidData, TooLarge, NotFound, QueryFailed }
+public enum FieldIssue { AccessDenied, UnsupportedType, InvalidData, TooLarge, NotFound, QueryFailed, NotCollected }
 public enum FieldDifference { Same, Changed, Unknown, OtherContext }
 
 public sealed record FieldReading(string Id, FieldKind Kind, string? Data = null, FieldIssue? Issue = null)
@@ -38,7 +38,9 @@ public sealed record FieldReading(string Id, FieldKind Kind, string? Data = null
 
     internal bool Valid(FieldLocator field)
     {
-        if (Kind == FieldKind.Unavailable) return Data == null && Issue is { } issue && Enum.IsDefined(issue);
+        // Only a comparison may synthesize a field absent from an older manifest.
+        if (Kind == FieldKind.Unavailable)
+            return Data == null && Issue is { } issue && issue != FieldIssue.NotCollected && Enum.IsDefined(issue);
         if (Issue != null) return false;
         if (field.Source == FieldSource.ActiveScheme)
             return Kind == FieldKind.Scheme && Guid.TryParseExact(Data, "D", out Guid id) &&
@@ -83,7 +85,7 @@ public sealed record FieldSnapshot(string Kind, int Version, DateTimeOffset Capt
         Converters = { new FieldEnum<FieldKind>(), new FieldEnum<FieldIssue>(), new FieldEnum<FieldDifference>() }
     };
 
-    // Only individual names written by v1 are valid. Enum parsing also accepts
+    // Only individual enum names are valid. Enum parsing also accepts
     // comma-separated combinations whose bitwise result can look legitimate.
     private sealed class FieldEnum<T> : JsonConverter<T> where T : struct, Enum
     {
@@ -97,15 +99,16 @@ public sealed record FieldSnapshot(string Kind, int Version, DateTimeOffset Capt
 
     internal Dictionary<string, FieldReading> Validate()
     {
-        if (Kind != Format || Version != 1 || Captured == default || Build <= 0 || Session < 0 ||
-            Fields == null || Fields.Length != FieldInventory.All.Count)
+        var inventory = FieldInventory.ForVersion(Version);
+        if (Kind != Format || Captured == default || Build <= 0 || Session < 0 ||
+            Fields == null || Fields.Length != inventory.Count)
             throw new InvalidDataException("字段记录的格式、环境或数量不符。");
         Dictionary<string, FieldReading> map = [];
         foreach (var row in Fields)
             if (row?.Id == null || !map.TryAdd(row.Id, row))
                 throw new InvalidDataException("字段编号为空或重复。");
         Dictionary<(FieldSource, string, string), FieldReading> seen = [];
-        foreach (var field in FieldInventory.All)
+        foreach (var field in inventory)
         {
             if (!map.TryGetValue(field.Id, out var row) || !row.Valid(field))
                 throw new InvalidDataException($"缺少字段或数据不合法。{field.Id}");
@@ -153,10 +156,14 @@ public sealed record FieldSnapshot(string Kind, int Version, DateTimeOffset Capt
     {
         var previous = Validate();
         var current = other.Validate();
-        return FieldInventory.All.Select(field =>
+        // Each version extends its predecessor. Both inputs were validated
+        // against their complete manifests, so only version gaps remain.
+        static FieldReading Lookup(Dictionary<string, FieldReading> source, string id) =>
+            source.TryGetValue(id, out var value) ? value : new(id, FieldKind.Unavailable, Issue: FieldIssue.NotCollected);
+        return FieldInventory.ForVersion(Math.Max(Version, other.Version)).Select(field =>
         {
-            var a = previous[field.Id];
-            var b = current[field.Id];
+            var a = Lookup(previous, field.Id);
+            var b = Lookup(current, field.Id);
             var result = Build != other.Build || Session != other.Session ? FieldDifference.OtherContext :
                 a.Kind == FieldKind.Unavailable || b.Kind == FieldKind.Unavailable ? FieldDifference.Unknown :
                 a == b ? FieldDifference.Same : FieldDifference.Changed;
@@ -175,11 +182,14 @@ public sealed record FieldSnapshot(string Kind, int Version, DateTimeOffset Capt
             Unknown = group.Count(row => row.Difference is FieldDifference.Unknown or FieldDifference.OtherContext),
             RequiresReview = group.Any(row => row.RequiresReview)
         });
+        int version = Math.Max(Version, other.Version);
+        object Header(FieldSnapshot snapshot) => version == 1
+            ? new { snapshot.Captured, snapshot.Build, snapshot.Session }
+            : new { snapshot.Version, snapshot.Captured, snapshot.Build, snapshot.Session };
         return JsonSerializer.SerializeToUtf8Bytes(new
         {
-            Kind = "tayagioc.windows-field-diff", Version = 1,
-            Original = new { Captured, Build, Session },
-            Current = new { other.Captured, other.Build, other.Session },
+            Kind = "tayagioc.windows-field-diff", Version = version,
+            Original = Header(this), Current = Header(other),
             Groups = groups, Fields = fields
         }, Options);
     }

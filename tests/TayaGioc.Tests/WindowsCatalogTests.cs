@@ -81,6 +81,15 @@ internal static class WindowsCatalogTests
             return null;
         }, default, absent);
         check(missing["D002/Current"].Status == RuleStatus.Unset, "Missing field never fabricates zero");
+        check(missing["D126/System"].Status == RuleStatus.Unset, "Missing AUOptions has no inferred schedule");
+        foreach (var (code, label) in new[] { ("1", "禁用自动更新"), ("2", "下载和安装前通知"),
+            ("3", "自动下载，安装前通知"), ("4", "自动下载，计划安装"), ("7", (string?)null) })
+        {
+            var policy = WindowsCatalog.Evaluate(x => x.Name == "OSVersion" ? true :
+                (string?)x.Attribute("Value") == "AUOptions" ? (string?)x.Attribute("Data") == code : null);
+            check(policy["D126/System"] == (label == null ? new RuleState(RuleStatus.Unknown) :
+                new RuleState(RuleStatus.Matched, label)), "Windows client AUOptions " + code);
+        }
         check(missing["D001/Current"].Status == RuleStatus.Unset && missing["D006/Current"].Status == RuleStatus.Unset &&
             missing["D063/Current"].Value == "跟随系统", "Absent configuration distinguishes explicit inheritance");
         absent.Clear();

@@ -9,6 +9,12 @@ namespace TayaGioc.Desktop;
 public partial class WindowsPage
 {
     private string? _expanded;
+    private static readonly Dictionary<string, FieldLocator> MachineTopics =
+        MachineEvidence.Fields.ToDictionary(f => f.Rule);
+
+    private string MachineLabel(string id) => _live && _supplement?.Machine.GetValueOrDefault(id) is { } value
+        ? MachineEvidence.Label(id, value, _supplement.ProductType) : "离线";
+
     private string StateFor(CatalogRule rule, string scope)
     {
         var state = Draft.Catalog.Get(rule.Id, scope);
@@ -33,13 +39,15 @@ public partial class WindowsPage
     private void RenderCatalog()
     {
         var scopes = new[] { "Current", "Default", "System" }
-            .Where(scope => _page.Rules.Any(r => r.Scopes.Contains(scope))).ToArray();
+            .Where(scope => _page.Rules.Any(r => MachineTopics.ContainsKey(r.Id)
+                ? scope == "System" : r.Scopes.Contains(scope))).ToArray();
         var editors = _page.Rules.Select(rule => (Rule: rule, Choices: QuickChoices(rule))).ToArray();
         bool inline = editors.Any(editor => editor.Choices.Length != 0);
+        bool hasMachineTopics = _page.Rules.Any(r => MachineTopics.ContainsKey(r.Id));
         void Line(bool header, FrameworkElement title, Func<string, TextBlock> state, FrameworkElement target)
         {
-            List<(FrameworkElement, double)> cells = [(title, 2.5)];
-            foreach (var scope in scopes) cells.Add((state(scope), 1));
+            List<(FrameworkElement, double)> cells = [(title, hasMachineTopics ? 2.25 : 2.5)];
+            foreach (var scope in scopes) cells.Add((state(scope), hasMachineTopics && scope == "System" ? 1.25 : 1));
             cells.Add((target, inline ? -196 : -112));
             Row(header, cells.ToArray());
         }
@@ -62,6 +70,25 @@ public partial class WindowsPage
             AutomationProperties.SetName(title, rule.Title);
             TextBlock State(string scope)
             {
+                if (MachineTopics.TryGetValue(rule.Id, out var field))
+                {
+                    if (scope != field.Scope) return Text("—", "Quiet");
+                    var value = _supplement?.Machine.GetValueOrDefault(rule.Id);
+                    var machine = Text(MachineLabel(rule.Id), value?.Value == null ? "Quiet" : "Blue");
+                    machine.TextWrapping = TextWrapping.Wrap;
+                    machine.ToolTip = field.Name;
+                    machine.ToolTipOpening += (_, _) =>
+                    {
+                        var details = CatalogDetails.Inspect(rule, "Current", Draft, _observations);
+                        machine.ToolTip = new TextBlock
+                        {
+                            Text = $"{field.Label}\n{value?.Label ?? "离线"}    ·    仅核对保存的系统配置\n" +
+                                $"{details.Guidance}\n{details.Activation.Summary}",
+                            MaxWidth = 510, TextWrapping = TextWrapping.Wrap
+                        };
+                    };
+                    return machine;
+                }
                 if (!rule.Scopes.Contains(scope)) return Text("—", "Quiet");
                 var state = StateFor(rule, scope);
                 var cell = Text(state, state switch
@@ -69,6 +96,7 @@ public partial class WindowsPage
                     "待核对" or "条件不符" or "混合状态" => "Thermal",
                     "未配置" or "仅模板" or "仅说明" or "未接入" or "离线" or "未安装" => "Quiet", _ => "Cyan"
                 }, 13);
+                cell.TextWrapping = TextWrapping.Wrap;
                 cell.ToolTipOpening += (_, _) => cell.ToolTip = new TextBlock
                 {
                     Text = CatalogDetails.Inspect(rule, scope, Draft, _observations).Tooltip,
@@ -169,7 +197,8 @@ public partial class WindowsPage
         var box = new Border { Child = panel, CornerRadius = new CornerRadius(7), Padding = new Thickness(12, 8, 12, 10),
             Margin = new Thickness(0, 0, 0, 6) };
         box.SetResourceReference(BackgroundProperty, "InputSurface");
-        var kind = rule.Id == "B135" ? "会话查询" : rule.Restricted ? "只读说明" : rule.TaskGroup ? "计划任务" :
+        var machine = MachineTopics.GetValueOrDefault(rule.Id);
+        var kind = machine != null ? "机器配置 · 仅核对" : rule.Id == "B135" ? "会话查询" : rule.Restricted ? "只读说明" : rule.TaskGroup ? "计划任务" :
             rule.TopicOnly ? "核对清单" : rule.Unverified ? "目标待核实" : rule.PlanOnly ? "离线草案" : "配置核对";
         var heading = new DockPanel();
         if (HasFields(rule.Id))
@@ -190,9 +219,12 @@ public partial class WindowsPage
             text.LineHeight = 19;
             panel.Children.Add(text);
         }
-        if (rule.Note != null) Info(rule.Note, "Ink");
         if (_live && _supplement != null)
             foreach (var line in _supplement.Describe(rule.Id)) Info(line, "Blue");
+        else if (machine != null) Info($"系统字段    {machine.Name}    ·    离线未读取", "Blue");
+        if (rule.Note != null) Info(rule.Note, "Ink");
+        var guidance = CatalogDetails.Inspect(rule, rule.Scopes[0], Draft, _observations).Guidance;
+        if (!string.IsNullOrEmpty(guidance)) Info(guidance);
         if (_live && _observations != null)
             foreach (var line in _observations.Describe(rule)) Info(line);
         if (_fields.LiveRows.Length > 0 && rule.SupportsMixed &&
@@ -228,6 +260,7 @@ public partial class WindowsPage
                 if (!_live || _observations == null) Info("任务    " + string.Join("、", rule.TaskNames));
             }
             else if (rule.Id == "B135") Info("核对字段    SPI_GETSTICKYKEYS · SKF_STICKYKEYSON");
+            else if (machine != null) Info("加入核对只保存关注标记，不设定系统目标。");
             else if (rule.TopicOnly) Info("当前只收录优化主题。加入核对会保存关注项，不代表已读取设置或支持执行。");
             else if (rule.Unverified)
             {
@@ -264,9 +297,21 @@ public partial class WindowsPage
                     if (now != null) Info($"{now.Field}    选择时 {FieldReview.Format(original)}    →    本次 {now.Now}", "Thermal");
                 }
                 if (conflict) Info("原值已变化，请清除原目标再核对。", "Thermal");
+                if (rule.TopicOnly || rule.TaskGroup)
+                {
+                    var toggle = ActionButton(target == null ? "加入核对" : "移除关注", () =>
+                    {
+                        Draft.Catalog.Select(rule.Id, scope, target == null ? rule.Options(scope, Data.Build).Single() : null);
+                        Render();
+                    });
+                    SelectButton(toggle, target != null);
+                    line.Children.Add(toggle);
+                    panel.Children.Add(line);
+                    continue;
+                }
                 foreach (var option in new string?[] { null }.Concat(EditorOptions(rule, scope)))
                 {
-                    var choice = ActionButton(option ?? (rule.TopicOnly ? "移除" : "保持"), () =>
+                    var choice = ActionButton(option ?? "保持", () =>
                     {
                         Draft.Catalog.Select(rule.Id, scope, option);
                         Render();

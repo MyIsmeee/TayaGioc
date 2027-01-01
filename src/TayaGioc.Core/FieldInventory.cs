@@ -12,7 +12,7 @@ public sealed record FieldLocator(string Rule, string Scope, FieldSource Source,
 {
     public string Id { get; } = $"{Rule}/{Scope}/{Source}/" + Convert.ToHexString(
         SHA256.HashData(Encoding.UTF8.GetBytes(Path + "\0" + Name)))[..24];
-    public bool Policy => Path.Contains(@"\Policies\", StringComparison.OrdinalIgnoreCase);
+    public bool Policy => Rule == "B167" || Path.Contains(@"\Policies\", StringComparison.OrdinalIgnoreCase);
     public bool Merged => Path.StartsWith(@"HKEY_CLASSES_ROOT\", StringComparison.OrdinalIgnoreCase);
     public string Label => Source switch
     {
@@ -34,15 +34,33 @@ public static class FieldInventory
     private static readonly string[] TaskRules =
         ["B070", "B071", "B077", "B078", "B080", "B081", "B082", "B085", "B086", "B087", "B088"];
 
-    public static IReadOnlyList<FieldLocator> All { get; } = Array.AsReadOnly(Build().Distinct().ToArray());
+    public static IReadOnlyList<FieldLocator> All { get; } = Array.AsReadOnly(BuildV1().Distinct().ToArray());
 
-    private static IEnumerable<FieldLocator> Build()
+    public static IReadOnlyList<FieldLocator> Supplement { get; } = Array.AsReadOnly<FieldLocator>(
+    [
+        new("D016", "Current", FieldSource.Registry64, @"HKEY_CURRENT_USER\Control Panel\Desktop", "JPEGImportQuality"),
+        new("D153", "System", FieldSource.Registry64, @"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Session Manager\Power", "HiberbootEnabled"),
+        new("D153", "System", FieldSource.Registry64, @"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\System", "HiberbootEnabled"),
+        new("D154", "System", FieldSource.Registry64, @"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Power", "HibernateEnabled"),
+        new("B052", "System", FieldSource.Registry64, @"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\LocationAndSensors", "DisableWindowsLocationProvider"),
+        new("B096", "System", FieldSource.Registry64, @"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\AppCompat", "DisableUAR"),
+        new("B059", "System", FieldSource.Registry64, @"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\VisualStudio\SQM", "OptIn")
+    ]);
+
+    public const int LatestVersion = 2;
+    public static IReadOnlyList<FieldLocator> Latest { get; } = Array.AsReadOnly<FieldLocator>(
+        [.. All, .. Supplement, .. MachineEvidence.Fields, .. RegistryFields(["D122", "D123", "D126"]).Distinct()]);
+
+    public static IReadOnlyList<FieldLocator> ForVersion(int version) => version switch
     {
-        foreach (var rule in WindowsPreferences.Rules)
-        foreach (string name in rule.Fields)
-            yield return new(rule.Id, "Current", FieldSource.Registry64,
-                @"HKEY_CURRENT_USER\" + rule.ProfileKey, name);
-        foreach (var id in CompositeRules)
+        1 => All,
+        2 => Latest,
+        _ => throw new InvalidDataException("不支持此字段记录版本。")
+    };
+
+    private static IEnumerable<FieldLocator> RegistryFields(string[] rules)
+    {
+        foreach (var id in rules)
         {
             var rule = WindowsCatalog.Rules[id];
             foreach (string scope in rule.Scopes.Where(s => s != "Default"))
@@ -57,6 +75,16 @@ public static class FieldInventory
                 yield return new(id, scope, source, (string)query.Attribute("Key")!, field.Value);
             }
         }
+    }
+
+    private static IEnumerable<FieldLocator> BuildV1()
+    {
+        foreach (var rule in WindowsPreferences.Rules)
+        foreach (string name in rule.Fields)
+            yield return new(rule.Id, "Current", FieldSource.Registry64,
+                @"HKEY_CURRENT_USER\" + rule.ProfileKey, name);
+        foreach (var field in RegistryFields(CompositeRules))
+            yield return field;
         foreach (var id in ServiceRules)
         {
             var service = WindowsCatalog.Rules[id].Definition.Descendants("QueryServiceStart")

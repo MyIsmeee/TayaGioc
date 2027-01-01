@@ -17,6 +17,12 @@ internal static class WindowsSearchTests
             WindowsMenu.Search("B106 游戏").Length == 0, "All search terms must match the same setting");
 
         var sample = PreferenceSample.Create();
+        foreach (var field in MachineEvidence.Fields.Concat(FieldInventory.Supplement))
+            check(WindowsMenu.Search(field.Name).Any(entry => entry.Id == field.Rule),
+                $"Supplemental field search for {field.Rule}");
+        check(WindowsMenu.Search("系统更新 NoAutoUpdate") is [{ Id: "B019" }] &&
+            WindowsMenu.Search("调度 SystemResponsiveness") is [{ Id: "B162" }] &&
+            WindowsMenu.Search("NoAutoUpdate AUOptions").Length == 0, "Keep update controls and mode separate");
         var plan = WindowsMenu.Search("电源计划 高性能").Single();
         var scheme = WindowsCatalog.Rules["B153"].Plan!.Value;
         check(plan.Id == "POWER-01" && plan.MatchedAlias?.Plan == scheme &&

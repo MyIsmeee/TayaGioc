@@ -54,6 +54,27 @@ internal static class FieldSessionTests
         }
         reject(() => draft.Catalog.Refresh(catalog, before with { Build = 19045 }), "Cross-build field association");
 
+        FieldSnapshot Extend(bool updated) => before with
+        {
+            Version = 2,
+            Fields = [.. before.Fields, .. FieldInventory.ForVersion(2).Skip(before.Fields.Length).Select(f =>
+                new FieldReading(f.Id, FieldKind.Dword, updated && f.Policy ? "1" : "0"))]
+        };
+        var expanded = Extend(false);
+        var updated = Extend(true);
+        draft.Catalog.Refresh(catalog, expanded);
+        draft.Catalog.Select("D153", "System", "开启");
+        draft.Catalog.Select("B074", "Current", "加入核对");
+        draft.Catalog.Refresh(catalog, updated);
+        var policy = FieldInventory.Supplement.Single(f => f.Rule == "D153" && f.Policy);
+        check(draft.Catalog.Conflict("D153", "System") &&
+            draft.Catalog.ChangedOriginals("D153", "System").Single().Id == policy.Id &&
+            !draft.Catalog.Conflict("B074", "Current"), "System policy drift never replaces a personal bookmark");
+        reject(() => draft.Backup(), "A changed fast startup policy blocks backup");
+        draft.Catalog.Refresh(catalog, expanded);
+        check(!draft.HasConflict && expanded.Compare(updated).Single(c => c.Id == policy.Id) is
+            { Difference: FieldDifference.Changed, Policy: true, RequiresReview: true }, "v2 policy change and return to baseline");
+
         var dir = Directory.CreateTempSubdirectory("TayaGioc-FieldSession-");
         string a = Path.Combine(dir.FullName, "a.winfields.json"), b = Path.Combine(dir.FullName, "b.winfields.json");
         try
@@ -78,6 +99,11 @@ internal static class FieldSessionTests
             reject(() => live.Export(true, true), "No stale live comparison export");
             check(session.Open(b, false, default).Reference == null && session.Clear().Live == before,
                 "New baseline drops B and clearing never discards the live capture");
+            var mixed = pair.WithLive(expanded);
+            var switched = mixed.CloseReference();
+            check(mixed.Rows.Length == 118 && switched.Rows.Count(r => r.NotCollected) == 16 &&
+                switched.Export(true, false).SequenceEqual(before.DifferenceReport(expanded)) &&
+                switched.Clear().Rows.Length == 134, "Switch v1 files to v2 live without borrowing unavailable readings");
             File.WriteAllText(b, "{}");
             reject(() => session.Open(b, true, default), "Invalid reference rejected");
             check(session.Right == pair.Reference && session.Original == pair.Original, "Failed load preserves both files");

@@ -7,7 +7,7 @@ namespace TayaGioc.Desktop;
 
 public partial class WindowsPage
 {
-    private enum FieldFilter { All, Changed, Missing, Unavailable, Policy, Merged, Review }
+    private enum FieldFilter { All, Changed, Missing, Unavailable, NotCollected, Policy, Merged, Review }
     private FieldFilter _fieldFilter;
     private string? _fieldRule;
 
@@ -17,6 +17,7 @@ public partial class WindowsPage
         (FieldFilter.Changed, "有变化", r => r.Difference == FieldDifference.Changed),
         (FieldFilter.Missing, "缺键或值", r => r.Missing),
         (FieldFilter.Unavailable, "不可读", r => r.Unavailable),
+        (FieldFilter.NotCollected, "版本未采集", r => r.NotCollected),
         (FieldFilter.Policy, "策略", r => r.Policy),
         (FieldFilter.Merged, "合并视图", r => r.Merged),
         (FieldFilter.Review, "需复核", r => r.RequiresReview)
@@ -58,7 +59,7 @@ public partial class WindowsPage
         }
 
         static string Describe(FieldSnapshot file) =>
-            $"{file.Captured:yyyy-MM-dd HH:mm:ss zzz} · Build {file.Build} · 会话 {file.Session}";
+            $"v{file.Version} · {file.Captured:yyyy-MM-dd HH:mm:ss zzz} · Build {file.Build} · 会话 {file.Session}";
         var rightFile = _fields.Right ?? baseline!;
         string source = reference != null ? _fields.ReferenceName! : isLive ? $"{Data.ContextLabel} · {right}" : _fields.OriginalName!;
         ReviewTitle.Text = compare ? $"{_fields.OriginalName}    →    {source}" : source;
@@ -66,6 +67,8 @@ public partial class WindowsPage
             $"{source}    {Describe(rightFile)}\n记录时间和会话编号不能证明设备或账户相同。";
         string provenance = isLive && Data.Context == PreferenceContext.Background ? "后台读数，未核对交互桌面" :
             isLive ? "本次采集" : compare ? "两份外部文件" : "外部原值文件";
+        bool mixedVersions = compare && baseline!.Version != rightFile.Version;
+        if (compare) provenance += $"    v{baseline!.Version} → v{rightFile.Version}";
         ReviewInfo.Text = compare
             ? $"{provenance}    ·    {_fields.Comparison!.Summary}"
             : $"{provenance}    ·    {Describe(rightFile)}    ·    " +
@@ -92,6 +95,7 @@ public partial class WindowsPage
         foreach (var (mode, label, matches) in FieldFilters)
         {
             if (!compare && mode == FieldFilter.Changed) continue;
+            if (!mixedVersions && mode == FieldFilter.NotCollected) continue;
             int count = scope.Count(matches);
             bool selected = _fieldFilter == mode;
             if (selected && mode != FieldFilter.All) visible = scope.Where(matches).ToArray();

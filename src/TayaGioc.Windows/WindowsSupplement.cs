@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Runtime.InteropServices;
 using TayaGioc.Core;
 
 namespace TayaGioc.Windows;
@@ -9,6 +10,13 @@ public sealed record WindowsSupplement(DwordEvidence WallpaperQuality, DwordEvid
     DwordEvidence FastStartupPolicy, DwordEvidence Hibernate, DwordEvidence LocationProviderPolicy,
     DwordEvidence StepsRecorderPolicy, DwordEvidence VisualStudioPolicy)
 {
+    public IReadOnlyDictionary<string, DwordEvidence> Machine { get; init; } =
+        new Dictionary<string, DwordEvidence>();
+    public uint? ProductType { get; init; }
+
+    [DllImport("kernel32.dll", ExactSpelling = true)]
+    private static extern bool GetProductInfo(uint major, uint minor, uint spMajor, uint spMinor, out uint productType);
+
     public static WindowsSupplement Read()
     {
         using var session = new SettingsReadSession(CancellationToken.None);
@@ -17,15 +25,16 @@ public sealed record WindowsSupplement(DwordEvidence WallpaperQuality, DwordEvid
 
     internal static WindowsSupplement Read(SettingsReadSession session)
     {
-        DwordEvidence Query(string path, string name) => Decode(session.Registry(path, name));
-        return new(
-            Query(@"HKEY_CURRENT_USER\Control Panel\Desktop", "JPEGImportQuality"),
-            Query(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Session Manager\Power", "HiberbootEnabled"),
-            Query(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\System", "HiberbootEnabled"),
-            Query(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Power", "HibernateEnabled"),
-            Query(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\LocationAndSensors", "DisableWindowsLocationProvider"),
-            Query(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\AppCompat", "DisableUAR"),
-            Query(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\VisualStudio\SQM", "OptIn"));
+        DwordEvidence Query(FieldLocator field) => Decode(session.Registry(field.Path, field.Name));
+        DwordEvidence ReadValue(string id, bool policy = false) =>
+            Query(FieldInventory.Supplement.Single(f => f.Rule == id && f.Policy == policy));
+
+        return new(ReadValue("D016"), ReadValue("D153"), ReadValue("D153", true), ReadValue("D154"),
+            ReadValue("B052", true), ReadValue("B096", true), ReadValue("B059", true))
+        {
+            Machine = MachineEvidence.Fields.ToDictionary(field => field.Rule, Query),
+            ProductType = GetProductInfo(10, 0, 0, 0, out uint sku) && sku != 0 ? sku : null
+        };
     }
 
     private static DwordEvidence Decode(RegistryProbe field)
@@ -47,6 +56,8 @@ public sealed record WindowsSupplement(DwordEvidence WallpaperQuality, DwordEvid
         "B052" => [$"系统策略 · DisableWindowsLocationProvider    {LocationProviderPolicy.MachinePolicyLabel(id)}"],
         "B096" => [$"系统策略 · DisableUAR    {StepsRecorderPolicy.MachinePolicyLabel(id)}"],
         "B059" => [$"系统策略 · OptIn    {VisualStudioPolicy.MachinePolicyLabel(id)}"],
+        _ when Machine.TryGetValue(id, out var value) && MachineEvidence.Fields.SingleOrDefault(f => f.Rule == id) is { } field
+            => [MachineEvidence.Describe(field, value, ProductType)],
         _ => []
     };
 }

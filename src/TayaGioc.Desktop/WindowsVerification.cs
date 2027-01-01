@@ -224,6 +224,26 @@ public partial class WindowsPage
         Locate(Matches().Single());
         if (_selected != "INPUT-01" || _page.Editor != PreferenceGroup.Input)
             throw new InvalidDataException("未打开鼠标参数编辑器。");
+        foreach (var field in MachineEvidence.Fields)
+        {
+            _search.Text = field.Name;
+            Locate(Matches().Single());
+            if (_expanded != field.Rule || (MachineLabel(field.Rule) == "离线") == live ||
+                Draft.Catalog.Get(field.Rule, "Current").Status != RuleStatus.Reference)
+                throw new InvalidDataException("系统证据来源或定位错误。" + field.Rule);
+            if (live || field.Rule == "B162") draw(prefix + field.Rule, field.Rule != "B019");
+            if (!live && field.Rule == "B162")
+            {
+                Button Bookmark() => Rows.Children.OfType<Border>().Select(r => r.Child).OfType<StackPanel>()
+                    .Single().Children.OfType<WrapPanel>().Single().Children.OfType<Button>().Single();
+                if (Bookmark().Content as string != "加入核对") throw new InvalidDataException("核对清单初始状态错误。");
+                Tap(Bookmark());
+                if (Bookmark().Content as string != "移除关注" || Draft.Catalog.Target(field.Rule, "Current") != "加入核对")
+                    throw new InvalidDataException("关注标记未保存。");
+                Tap(Bookmark());
+                if (Draft.Count != 0) throw new InvalidDataException("关注标记未清除。");
+            }
+        }
         if (live)
         {
             LocateRule(WindowsCatalog.Rules["B135"]);

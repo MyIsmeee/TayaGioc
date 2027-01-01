@@ -60,7 +60,7 @@ Set-Location TayaGioc
 点右上角「筛选」，选择「全部分类」或「仅本组」，再按状态查看。可以同时输入关键词。从结果进入设置后，点「返回查找结果」恢复筛选和滚动位置。「清除」退出筛选，不移除候选。
 
 - 「全部」按独立设置计数，多个范围合计一项。同一项可能同时符合多个状态。「已选择」包括预览目标和关注项。「我的调整」按作用域分别统计目标。
-- 「可调整」包含可拟定的离线目标。「有读数」保留会话值、明确匹配的配置或任务状态。「有差异」比较同范围目标和读数，也包含会话值与用户配置不一致的项目。模板、关注项与缺失值不推断差异。
+- 「可调整」包含可拟定的离线目标。「有读数」保留会话值、明确匹配的配置、任务状态和下表中的机器字段数值。未识别的数值同时列入「待核对」。「有差异」比较同范围目标和读数，也包含会话值与用户配置不一致的项目。模板、关注项与缺失值不推断差异。
 - 「存在冲突」显示原值变化、计划缺失或电源目标冲突的项目。「待核对」汇总缺测、未配置和混合状态。旧版字段匹配不能证明新系统仍采用该设置。
 - 「混合状态」表示组合设置的各成员读数不一致，无法据此恢复单个成员。19 组配置检查全部成员，包括部分导航窗格设置的 32 位和 64 位视图。计划任务详情列出固定成员的启用状态，任一成员不可读时整组待核对。悬停在作用域读数上可查看版本条件、字段依据和缺测提示。
 - 「仅模板」用于拟定新用户偏好，不读取系统账户作为模板。已知「条件不符」的范围不能选择目标。多范围设置会标明所选范围或范围数量。
@@ -70,7 +70,20 @@ Set-Location TayaGioc
 
 「输入与设备 → 辅助与兼容」核对[当前会话的粘滞键开关](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-stickykeys)，与快捷键状态分开。「账户与隐私 → 诊断数据」核对用户保存的 [.NET CLI 使用情况偏好](https://learn.microsoft.com/en-us/dotnet/core/tools/telemetry)。进程环境可能不同，偏好不能证明实际发送情况。
 
-规则来自[内嵌目录](src/TayaGioc.Core/WindowsCatalog.xml)，读取器仅求值固定的只读条件。没有外部脚本执行器。规则来源与许可见[组件说明](src/TayaGioc.Desktop/ThirdPartyNotices.txt)。
+### 系统配置与关注项
+
+按下表搜索字段，点设置名可查看保存的数值、缺测原因和适用条件。「系统」列只解释机器配置。「加入核对」保存个人关注标记，不会设定系统目标。
+
+| 设置 | 查找字段 | 核对要点 |
+|---|---|---|
+| Windows 更新机制 | `NoAutoUpdate` | [自动更新总策略和安装模式](https://learn.microsoft.com/en-us/windows/deployment/update/waas-wu-settings)分开。安装模式查 `AUOptions`，重启安排和驱动更新另查 D122、D123 |
+| 诊断数据策略 | `AllowTelemetry` | [诊断级别](https://learn.microsoft.com/en-us/windows/privacy/configure-windows-diagnostic-data-in-your-organization)受系统版本限制。专业版保存 0 也不能据此判断已关闭。未核对用户策略或实际发送情况 |
+| 软件清单收集 | `DisableInventory` | [清单策略](https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-admx-appcompat#appcompatturnoffprograminventory)不能证明收集任务运行过 |
+| 反馈请求 | `DoNotShowFeedbackNotifications` | [反馈通知](https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-experience#donotshowfeedbacknotifications)与诊断数据收集分开 |
+| 系统响应资源分配 | `SystemResponsiveness` | 按 [MMCSS 规则](https://learn.microsoft.com/en-us/windows/win32/procthread/multimedia-class-scheduler-service)解释低优先级任务的资源比例，不测量 CPU 占用 |
+| 后台功耗节流 | `PowerThrottlingOff` | [机器策略](https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-admx-power#powerthrottlingturnoff)不能说明单个应用的例外或进程实时状态 |
+
+悬停在读数上可核对重开应用、重启资源管理器、注销和系统重启要求。缺少依据时显示「未核实」。规则来自[内嵌目录](src/TayaGioc.Core/WindowsCatalog.xml)与[固定机器字段](src/TayaGioc.Core/MachineEvidence.cs)，不执行外部脚本。规则来源与许可见[组件说明](src/TayaGioc.Desktop/ThirdPartyNotices.txt)。
 
 ### 会话读数与电源计划
 
@@ -108,6 +121,7 @@ Set-Location TayaGioc
 - **本机读数**　「保存本次」将上次读取的字段另存为新的 `.winfields.json`。「打开原值」载入以前的文件，与本机读数逐项比较。「重新读取」更新本机一侧。
 - **文件对照**　打开原值后选择「对照文件」可比较两份外部记录。在内置样本中也可以使用，不会将模拟值当成本机读数。点「改用本次」切回本机，离线时点「关闭对照」回到单份记录。重新打开原值会清除旧对照。导入失败保留已有记录。
 - **判断差异**　支持筛选有变化、缺键或值、不可读、策略、合并视图和需复核的字段。Build 或会话不同不判断变化。已配置的策略和合并视图即使两次相同也提示复核。「导出差异」始终保存全部字段和分组结果，文件后缀为 `.windiff.json`。
+- **跨版本核对**　两份 v1 文件仍按 118 条记录比较并导出 v1 报告。任一侧为 v2 时列出 134 条，报告标明两侧版本。v1 缺少的 16 条可用「版本未采集」筛选，不计入配置变化。另一侧的缺键、缺值或读取失败仍单独显示。
 - **成员变化**　选择目标或加入关注清单后，重读会比较同一范围内已覆盖的原始成员。即使任务组仍显示「部分启用」，成员变化也会阻止保存目标方案及预览备份。展开设置可查看变化的字段。核对后移除原目标，再按需要重新选择。外部对照不参与这项检查。
 
 也可在发布目录的 PowerShell 中指定新的输出文件。前两行各采集一次只读记录，第三行仅离线比较两份文件。
@@ -118,7 +132,7 @@ dotnet .\TayaGioc.dll --windows-fields current.winfields.json
 dotnet .\TayaGioc.dll --windows-diff before.winfields.json current.winfields.json review.windiff.json
 ```
 
-[固定清单](src/TayaGioc.Core/FieldInventory.cs)含 118 条规则与字段的对应记录，覆盖部分用户配置、19 组组合设置、9 项服务启动配置、21 个任务启用标志、粘滞键、当前电源计划 GUID 及部分策略。多个规则可引用同一字段。服务运行状态、任务动作和完整电源计划不在采集范围内。
+[固定清单](src/TayaGioc.Core/FieldInventory.cs)按 v2 采集，覆盖部分用户配置、19 组组合设置、9 项服务启动配置、21 个任务启用标志、粘滞键、当前电源计划 GUID、[六项机器配置](#系统配置与关注项)、壁纸、休眠与快速启动及部分策略。同名的快速启动偏好和强制策略分列。多个规则可引用同一字段。服务运行状态、任务动作和完整电源计划不在采集范围内。
 
 [记录格式](src/TayaGioc.Core/FieldSnapshot.cs)上限 512 KiB，注册表值最多读取 1024 字节。分开保存键不存在、值不存在、DWORD、QWORD、字符串、二进制和无法读取的原因。差异文件按规则与作用域汇总。遇到环境不同、未能读取、策略值存在、合并视图或原值变化时提示复核。即使全部相同也不能证明设备和账户身份，不能据此判断修改者或自动恢复。文件含用户偏好和配置，请妥善保管。
 

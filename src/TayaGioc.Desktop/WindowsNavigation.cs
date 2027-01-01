@@ -230,7 +230,8 @@ public partial class WindowsPage
             {
                 var rule = WindowsCatalog.Rules[entry.Id];
                 var scopes = rule.Scopes.Where(s => s != "Default").ToArray();
-                current = Text(scopes.Length == 1 ? StateFor(rule, scopes[0]) :
+                current = Text(MachineTopics.ContainsKey(rule.Id) ? "系统 · " + MachineLabel(rule.Id) :
+                    scopes.Length == 1 ? StateFor(rule, scopes[0]) :
                     string.Join("\n", scopes.Select(s => WindowsCatalog.ScopeName(s) + "  " + StateFor(rule, s))));
                 var label = GoalLabel(rule);
                 goal = Text(label, Pending(label) ? "Accent" : "Quiet");
