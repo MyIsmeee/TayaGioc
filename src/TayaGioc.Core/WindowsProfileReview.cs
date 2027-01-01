@@ -1,10 +1,24 @@
 namespace TayaGioc.Core;
 
+public enum WindowsProfileFilter { All, Different, ObservedDifferent, Conflict, Inapplicable, CanUse }
+
 public sealed record WindowsProfileRow(string Id, string Scope, string Name, string Area,
     string Current, string Candidate, string Target, string Verdict, string Detail,
-    bool CanUse, bool Different, bool? ObservedDifferent, bool CanReplace)
+    bool CanUse, bool Different, bool? ObservedDifferent, bool CanReplace,
+    bool DependencyConflict, bool Inapplicable)
 {
     public string ScopeName => WindowsCatalog.ScopeName(Scope);
+
+    public bool Matches(WindowsProfileFilter filter) => filter switch
+    {
+        WindowsProfileFilter.All => true,
+        WindowsProfileFilter.Different => Different,
+        WindowsProfileFilter.ObservedDifferent => ObservedDifferent == true,
+        WindowsProfileFilter.Conflict => DependencyConflict,
+        WindowsProfileFilter.Inapplicable => Inapplicable,
+        WindowsProfileFilter.CanUse => CanUse,
+        _ => throw new ArgumentOutOfRangeException(nameof(filter))
+    };
 }
 
 public sealed record WindowsProfileReview(WindowsProfileRow[] Rows, string Summary, string Details)
@@ -44,6 +58,7 @@ public sealed partial class WindowsProfile
         bool? different = null;
         string? blocked = null;
         bool conflict = false;
+        bool inapplicable = false;
         if (goal.Value != null)
         {
             var rule = WindowsPreferences.Rule(id);
@@ -55,7 +70,8 @@ public sealed partial class WindowsProfile
             note = reading.Reason ?? (reading.ProfileDiffers() ? "会话值与用户配置不同。" : "");
             if (b?.Value is { } value)
             {
-                if (!rule.Accepts(value, snapshot.Schemes)) blocked = "计划缺失";
+                inapplicable = !rule.Accepts(value, snapshot.Schemes);
+                if (inapplicable) blocked = "计划缺失";
                 else if (reading.Current == null) blocked = "缺少读数";
                 else different = value != reading.Current;
             }
@@ -96,8 +112,9 @@ public sealed partial class WindowsProfile
                 state.Status != RuleStatus.Matched ? "仅预览目标，未确认当前值。" : "只比较匹配读数，不代表实际效果。";
             if (b?.Choice is { } choice)
             {
-                if (state.Status == RuleStatus.Inapplicable || !rule.AppliesToBuild(snapshot.Build) ||
-                    !rule.Options(scope, snapshot.Build).Contains(choice)) blocked = "不适用";
+                inapplicable = state.Status == RuleStatus.Inapplicable || !rule.AppliesToBuild(snapshot.Build) ||
+                    !rule.Options(scope, snapshot.Build).Contains(choice);
+                if (inapplicable) blocked = "不适用";
                 else if (!checklist && state.Status == RuleStatus.Matched) different = state.Value != choice;
                 conflict = draft.Catalog.WouldConflict(new(id, scope, state, choice));
             }
@@ -105,8 +122,8 @@ public sealed partial class WindowsProfile
         // A goal equal to the reading would be silently removed by the editor.
         // Keep that file in comparison mode rather than loading a partial copy.
         if (different == false) blocked = "已符合";
-        string verdict = b == null ? "仅 A" : blocked ?? (a != null ? a == b ? "A/B 一致" : "保留 A" :
-            conflict ? "依赖冲突" : "可加入");
+        string verdict = b == null ? "仅 A" : blocked ?? (conflict ? "依赖冲突" :
+            a == null ? "可加入" : a == b ? "A/B 一致" : "保留 A");
         string comparison = b == null ? "B 未列此项" : different switch
         {
             true => "读数与 B 不同", false => "读数已符合 B", _ => "读数与 B 无法比较"
@@ -114,13 +131,14 @@ public sealed partial class WindowsProfile
         string detail = $"{id} · {WindowsCatalog.ScopeName(scope)} · {comparison} · {verdict}\n{note}";
         if (conflict) detail += "\n开启快速启动与关闭休眠冲突，不能合并这两个目标。";
         return new(id, scope, name, WindowsMenu.ForRule(id).Area, observed, candidate, target, verdict, detail.TrimEnd(),
-            b != null && a == null && blocked == null && !conflict, a != b, different, blocked == null);
+            b != null && a == null && blocked == null && !conflict, a != b, different, blocked == null,
+            conflict, inapplicable);
     }
 
     private static PreferenceDraft EmptyLike(PreferenceDraft source)
     {
         var result = new PreferenceDraft(source.Snapshot);
-        result.Catalog.Refresh(source.Catalog.Values);
+        result.Catalog.UseReadingsFrom(source.Catalog);
         return result;
     }
 
@@ -135,11 +153,12 @@ public sealed partial class WindowsProfile
         return result;
     }
 
-    public int Merge(PreferenceDraft current, WindowsProfileRow? only = null)
+    public int Merge(PreferenceDraft current, WindowsProfileRow? only = null,
+        WindowsProfileFilter filter = WindowsProfileFilter.All)
     {
         // Re-evaluate against the latest snapshot and A, including on recycled
         // row clicks. Never act on the caller's CanUse or its display strings.
-        var additions = Compare(current).Rows.Where(r => r.CanUse && (only == null || only == r))
+        var additions = Compare(current).Rows.Where(r => r.CanUse && r.Matches(filter) && (only == null || only == r))
             .Select(r => _goals[(r.Id, r.Scope)]).ToArray();
         if (additions.Length == 0) return 0;
         var trial = EmptyLike(current);

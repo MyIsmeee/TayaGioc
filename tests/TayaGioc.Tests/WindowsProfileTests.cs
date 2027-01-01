@@ -103,6 +103,19 @@ internal static class WindowsProfileTests
             "Template, checklist and A-only rows cannot establish B differences");
         check(review.CanReplace && review.CanMerge && Row("D153", "System").Verdict == "依赖冲突" &&
             !Row("D153", "System").CanUse && !Row("INPUT-02").CanUse && !a.Dirty, "Compare is read-only");
+        WindowsProfileRow[] Filter(WindowsProfileFilter mode) => review.Rows.Where(r => r.Matches(mode)).ToArray();
+        check(Filter(WindowsProfileFilter.All).Length == 8 && Filter(WindowsProfileFilter.Different).Length == 7 &&
+            Filter(WindowsProfileFilter.ObservedDifferent).Length == 4 && Filter(WindowsProfileFilter.CanUse).Length == 4,
+            "Filter A/B intentions independently of observations and merge eligibility");
+        check(Filter(WindowsProfileFilter.Conflict) is [{ Id: "D153", CanUse: false }] &&
+            Filter(WindowsProfileFilter.Inapplicable).Length == 0, "Only conflicting B goals enter the dependency filter");
+        var subset = new PreferenceDraft(sample);
+        subset.Catalog.Refresh(states);
+        check(file.Merge(subset, filter: WindowsProfileFilter.ObservedDifferent) == 4 &&
+            subset.Catalog.Target("D001", "Current") != null && subset.Catalog.Target("D001", "Default") == null &&
+            subset.Catalog.Target("B077", "System") == null, "Filtered merge excludes hidden scopes and checklist rows");
+        check(file.Merge(subset, filter: WindowsProfileFilter.ObservedDifferent) == 0 &&
+            file.Merge(subset, filter: WindowsProfileFilter.CanUse) == 3, "Re-evaluate filtered merge on the latest draft");
         check(file.Merge(a, Row("INPUT-02") with { CanUse = true }) == 0 &&
             file.Merge(a, Row("D001")) == 1 && file.Merge(a, Row("D001")) == 0, "Re-check stale or fabricated row choices");
         check(file.Merge(a) == 3 && file.Merge(a) == 0 && a.Dirty && !a.HasConflict && a.Target("INPUT-02") == new PreferenceValue(19)
@@ -112,6 +125,8 @@ internal static class WindowsProfileTests
         var prior = file.Compare(old);
         check(!prior.CanReplace && prior.Rows.Single(r => r.Id == "D001" && r.Scope == "Current").Verdict == "不适用",
             "Build-specific choice compared on an earlier version");
+        check(prior.Rows.Where(r => r.Matches(WindowsProfileFilter.Inapplicable)).ToArray() is
+            [{ Id: "D001", Scope: "Current" }], "Incompatible scope does not disqualify a compatible template");
         reject(() => file.Replace(old), "Never silently drop an inapplicable target");
         check(old.Count == 0 && file.Merge(old) == 6 && old.Catalog.Target("D001", "Default") == "隐藏",
             "User can still explicitly merge independent compatible goals");
@@ -126,6 +141,8 @@ internal static class WindowsProfileTests
             blocked.Rows.Single(r => r.Id == "INPUT-02").ObservedDifferent == false &&
             blocked.Rows.Single(r => r.Id == "INPUT-01").ObservedDifferent == null,
             "Missing GUID, satisfied goal and missing evidence are distinct");
+        check(blocked.Rows.Where(r => r.Matches(WindowsProfileFilter.Inapplicable)).ToArray() is
+            [{ Id: "POWER-01" }], "A missing plan is inapplicable, unlike an unknown or satisfied reading");
         reject(() => file.Replace(changed), "Replace cannot lose satisfied goals");
         check(changed.Count == 0 && file.Merge(changed) == 4 && changed.Target("POWER-01") == null, "No matching by plan name");
 

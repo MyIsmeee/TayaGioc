@@ -2,8 +2,6 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
-using Microsoft.Win32;
-using Microsoft.Win32.SafeHandles;
 using TayaGioc.Core;
 
 namespace TayaGioc.Windows;
@@ -12,6 +10,13 @@ public static class WindowsPreferenceReader
 {
     public static PreferenceSnapshot Capture(CancellationToken token)
     {
+        using var session = new SettingsReadSession(token);
+        return Capture(session);
+    }
+
+    internal static PreferenceSnapshot Capture(SettingsReadSession read)
+    {
+        var token = read.Token;
         using var process = Process.GetCurrentProcess();
         int session = process.SessionId;
         var context = session == 0 || !Environment.UserInteractive ? PreferenceContext.Background :
@@ -21,7 +26,7 @@ public static class WindowsPreferenceReader
         foreach (var rule in WindowsPreferences.Rules)
         {
             token.ThrowIfCancellationRequested();
-            var stored = rule.Fields.Select(field => Profile(rule, field)).ToArray();
+            var stored = rule.Fields.Select(field => Profile(read, rule, field)).ToArray();
             try
             {
                 PreferenceValue current = rule.Id switch
@@ -95,30 +100,23 @@ public static class WindowsPreferenceReader
         return SystemParametersInfoW(action, (uint)data[0], data, 0) ? (data[1] & 1) != 0 : null;
     }
 
-    private static StoredField Profile(PreferenceRule rule, string field)
+    private static StoredField Profile(SettingsReadSession read, PreferenceRule rule, string field)
     {
         StoredField unavailable = new(field, StoredState.Unavailable, null);
         try
         {
-            using var key = Registry.CurrentUser.OpenSubKey(rule.ProfileKey, writable: false);
-            if (key == null) return unavailable;
-            byte[] bytes = new byte[64];
-            uint size = (uint)bytes.Length;
-            int status = RegQueryValueExW(key.Handle, field, 0, out uint type, bytes, ref size);
-            if (status == 2) return new(field, StoredState.Absent, null);
-            if (status != 0 || size > bytes.Length) return unavailable;
+            var probe = read.Registry(@"HKEY_CURRENT_USER\" + rule.ProfileKey, field);
+            var raw = FieldReading.Registry(field, probe.OpenError, probe.ValueError, probe.Type, probe.Bytes);
+            if (raw.Kind == FieldKind.MissingValue) return new(field, StoredState.Absent, null);
             if (rule.Group == PreferenceGroup.Explorer)
-                return type == 4 && size == 4 ? new(field, StoredState.Dword,
-                    BitConverter.ToUInt32(bytes).ToString(CultureInfo.InvariantCulture)) : unavailable;
-            if (type != 1 || size < 2 || size % 2 != 0 || BitConverter.ToUInt16(bytes, (int)size - 2) != 0)
-                return unavailable;
-            string text = Encoding.Unicode.GetString(bytes, 0, (int)size - 2);
+                return raw.Kind == FieldKind.Dword ? new(field, StoredState.Dword, raw.Data) : unavailable;
+            if (raw.Kind != FieldKind.String || raw.Data is not { } text) return unavailable;
             if (text.Length == 0) return new(field, StoredState.Empty, "");
             return text.Length <= 10 && text.All(char.IsAsciiDigit) &&
                 uint.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out _)
                 ? new(field, StoredState.Text, text) : unavailable;
         }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { return unavailable; }
+        catch (Exception ex) when (ex is not (OutOfMemoryException or OperationCanceledException)) { return unavailable; }
     }
 
     internal static Guid Active()
@@ -168,10 +166,6 @@ public static class WindowsPreferenceReader
 
     [DllImport("user32.dll")]
     private static extern int GetSystemMetrics(int index);
-
-    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
-    private static extern int RegQueryValueExW(SafeRegistryHandle key, string value, nint reserved,
-        out uint type, [Out] byte[] buffer, ref uint size);
 
     [DllImport("powrprof.dll")]
     private static extern uint PowerGetActiveScheme(nint root, out nint scheme);

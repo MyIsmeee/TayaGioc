@@ -69,7 +69,10 @@ public partial class WindowsPage
             var origin = _view;
             var offset = ReviewScroll?.VerticalOffset ?? 0;
             SelectView(View.Browse, page, id, (origin, offset));
-            BackToReview.Content = origin == View.Restore ? "‹ 返回恢复核对" : "‹ 返回我的调整";
+            BackToReview.Content = origin switch
+            {
+                View.Restore => "‹ 返回恢复核对", View.Fields => "‹ 返回字段核对", _ => "‹ 返回我的调整"
+            };
         });
         WrapTitle(button, title);
         button.ToolTip = $"前往 {page.Path} · {id}";

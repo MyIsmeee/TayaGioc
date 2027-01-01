@@ -29,6 +29,8 @@ public sealed class CatalogPlan(int build = int.MaxValue)
 {
     private IReadOnlyDictionary<string, RuleState> _values = WindowsCatalog.Evaluate(null, build: build);
     private readonly Dictionary<string, CatalogSelection> _targets = [];
+    private IReadOnlyDictionary<string, FieldReading[]> _fields = new Dictionary<string, FieldReading[]>();
+    private readonly Dictionary<string, FieldReading[]> _selectedFields = [];
     private Dictionary<string, CatalogSelection> _saved = [];
     public IEnumerable<CatalogSelection> Items => _targets.Values;
     public int Count => _targets.Count;
@@ -36,13 +38,47 @@ public sealed class CatalogPlan(int build = int.MaxValue)
         _targets.Any(pair => _saved.GetValueOrDefault(pair.Key) != pair.Value);
     public IReadOnlyDictionary<string, RuleState> Values => _values;
 
-    public void Refresh(IReadOnlyDictionary<string, RuleState> values) => _values = values;
+    public void Refresh(IReadOnlyDictionary<string, RuleState> values, FieldSnapshot? fields = null)
+    {
+        if (fields != null && build != int.MaxValue && fields.Build != build)
+            throw new InvalidDataException("逐字段记录与当前系统版本不同。");
+        var data = fields?.Validate();
+        _fields = data == null ? new Dictionary<string, FieldReading[]>() : FieldInventory.All
+            .GroupBy(f => WindowsCatalog.Key(f.Rule, f.Scope))
+            .ToDictionary(g => g.Key, g => g.Select(f => data[f.Id]).ToArray());
+        _values = values;
+    }
+
+    public void UseReadingsFrom(CatalogPlan source)
+    {
+        _values = source._values;
+        _fields = source._fields;
+    }
+
+    // A task group can remain partially enabled even if different members
+    // are now enabled. Keep the first observation until the goal is removed.
+    public bool FieldsChanged(string id, string scope)
+    {
+        string key = WindowsCatalog.Key(id, scope);
+        return _selectedFields.TryGetValue(key, out var before) &&
+            (!_fields.TryGetValue(key, out var now) || !before.SequenceEqual(now));
+    }
+
+    public IEnumerable<FieldReading> ChangedOriginals(string id, string scope)
+    {
+        string key = WindowsCatalog.Key(id, scope);
+        if (!_selectedFields.TryGetValue(key, out var before)) yield break;
+        _fields.TryGetValue(key, out var now);
+        for (int i = 0; i < before.Length; i++)
+            if (now == null || now[i] != before[i]) yield return before[i];
+    }
     public RuleState Get(string id, string scope) => _values[WindowsCatalog.Key(id, scope)];
     public CatalogSelection? Selection(string id, string scope) => _targets.GetValueOrDefault(WindowsCatalog.Key(id, scope));
     public string? Target(string id, string scope) => Selection(id, scope)?.Target;
     public bool Conflict(string id, string scope) =>
         _targets.TryGetValue(WindowsCatalog.Key(id, scope), out var item) && Conflict(item);
-    public bool Conflict(CatalogSelection item) => item.Before != Get(item.Id, item.Scope);
+    public bool Conflict(CatalogSelection item) => item.Before != Get(item.Id, item.Scope) ||
+        (ReferenceEquals(item, Selection(item.Id, item.Scope)) && FieldsChanged(item.Id, item.Scope));
     public bool HasConflict => DependencyConflict != null || Items.Any(Conflict);
 
     // Compare explicit goals only. A missing readout does not establish the
@@ -68,6 +104,7 @@ public sealed class CatalogPlan(int build = int.MaxValue)
         if (value == null || value == before.Value)
         {
             _targets.Remove(key);
+            _selectedFields.Remove(key);
             return;
         }
         if (!WindowsCatalog.Rules[id].AppliesToBuild(build))
@@ -77,8 +114,13 @@ public sealed class CatalogPlan(int build = int.MaxValue)
         if (_targets.TryGetValue(key, out var old) && Conflict(old))
             throw new InvalidDataException("规则读数已经变化，请先移除旧目标。");
         _targets[key] = next;
+        if (_fields.TryGetValue(key, out var members)) _selectedFields.TryAdd(key, members);
     }
 
     public void MarkSaved() => _saved = new(_targets);
-    public void Clear() => _targets.Clear();
+    public void Clear()
+    {
+        _targets.Clear();
+        _selectedFields.Clear();
+    }
 }

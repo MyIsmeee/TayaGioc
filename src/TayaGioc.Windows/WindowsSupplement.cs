@@ -9,18 +9,27 @@ public sealed record WindowsSupplement(DwordEvidence WallpaperQuality, DwordEvid
     DwordEvidence FastStartupPolicy, DwordEvidence Hibernate, DwordEvidence LocationProviderPolicy,
     DwordEvidence StepsRecorderPolicy, DwordEvidence VisualStudioPolicy)
 {
-    public static WindowsSupplement Read() => new(
-        Query(@"HKEY_CURRENT_USER\Control Panel\Desktop", "JPEGImportQuality"),
-        Query(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Session Manager\Power", "HiberbootEnabled"),
-        Query(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\System", "HiberbootEnabled"),
-        Query(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Power", "HibernateEnabled"),
-        Query(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\LocationAndSensors", "DisableWindowsLocationProvider"),
-        Query(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\AppCompat", "DisableUAR"),
-        Query(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\VisualStudio\SQM", "OptIn"));
-
-    private static DwordEvidence Query(string path, string name)
+    public static WindowsSupplement Read()
     {
-        var field = RegistryProbe.Read(path, name);
+        using var session = new SettingsReadSession(CancellationToken.None);
+        return Read(session);
+    }
+
+    internal static WindowsSupplement Read(SettingsReadSession session)
+    {
+        DwordEvidence Query(string path, string name) => Decode(session.Registry(path, name));
+        return new(
+            Query(@"HKEY_CURRENT_USER\Control Panel\Desktop", "JPEGImportQuality"),
+            Query(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Session Manager\Power", "HiberbootEnabled"),
+            Query(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\System", "HiberbootEnabled"),
+            Query(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Power", "HibernateEnabled"),
+            Query(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\LocationAndSensors", "DisableWindowsLocationProvider"),
+            Query(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\AppCompat", "DisableUAR"),
+            Query(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\VisualStudio\SQM", "OptIn"));
+    }
+
+    private static DwordEvidence Decode(RegistryProbe field)
+    {
         if (field.OpenError == 2) return new(null, "键不存在");
         if (field.OpenError == 0 && field.ValueError == 2) return new(null, "值不存在");
         int error = field.OpenError != 0 ? field.OpenError : field.ValueError;

@@ -18,6 +18,13 @@ public partial class MainWindow
         {
             draw(name, compact);
             page.VerifyVisibleRows(name);
+            if (name == "windows-fields-compare")
+            {
+                PreviewAppearance("light", true, hide: true);
+                draw("windows-fields-light", true);
+                page.VerifyVisibleRows("windows-fields-light");
+                PreviewAppearance("dark", false);
+            }
             if (name == "windows-profile-compare")
             {
                 PreviewAppearance("light", true, hide: true);
@@ -53,6 +60,7 @@ public partial class WindowsPage
         var report = Draft.Backup();
         report.Validate();
         await VerifyCatalogAsync(live, folder, draw);
+        await VerifyFieldsAsync(live, folder, draw);
         _search.Text = "Input-";
         if (_view != View.Search || Matches().Length != 4) throw new InvalidDataException("规则编号查找失败。");
         if (live) draw("windows-search", false);

@@ -49,27 +49,28 @@ public partial class WindowsPage
         _stale = true;
         if (!_live) throw new InvalidOperationException("离线数据不能读取本机。");
         if (!Reader.Wait(0)) throw new InvalidOperationException("上次读取尚未完成，稍后再试。");
+        var session = _fields;
         var query = Task.Run(() =>
         {
             try
             {
-                var preferences = WindowsPreferenceReader.Capture(token);
-                var observations = new CatalogObservations(Environment.GetEnvironmentVariable("DOTNET_CLI_TELEMETRY_OPTOUT"));
-                var catalog = CatalogReader.Capture(token, observations);
+                var result = WindowsSettingsReader.Capture(token);
                 token.ThrowIfCancellationRequested();
-                return (preferences, catalog, PowerCapabilities.Read(), WindowsSupplement.Read(), observations);
+                return (result, session.WithLive(result.Fields));
             }
             finally { Reader.Release(); }
         });
-        var (result, rules, power, supplement, observations) = await query.WaitAsync(TimeSpan.FromSeconds(10), token);
+        var (read, fields) = await query.WaitAsync(TimeSpan.FromSeconds(10), token);
         token.ThrowIfCancellationRequested();
+        var result = read.Preferences;
         new PreferenceBackup(1, PreferenceBackup.Format, result, []).Validate();
         if (_draft == null) _draft = new(result);
         else Draft.Refresh(result);
-        Draft.Catalog.Refresh(rules);
-        _powerSupport = power;
-        _supplement = supplement;
-        _observations = observations;
+        Draft.Catalog.Refresh(read.Catalog, read.Fields);
+        _powerSupport = read.Power;
+        _supplement = read.Supplement;
+        _observations = read.Observations;
+        _fields = fields;
         _stale = false;
         Notice("");
     });

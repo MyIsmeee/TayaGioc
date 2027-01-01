@@ -36,6 +36,14 @@
                 <Button x:Name="Save" Content="保存备份" Margin="6,0,0,0" Click="SaveClick"
                         Background="{DynamicResource Selected}" Foreground="{DynamicResource Accent}"
                         BorderBrush="{DynamicResource AccentLine}" ToolTip="保存常用设置原值、所选规则的匹配状态及目标，不修改系统"/>
+                <StackPanel x:Name="FieldFiles" Orientation="Horizontal" Visibility="Collapsed">
+                    <Button x:Name="OpenFields" Content="打开原值" Click="FieldOpenClick" Margin="6,0,0,0"
+                            ToolTip="选择 .winfields.json 原值文件，保留优化目标与备份"/>
+                    <Button x:Name="CompareFields" Content="对照文件" Click="FieldOpenClick" Margin="6,0,0,0"
+                            ToolTip="用另一份字段文件代替本次读数，进行离线核对"/>
+                    <Button x:Name="SaveFields" Content="保存本次" Click="FieldSaveClick" Margin="6,0,0,0"
+                            ToolTip="保存本次读取的字段，不含预览目标，不覆盖已有记录"/>
+                </StackPanel>
             </StackPanel>
             <StackPanel Orientation="Horizontal">
                 <StackPanel x:Name="CompactNav" Orientation="Horizontal" Visibility="Collapsed"/>
@@ -44,7 +52,17 @@
         </DockPanel>
         <WrapPanel x:Name="AreaPicker" Margin="0,7,0,0" Visibility="Collapsed"/>
         <WrapPanel x:Name="Groups" Margin="0,8,0,0"/>
-        <DockPanel Margin="0,6,0,3">
+        <DockPanel x:Name="RecoveryModes" Margin="0,7,0,0" Visibility="Collapsed">
+            <Button x:Name="ExportFieldDiff" DockPanel.Dock="Right" Content="导出差异" Click="FieldSaveClick"
+                    Visibility="Collapsed" ToolTip="导出全部字段及分组结果，筛选只影响显示"/>
+            <Button x:Name="CloseReference" DockPanel.Dock="Right" Margin="0,0,6,0" Visibility="Collapsed"
+                    Click="CloseReferenceClick"/>
+            <StackPanel Orientation="Horizontal">
+                <Button x:Name="BackupTab" Content="备份与目标" Click="RecoveryModeClick"/>
+                <Button x:Name="FieldsTab" Content="逐字段核对" Click="RecoveryModeClick" Margin="5,0,0,0"/>
+            </StackPanel>
+        </DockPanel>
+        <DockPanel x:Name="DraftStatus" Margin="0,6,0,3">
             <TextBlock x:Name="Summary" DockPanel.Dock="Right" FontSize="13" FontWeight="Medium" Margin="8,0,0,0"/>
             <TextBlock x:Name="Origin" Foreground="{DynamicResource Quiet}" FontSize="12" TextWrapping="Wrap"/>
         </DockPanel>
@@ -79,6 +97,7 @@
         </DockPanel>
         <TextBlock x:Name="ReviewInfo" Visibility="Collapsed" FontSize="12" TextWrapping="Wrap"
                    Foreground="{DynamicResource Quiet}" Margin="0,3,0,0"/>
+        <WrapPanel x:Name="ComparisonFilters" Visibility="Collapsed" Margin="0,4,0,0"/>
         <StackPanel x:Name="FixedHeader" Margin="0,7,0,0"/>
       </StackPanel>
       <Grid>
@@ -135,6 +154,8 @@
                            Foreground="{DynamicResource Quiet}" LineHeight="19"/>
                 <TextBlock x:Name="Recovery" TextWrapping="Wrap" Margin="0,4,0,0" FontSize="12"
                            Foreground="{DynamicResource Quiet}" LineHeight="19"/>
+                <Button x:Name="InspectNative" Content="查看字段" HorizontalAlignment="Left" Visibility="Collapsed"
+                        Margin="0,6,0,0" Click="InspectNativeClick"/>
             </StackPanel>
         </Border>
        </StackPanel>

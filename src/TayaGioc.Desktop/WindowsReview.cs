@@ -200,6 +200,7 @@ public partial class WindowsPage
     private void ResetClick(object sender, RoutedEventArgs args)
     {
         if (_view == View.Search) { ExitSearch(); return; }
+        if (_view == View.Fields) { ClearFields(); return; }
         if (_view == View.Preview && _comparison != null)
         {
             EndComparison();

@@ -62,7 +62,12 @@ public sealed record FieldReading(string Id, FieldKind Kind, string? Data = null
 }
 
 public sealed record FieldChange(string Id, string RuleScope, string Field, FieldDifference Difference, bool Policy, bool Merged,
-    FieldReading Original, FieldReading Current);
+    FieldReading Original, FieldReading Current)
+{
+    [JsonIgnore]
+    public bool RequiresReview => Difference != FieldDifference.Same || Merged ||
+        (Policy && Current.Kind is not (FieldKind.MissingKey or FieldKind.MissingValue));
+}
 
 public sealed record FieldSnapshot(string Kind, int Version, DateTimeOffset Captured, int Build, int Session,
     FieldReading[] Fields)
@@ -75,10 +80,22 @@ public sealed record FieldSnapshot(string Kind, int Version, DateTimeOffset Capt
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true, MaxDepth = 6,
         RespectNullableAnnotations = true, RespectRequiredConstructorParameters = true,
         AllowDuplicateProperties = false, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
-        Converters = { new JsonStringEnumConverter(allowIntegerValues: false) }
+        Converters = { new FieldEnum<FieldKind>(), new FieldEnum<FieldIssue>() }
     };
 
-    private Dictionary<string, FieldReading> Validate()
+    // Only individual names written by v1 are valid. Enum parsing also accepts
+    // comma-separated combinations whose bitwise result can look legitimate.
+    private sealed class FieldEnum<T> : JsonConverter<T> where T : struct, Enum
+    {
+        public override T Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options) =>
+            reader.TokenType == JsonTokenType.String && reader.GetString() is { } name &&
+            Enum.TryParse<T>(name, out var value) && Enum.GetName(value) == name ? value : throw new JsonException();
+
+        public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options) =>
+            writer.WriteStringValue(Enum.GetName(value) ?? throw new JsonException());
+    }
+
+    internal Dictionary<string, FieldReading> Validate()
     {
         if (Kind != Format || Version != 1 || Captured == default || Build <= 0 || Session < 0 ||
             Fields == null || Fields.Length != FieldInventory.All.Count)
@@ -110,6 +127,7 @@ public sealed record FieldSnapshot(string Kind, int Version, DateTimeOffset Capt
     public static FieldSnapshot Decode(ReadOnlySpan<byte> bytes)
     {
         if (bytes.Length > MaxBytes) throw new InvalidDataException("字段记录超过 512 KiB。");
+        if (bytes.StartsWith(Encoding.UTF8.Preamble)) bytes = bytes[3..];
         try
         {
             var snapshot = JsonSerializer.Deserialize<FieldSnapshot>(bytes, Options)
@@ -155,8 +173,7 @@ public sealed record FieldSnapshot(string Kind, int Version, DateTimeOffset Capt
             RuleScope = group.Key,
             Changed = group.Count(row => row.Difference == FieldDifference.Changed),
             Unknown = group.Count(row => row.Difference is FieldDifference.Unknown or FieldDifference.OtherContext),
-            RequiresReview = group.Any(row => row.Difference != FieldDifference.Same || row.Merged ||
-                (row.Policy && row.Current.Kind is not (FieldKind.MissingKey or FieldKind.MissingValue)))
+            RequiresReview = group.Any(row => row.RequiresReview)
         });
         return JsonSerializer.SerializeToUtf8Bytes(new
         {

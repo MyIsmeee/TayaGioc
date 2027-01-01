@@ -31,7 +31,7 @@ public partial class WindowsPage
     }
 
     private void UpdateSectionTitle() =>
-        SectionName.Visibility = CompactNav.Visibility == Visibility.Visible && _view is View.Preview or View.Restore
+        SectionName.Visibility = CompactNav.Visibility == Visibility.Visible && _view is View.Preview or View.Restore or View.Fields
             ? Visibility.Collapsed : Visibility.Visible;
 
     private void BuildNavigation()
@@ -44,7 +44,7 @@ public partial class WindowsPage
         picker.Margin = new Thickness(0, 0, 5, 0);
         CompactNav.Children.Add(picker);
         Link("我的调整", "\uE9D5", () => SelectView(View.Preview), () => _view == View.Preview);
-        Link("恢复核对", "\uE72C", () => SelectView(View.Restore), () => _view == View.Restore);
+        Link("恢复核对", "\uE72C", () => SelectView(_recoveryMode), () => _view is View.Restore or View.Fields);
         var caption = Text("功能分类", "Quiet", 12);
         caption.Margin = new Thickness(10, 13, 0, 7);
         Sidebar.Children.Add(caption);

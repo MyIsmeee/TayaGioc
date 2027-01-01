@@ -8,7 +8,7 @@ namespace TayaGioc.Desktop;
 
 public partial class WindowsPage : UserControl
 {
-    private enum View { Browse, Preview, Restore, Search }
+    private enum View { Browse, Preview, Restore, Fields, Search }
     private SettingsPage _page = WindowsMenu.Pages[0];
     private View _view;
     private readonly bool _live;
@@ -121,7 +121,11 @@ public partial class WindowsPage : UserControl
         _listOffset ??= _view == View.Search ? 0 : ReviewScroll?.VerticalOffset ?? 0;
         Rows.Children.Clear();
         _rowFactories = null;
+        Reset.Visibility = Visibility.Visible;
         ReviewInfo.Visibility = Visibility.Collapsed;
+        ComparisonFilters.Visibility = Visibility.Collapsed;
+        ComparisonFilters.Children.Clear();
+        UpdateRecoveryMode();
         FixedHeader.Children.Clear();
         _titles.Clear();
         ListPanel.Visibility = _draft == null ? Visibility.Collapsed : Visibility.Visible;
@@ -132,10 +136,11 @@ public partial class WindowsPage : UserControl
         ReviewTitle.TextTrimming = TextTrimming.None;
         ReviewTitle.ToolTip = null;
         Difference.Visibility = ShowAll.Visibility = Visibility.Collapsed;
-        ReviewHeader.Visibility = _view is View.Preview or View.Restore or View.Search ? Visibility.Visible : Visibility.Collapsed;
+        ReviewHeader.Visibility = _view == View.Browse ? Visibility.Collapsed : Visibility.Visible;
         if (_draft != null)
         {
             if (_view == View.Search) RenderMatches();
+            else if (_view == View.Fields) RenderFieldReview();
             else if (_view == View.Restore) RenderRecovery();
             else if (_view == View.Preview && _comparison != null) RenderComparison(_comparison);
             else if (_view == View.Preview) RenderPreview();
@@ -188,7 +193,7 @@ public partial class WindowsPage : UserControl
         Origin.Text = $"{Data.ContextLabel}  ·  Build {Data.Build}{stamp}  ·  {note}  ·  仅预览，不写入系统";
         SectionName.Text = _view switch
         {
-            View.Search => "查找设置", View.Preview => "我的调整", View.Restore => "恢复核对",
+            View.Search => "查找设置", View.Preview => "我的调整", View.Restore or View.Fields => "恢复核对",
             _ => _page.Path
         };
         Summary.Text = _stale ? "上次读数 · 请重读后再保存" : _invalid ? "请修正鼠标参数或点「保持」" :
@@ -250,6 +255,8 @@ public partial class WindowsPage : UserControl
         }
         Evidence.Text = evidence;
         Recovery.Text = "恢复设计    " + rule.Recovery;
+        InspectNative.Visibility = HasFields(id) && !_invalid ? Visibility.Visible : Visibility.Collapsed;
+        InspectNative.Content = _fields.Reference != null ? "对照字段" : "查看字段";
     }
 
     private void RenderRules()

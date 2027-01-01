@@ -24,6 +24,8 @@ public partial class WindowsPage
         _comparison = null;
         _comparisonPath = null;
         _showBreakdown = false;
+        _comparisonFilter = WindowsProfileFilter.All;
+        _comparisonOffset = 0;
         _listOffset = 0;
         PageScroll.ScrollToTop();
     }
@@ -34,7 +36,7 @@ public partial class WindowsPage
         if (source == null)
         {
             var next = new PreferenceDraft(Data);
-            next.Catalog.Refresh(Draft.Catalog.Values);
+            next.Catalog.UseReadingsFrom(Draft.Catalog);
             _draft = next;
         }
         else _comparison = source;
@@ -153,10 +155,10 @@ public partial class WindowsPage
 
     private void AddFromComparison(WindowsProfileRow? row)
     {
-        if (_comparison == null || _stale) return;
+        if (_comparison == null || _stale || _showBreakdown) return;
         try
         {
-            _comparison.Merge(Draft, row);
+            _comparison.Merge(Draft, row, _comparisonFilter);
             Notice("");
             Render();
         }

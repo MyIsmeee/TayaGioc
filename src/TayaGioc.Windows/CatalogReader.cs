@@ -8,11 +8,14 @@ public static class CatalogReader
 {
     public static Dictionary<string, RuleState> Capture(CancellationToken token, CatalogObservations? evidence = null)
     {
-        // Read each value once per capture. In particular, all choices of an
-        // enumeration must be evaluated against the same observation.
-        Dictionary<(string Path, string? Name, bool View32), RegistryProbe> fields = [];
+        using var session = new SettingsReadSession(token);
+        return Capture(session, evidence);
+    }
+
+    internal static Dictionary<string, RuleState> Capture(SettingsReadSession session, CatalogObservations? evidence)
+    {
+        var token = session.Token;
         HashSet<XElement> absent = [];
-        using var tasks = new ScheduledTaskReader();
 
         void Missing(XElement item, string reason)
         {
@@ -22,18 +25,10 @@ public static class CatalogReader
             evidence.RecordMissing(WindowsCatalog.Key(id, parent.Name.LocalName), reason);
         }
 
-        RegistryProbe Field(string path, string? name, bool view32 = false)
-        {
-            var key = (path, name, view32);
-            if (!fields.TryGetValue(key, out var result))
-                fields.Add(key, result = RegistryProbe.Read(path, name, view32));
-            return result;
-        }
-
         bool? Compare(XElement item, bool view32)
         {
             string? name = (string?)item.Attribute("Value");
-            var field = Field((string)item.Attribute("Key")!, name, view32);
+            var field = session.Registry((string)item.Attribute("Key")!, name, view32);
             if (field.OpenError == 2 || field.OpenError == 0 && field.ValueError == 2)
             {
                 if (item.Attribute("Type") == null || item.Ancestors("when").Any() && item.Attribute("Data") == null)
@@ -60,10 +55,10 @@ public static class CatalogReader
             {
                 switch (item.Name.LocalName)
                 {
-                    case "StickyKeys": return WindowsPreferenceReader.StickyKeys();
+                    case "StickyKeys": return session.StickyKeys();
                     case "ScheduledTask":
                         string path = (string)item.Attribute("path")!;
-                        var enabled = tasks.Enabled(path);
+                        var enabled = session.TaskEnabled(path);
                         if (evidence != null) evidence.Tasks[path] = enabled switch
                         {
                             true => "已启用", false => "已停用", _ => "无法连接任务服务"
@@ -77,7 +72,7 @@ public static class CatalogReader
                         try { return (File.GetAttributes(file) & FileAttributes.Directory) == 0; }
                         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return false; }
                     case "QueryServiceStart":
-                        var service = Field(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\" +
+                        var service = session.Registry(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\" +
                             (string)item.Attribute("Name")!, "Start");
                         if (item.Attribute("Type") == null)
                             return service.OpenError switch { 0 => true, 2 => false, _ => null };

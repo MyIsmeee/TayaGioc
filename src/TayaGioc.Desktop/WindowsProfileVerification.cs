@@ -10,6 +10,14 @@ public partial class WindowsPage
     private async Task VerifyProfilesAsync(string folder, Action<string, bool> draw)
     {
         static void Tap(UIElement element) => element.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        void Filter(WindowsProfileFilter mode, int expected)
+        {
+            Tap(ComparisonFilters.Children.OfType<Button>().Single(button => Equals(button.Tag, mode)));
+            ReviewList.UpdateLayout();
+            if (_comparisonFilter != mode || ReviewList.Items.Count != expected ||
+                expected > 0 && ReviewScroll?.VerticalOffset != 0)
+                throw new InvalidDataException($"方案筛选或首行定位错误。{mode} · {ReviewList.Items.Count} 项");
+        }
         string a = Path.Combine(folder, "A" + ProfileExtension);
         string b = Path.Combine(folder, "B" + ProfileExtension);
         string backup = Path.Combine(folder, "原值.winplan.json");
@@ -58,16 +66,32 @@ public partial class WindowsPage
             await ReadProfileAsync(a, true);
             draw("windows-profile-compare", false);
             draw("windows-profile-compact", true);
+            Filter(WindowsProfileFilter.Different, 3);
+            Filter(WindowsProfileFilter.Inapplicable, 0);
+            if (MergeProfile.IsEnabled || ReviewPanel.Visibility != Visibility.Collapsed || FixedHeader.Children.Count != 0)
+                throw new InvalidDataException("空筛选保留了其他方案行或补入操作。");
+            draw("windows-profile-empty", true);
+            Filter(WindowsProfileFilter.ObservedDifferent, 1);
+            Tap(ReviewRow(0).Children[0]);
+            if (_selected != "INPUT-02") throw new InvalidDataException("方案筛选后定位到错误的设置。");
+            Tap(BackToReview);
+            if (_view != View.Preview || _comparisonFilter != WindowsProfileFilter.ObservedDifferent ||
+                ReviewList.Items.Count != 1 || MergeProfile.IsEnabled)
+                throw new InvalidDataException("返回比较时未恢复筛选或允许补入隐藏项目。");
             Tap(ShowAll);
             draw("windows-profile-summary", true);
             Tap(ShowAll);
+            if (_comparisonFilter != WindowsProfileFilter.ObservedDifferent || ReviewList.Items.Count != 1)
+                throw new InvalidDataException("差异汇总返回后丢失明细筛选。");
+            Filter(WindowsProfileFilter.CanUse, 1);
             var reference = _comparison;
             await ReadProfileAsync(backup, false);
-            if (_comparison != reference || _profilePath != b || ProfileModified || !Message.Text.Contains("未完成"))
+            if (_comparison != reference || _profilePath != b || ProfileModified || !Message.Text.Contains("未完成") ||
+                _comparisonFilter != WindowsProfileFilter.CanUse || ReviewList.Items.Count != 1)
                 throw new InvalidDataException("误开备份改变了方案或对照。");
             draw("windows-profile-rejected", true);
-            Tap(ReviewRow(1).Children[5]);
-            if (!ProfileModified || Draft.Count != 4 || MergeProfile.IsEnabled)
+            Tap(ReviewRow(0).Children[5]);
+            if (!ProfileModified || Draft.Count != 4 || MergeProfile.IsEnabled || ReviewList.Items.Count != 0)
                 throw new InvalidDataException("选入单项目标失败。");
             Draft.Catalog.Select("D006", "Default", null);
             Render();
@@ -77,6 +101,25 @@ public partial class WindowsPage
                 throw new InvalidDataException("补入缺项覆盖已有候选。");
             Tap(Reset);
             draw("windows-profile-edited", true);
+            _draft = new(Data);
+            Draft.Catalog.Select("D154", "System", "关闭");
+            var other = new PreferenceDraft(Data);
+            other.Catalog.Select("D153", "System", "开启");
+            other.Catalog.Select("D006", "Default", "从不合并");
+            other.Set("INPUT-02", new(16));
+            _comparison = WindowsProfile.Capture("输入与启动", other);
+            Render();
+            if (_comparisonFilter != WindowsProfileFilter.All) throw new InvalidDataException("新对照继承了旧筛选。");
+            Filter(WindowsProfileFilter.Conflict, 1);
+            draw("windows-profile-conflict", true);
+            Filter(WindowsProfileFilter.ObservedDifferent, 1);
+            draw("windows-profile-filtered", true);
+            Tap(MergeProfile);
+            if (Draft.Target("INPUT-02")?.Number != 16 || Draft.Count != 2 || MergeProfile.IsEnabled || Draft.HasConflict)
+                throw new InvalidDataException("批量补入包含了隐藏项目或依赖冲突。");
+            await ReadProfileAsync(a, true);
+            if (_comparisonFilter != WindowsProfileFilter.All || ReviewList.Items.Count != 4)
+                throw new InvalidDataException("重新载入方案 B 后未恢复全部目标。");
         }
         finally
         {

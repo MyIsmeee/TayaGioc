@@ -8,25 +8,29 @@ public static class FieldReader
 {
     public static FieldSnapshot Capture(CancellationToken token)
     {
-        using var process = Process.GetCurrentProcess();
-        using var tasks = new ScheduledTaskReader();
-        // The six- and seven-folder rules share physical fields. Read each
-        // view once, retaining the separate associations for offline review.
-        Dictionary<(FieldSource, string, string), FieldReading> cache = [];
-        var rows = new List<FieldReading>();
-        foreach (var field in FieldInventory.All)
-        {
-            token.ThrowIfCancellationRequested();
-            var key = (field.Source, field.Path, field.Name);
-            if (!cache.TryGetValue(key, out var result))
-                cache.Add(key, result = Read(field, tasks));
-            rows.Add(result with { Id = field.Id });
-        }
-        return new(FieldSnapshot.Format, 1, DateTimeOffset.Now, Environment.OSVersion.Version.Build,
-            process.SessionId, rows.ToArray());
+        token.ThrowIfCancellationRequested();
+        using var session = new SettingsReadSession(token);
+        return Capture(session, null);
     }
 
-    private static FieldReading Read(FieldLocator field, ScheduledTaskReader tasks)
+    internal static FieldSnapshot Capture(SettingsReadSession session, PreferenceSnapshot? preferences)
+    {
+        var token = session.Token;
+        var rows = new FieldReading[FieldInventory.All.Count];
+        for (int index = 0; index < rows.Length; index++)
+        {
+            token.ThrowIfCancellationRequested();
+            rows[index] = Read(FieldInventory.All[index], session, preferences);
+        }
+        token.ThrowIfCancellationRequested();
+        if (preferences != null)
+            return new(FieldSnapshot.Format, 1, preferences.Captured, preferences.Build, preferences.Session, rows);
+        using var process = Process.GetCurrentProcess();
+        return new(FieldSnapshot.Format, 1, DateTimeOffset.Now, Environment.OSVersion.Version.Build,
+            process.SessionId, rows);
+    }
+
+    private static FieldReading Read(FieldLocator field, SettingsReadSession session, PreferenceSnapshot? preferences)
     {
         FieldReading Failed(FieldIssue reason) => new(field.Id, FieldKind.Unavailable, Issue: reason);
         FieldReading Flag(bool? value) => value == null ? Failed(FieldIssue.QueryFailed) :
@@ -35,17 +39,21 @@ public static class FieldReader
         {
             switch (field.Source)
             {
-                case FieldSource.TaskEnabled: return Flag(tasks.Enabled(field.Path));
-                case FieldSource.SessionFlag: return Flag(WindowsPreferenceReader.StickyKeys());
+                case FieldSource.TaskEnabled: return Flag(session.TaskEnabled(field.Path));
+                case FieldSource.SessionFlag: return Flag(session.StickyKeys());
                 case FieldSource.ActiveScheme:
-                    var id = WindowsPreferenceReader.Active();
+                    // Only the independent CLI read queries the GUID directly.
+                    // Never retry a failed or unstable POWER-01 enumeration.
+                    Guid? scheme = preferences == null ? WindowsPreferenceReader.Active() :
+                        preferences.Get(field.Rule).Current?.Scheme;
+                    if (scheme is not Guid id) return Failed(FieldIssue.QueryFailed);
                     return id == Guid.Empty ? Failed(FieldIssue.InvalidData) : new(field.Id, FieldKind.Scheme, id.ToString("D"));
                 case FieldSource.ServiceStart:
                 case FieldSource.Registry32:
                 case FieldSource.Registry64:
                     var path = field.Source == FieldSource.ServiceStart
                         ? @"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\" + field.Path : field.Path;
-                    var raw = RegistryProbe.Read(path, field.Name, field.Source == FieldSource.Registry32);
+                    var raw = session.Registry(path, field.Name, field.Source == FieldSource.Registry32);
                     return FieldReading.Registry(field.Id, raw.OpenError, raw.ValueError, raw.Type, raw.Bytes);
                 default: return Failed(FieldIssue.UnsupportedType);
             }

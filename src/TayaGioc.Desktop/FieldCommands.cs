@@ -23,15 +23,7 @@ internal static class FieldCommands
             var token = timeout.Token;
             var bytes = await Task.Run(() => capture ? FieldReader.Capture(token).Encode() :
                 FieldSnapshot.Open(args[1]).DifferenceReport(FieldSnapshot.Open(args[2])), token).WaitAsync(token);
-            string temp = Path.Combine(Path.GetDirectoryName(output)!, Path.GetRandomFileName());
-            var file = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-            try
-            {
-                await using (file) { await file.WriteAsync(bytes, token); }
-                token.ThrowIfCancellationRequested();
-                File.Move(temp, output);
-            }
-            catch { File.Delete(temp); throw; }
+            await SaveNewAsync(output, bytes, token);
             Console.WriteLine($"已保存 {FieldInventory.All.Count} 条字段核对记录。系统设置未更改。");
             return 0;
         }
@@ -40,5 +32,20 @@ internal static class FieldCommands
             Console.Error.WriteLine(ex is OperationCanceledException ? "字段核对超时。" : ex.Message);
             return 1;
         }
+    }
+
+    internal static async Task SaveNewAsync(string path, byte[] bytes, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        string output = Path.GetFullPath(path);
+        string temp = Path.Combine(Path.GetDirectoryName(output)!, Path.GetRandomFileName());
+        var file = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, useAsync: true);
+        try
+        {
+            await using (file) { await file.WriteAsync(bytes, token).ConfigureAwait(false); }
+            token.ThrowIfCancellationRequested();
+            File.Move(temp, output);
+        }
+        catch { File.Delete(temp); throw; }
     }
 }

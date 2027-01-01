@@ -171,7 +171,17 @@ public partial class WindowsPage
         box.SetResourceReference(BackgroundProperty, "InputSurface");
         var kind = rule.Id == "B135" ? "会话查询" : rule.Restricted ? "只读说明" : rule.TaskGroup ? "计划任务" :
             rule.TopicOnly ? "核对清单" : rule.Unverified ? "目标待核实" : rule.PlanOnly ? "离线草案" : "配置核对";
-        panel.Children.Add(Text($"{rule.Id}    ·    {kind}", "Blue", 12));
+        var heading = new DockPanel();
+        if (HasFields(rule.Id))
+        {
+            var inspect = ActionButton(_fields.Reference != null ? "对照字段" : "查看字段", () => InspectRule(rule.Id));
+            inspect.Height = 24;
+            inspect.ToolTip = "在逐字段核对中查看本项全部成员";
+            DockPanel.SetDock(inspect, Dock.Right);
+            heading.Children.Add(inspect);
+        }
+        heading.Children.Add(Text($"{rule.Id}    ·    {kind}", "Blue", 12));
+        panel.Children.Add(heading);
         void Info(string message, string role = "Quiet")
         {
             var text = Text(message, role, 12);
@@ -185,6 +195,20 @@ public partial class WindowsPage
             foreach (var line in _supplement.Describe(rule.Id)) Info(line, "Blue");
         if (_live && _observations != null)
             foreach (var line in _observations.Describe(rule)) Info(line);
+        if (_fields.LiveRows.Length > 0 && rule.SupportsMixed &&
+            !rule.Scopes.All(s => Draft.Catalog.Get(rule.Id, s).Status == RuleStatus.Inapplicable))
+        {
+            var members = _fields.LiveRows.Where(row => row.Id == rule.Id).ToArray();
+            if (members.Length > 0)
+            {
+                var missing = members.Where(row => row.Missing || row.Unavailable).ToArray();
+                var summary = missing.Length == 0 ? $"共 {members.Length} 个字段" :
+                    $"{members.Length} 个字段中有 {missing.Length} 个缺失或不可读";
+                var shown = missing.Length > 0 ? missing : members;
+                Info($"{summary}    ·    " + string.Join("    ", shown.Take(2).Select(r => $"{r.Field}  {r.Now}")) +
+                    (shown.Length > 2 ? " …" : ""), missing.Length == 0 ? "Quiet" : "Thermal");
+            }
+        }
         if (rule.Id is "D153" or "D154" && _powerSupport is { } support)
         {
             if (support.Error != null) Info(support.Error, "Thermal");
@@ -234,6 +258,11 @@ public partial class WindowsPage
                 line.Children.Add(label);
                 var target = Draft.Catalog.Target(rule.Id, scope);
                 bool conflict = Draft.Catalog.Conflict(rule.Id, scope);
+                foreach (var original in Draft.Catalog.ChangedOriginals(rule.Id, scope))
+                {
+                    var now = _fields.LiveRows.FirstOrDefault(r => r.FieldId == original.Id);
+                    if (now != null) Info($"{now.Field}    选择时 {FieldReview.Format(original)}    →    本次 {now.Now}", "Thermal");
+                }
                 if (conflict) Info("原值已变化，请清除原目标再核对。", "Thermal");
                 foreach (var option in new string?[] { null }.Concat(EditorOptions(rule, scope)))
                 {
