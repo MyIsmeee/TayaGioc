@@ -101,7 +101,8 @@ public partial class WindowsPage
         _archive = archive;
         _showAll = false;
         ClearSearch();
-        _view = Restore;
+        _view = View.Restore;
+        AreaPicker.Visibility = Visibility.Collapsed;
         _selected = "";
         Notice("对照文件    " + Path.GetFileName(path) + "    ·    当前目标保持不变");
     });

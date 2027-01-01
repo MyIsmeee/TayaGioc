@@ -8,18 +8,17 @@ namespace TayaGioc.Desktop;
 
 public partial class WindowsPage : UserControl
 {
-    private const int Preview = 4, Restore = 5, Search = 6, Catalog = 7;
-    private static readonly string[] GroupsText = ["资源管理器", "鼠标与键盘", "视觉效果", "电源计划", "我的调整", "恢复核对"];
+    private enum View { Browse, Preview, Restore, Search }
+    private SettingsPage _page = WindowsMenu.Pages[0];
+    private View _view;
     private readonly bool _live;
     private PreferenceDraft? _draft;
     private PreferenceDraft Draft => _draft ?? throw new InvalidOperationException();
     private PreferenceSnapshot Data => Draft.Snapshot;
     private PreferenceBackup? _archive;
-    private int _view = Catalog;
     private string _selected = "";
     private bool _invalid;
     private readonly Dictionary<string, Button> _titles = [];
-    private readonly List<Button> _groups = [];
     internal Task Ready { get; }
 
     internal WindowsPage(bool live)
@@ -28,13 +27,6 @@ public partial class WindowsPage : UserControl
         _live = live;
         BuildNavigation();
         Refresh.Visibility = live ? Visibility.Visible : Visibility.Collapsed;
-        for (int i = 0; i < GroupsText.Length; i++)
-        {
-            int index = i;
-            var button = ActionButton(GroupsText[i], () => SelectView(index));
-            button.Margin = new Thickness(0, 0, 5, 3);
-            _groups.Add(button);
-        }
         if (live) Ready = ReadAsync();
         else
         {
@@ -76,9 +68,11 @@ public partial class WindowsPage : UserControl
         }
         var line = new Border { Child = grid, BorderThickness = new Thickness(0, header ? 0 : 1, 0, 0) };
         line.SetResourceReference(Border.BorderBrushProperty, "Stroke");
-        if (header && _view == Catalog)
+        if (header && _view == View.Browse && _page.Editor == null)
         {
-            line.Margin = new Thickness(18, 0, 18, 2);
+            line.Margin = new Thickness(18, 0, 0, 2);
+            line.SetBinding(WidthProperty, new System.Windows.Data.Binding(nameof(ActualWidth)) { Source = Rows });
+            line.HorizontalAlignment = HorizontalAlignment.Left;
             FixedHeader.Children.Add(line);
         }
         else Rows.Children.Add(line);
@@ -91,13 +85,16 @@ public partial class WindowsPage : UserControl
         return base.MeasureOverride(constraint);
     }
 
-    private void SelectView(int index)
+    private void SelectView(View view, SettingsPage? page = null, string? id = null)
     {
-        if (_invalid || _draft == null || _pending != null) return;
+        if (_invalid || _draft == null || _pending != null || _ended) return;
         ClearSearch();
-        if (index < Preview) _provider = 0;
-        _view = index;
-        _selected = "";
+        AreaPicker.Visibility = Visibility.Collapsed;
+        _view = view;
+        _page = page ?? _page;
+        _onlyValues = false;
+        _expanded = _page.Editor == null ? id : null;
+        _selected = id ?? "";
         Render();
         PageScroll.ScrollToTop();
     }
@@ -110,15 +107,15 @@ public partial class WindowsPage : UserControl
         ListPanel.Visibility = _draft == null ? Visibility.Collapsed : Visibility.Visible;
         Details.Visibility = Visibility.Collapsed;
         Difference.Visibility = ShowAll.Visibility = Visibility.Collapsed;
-        ReviewHeader.Visibility = _view is Preview or Restore or Search ? Visibility.Visible : Visibility.Collapsed;
+        ReviewHeader.Visibility = _view is View.Preview or View.Restore or View.Search ? Visibility.Visible : Visibility.Collapsed;
         if (_draft != null)
         {
-            if (_view == Catalog) RenderCatalog();
-            else if (_view == Search) RenderMatches();
-            else if (_view == Restore) RenderRecovery();
-            else if (_view == Preview) RenderPreview();
-            else if (_view == (int)PreferenceGroup.Power) RenderPower();
-            else RenderRules();
+            if (_view == View.Search) RenderMatches();
+            else if (_view == View.Restore) RenderRecovery();
+            else if (_view == View.Preview) RenderPreview();
+            else if (_page.Editor == PreferenceGroup.Power) RenderPower();
+            else if (_page.Editor != null) RenderRules();
+            else RenderCatalog();
             if (_titles.Count != 0)
                 ShowDetails(_titles.ContainsKey(_selected) ? _selected : _titles.Keys.First());
         }
@@ -131,7 +128,7 @@ public partial class WindowsPage : UserControl
         Open.IsEnabled = _draft != null && !_invalid;
         Refresh.IsEnabled = !_invalid;
         Groups.IsEnabled = _draft != null && !_invalid;
-        Providers.IsEnabled = Groups.IsEnabled;
+        CompactNav.IsEnabled = AreaPicker.IsEnabled = Groups.IsEnabled;
         Sidebar.IsEnabled = SearchBar.IsEnabled = Groups.IsEnabled && _pending == null && !_ended;
         if (_draft == null)
         {
@@ -150,25 +147,12 @@ public partial class WindowsPage : UserControl
         Origin.Text = $"{Data.ContextLabel}  ·  Build {Data.Build}{stamp}  ·  {note}  ·  仅预览，不写入系统";
         SectionName.Text = _view switch
         {
-            Catalog => _onlyValues ? $"{_section.Name}    {_section.Rules.Count(HasValue)} / {_section.Rules.Length}" :
-                $"{_section.Name}    {_section.Rules.Length} 项",
-            Search => "全部规则搜索", _ => GroupsText[_view]
+            View.Search => "查找设置", View.Preview => "我的调整", View.Restore => "恢复核对",
+            _ => _page.Path
         };
-        int valid = Data.Readings.Count(r => r.Current != null);
         Summary.Text = _stale ? "上次读数 · 请重读后再保存" : _invalid ? "请修正鼠标参数或点「保持」" :
-            (_view < Preview ? $"常用读数 {valid} / {Data.Readings.Length}    ·    " : "") + $"我的调整  {Draft.Count}" +
-            (Draft.HasConflict ? "    ·    存在冲突" : Draft.Dirty ? "    ·    未保存" : "");
+            $"已选  {Draft.Count} 项" + (Draft.HasConflict ? "    ·    存在冲突" : Draft.Dirty ? "    ·    未保存" : "");
         Summary.SetResourceReference(TextBlock.ForegroundProperty, Draft.HasConflict || _invalid || _stale ? "Thermal" : "Ink");
-        for (int i = 0; i < _groups.Count; i++)
-        {
-            string count = i < Preview ? WindowsPreferences.Rules.Count(r => (int)r.Group == i).ToString() :
-                i == Preview ? Draft.Count.ToString() : "";
-            if (i < Preview && WindowsPreferences.Rules.Any(r => (int)r.Group == i && Data.Get(r.Id).ProfileDiffers()))
-                count += " *";
-            _groups[i].Content = (GroupsText[i] + "  " + count).TrimEnd();
-            SelectButton(_groups[i], _view == i);
-            UpdateCategory(i, count);
-        }
         UpdateNavigation();
     }
 
@@ -214,7 +198,7 @@ public partial class WindowsPage : UserControl
         if (rule.Kind == PreferenceKind.Level)
             evidence += $"\n目标范围    {rule.Min} 至 {rule.Max}，可用方向键逐档调整。";
         if (reading.Reason != null) evidence = reading.Reason + "\n" + evidence;
-        if (_view == Restore && _archive != null)
+        if (_view == View.Restore && _archive != null)
         {
             var before = _archive.Original.Get(id);
             evidence += "\n备份记录    " + (before.Reason ?? (before.Current?.Scheme?.ToString() ??
@@ -226,8 +210,7 @@ public partial class WindowsPage : UserControl
 
     private void RenderRules()
     {
-        var group = (PreferenceGroup)_view;
-        var rules = WindowsPreferences.Rules.Where(r => r.Group == group).ToArray();
+        var rules = _page.Preferences;
         var differences = rules.Where(r => Data.Get(r.Id).ProfileDiffers()).Select(rule =>
         {
             var item = Data.Get(rule.Id);

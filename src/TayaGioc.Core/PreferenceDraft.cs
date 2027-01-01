@@ -44,6 +44,19 @@ public sealed class PreferenceDraft(PreferenceSnapshot snapshot)
 
     public void MarkSaved() { _modified = false; Catalog.MarkSaved(); }
 
+    // Import is comparison-only. An explicit per-row choice can reuse a goal
+    // against this session's evidence, without replacing another pending goal.
+    public bool CanUse(PreferenceBackup source, RecoveryRow row) =>
+        row.Status == RecoveryStatus.Original && row.Target != null && Target(row.Id) == null &&
+        row.Now.SameAs(Snapshot.Get(row.Id)) && !row.Now.ProfileDiffers() &&
+        source.Original.Build == Snapshot.Build && source.Original.Context == Snapshot.Context &&
+        source.Original.Session == Snapshot.Session && WindowsPreferences.Rule(row.Id).Accepts(row.Target, Snapshot.Schemes);
+
+    public bool CanUse(PreferenceBackup source, CatalogSelection item) =>
+        source.Original.Build == Snapshot.Build && source.Original.Context == Snapshot.Context &&
+        source.Original.Session == Snapshot.Session && Catalog.Target(item.Id, item.Scope) == null &&
+        !Catalog.Conflict(item) && item.Before.Status is not (RuleStatus.Unknown or RuleStatus.Inapplicable);
+
     public PreferenceBackup Backup()
     {
         if (HasConflict) throw new InvalidDataException("原值或电源计划已变化，请先清除冲突项并重新选择。");

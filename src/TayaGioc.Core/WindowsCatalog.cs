@@ -13,10 +13,7 @@ public sealed record RuleState(RuleStatus Status, string? Value = null)
     };
 }
 
-public sealed record RuleSection(string Id, string Name, string About, CatalogRule[] Rules)
-{
-    public string Provider => Id[0] == 'D' ? "Dism++" : "BoosterX";
-}
+public sealed record RuleSection(string Id, string Name, string About, CatalogRule[] Rules);
 
 public sealed class CatalogRule
 {
@@ -58,14 +55,15 @@ public sealed class CatalogRule
             .Where(s => s.Length > 0 && !s.StartsWith('{')).Distinct().ToArray();
     }
 
-    public string[] Options(string scope)
+    public string[] Options(string scope, int build = int.MaxValue)
     {
         if (Restricted || Intro || Alias != null || !Scopes.Contains(scope)) return [];
         if (PlanOnly) return ((string)Definition.Attribute("choices")!).Split('|');
         if (TopicOnly || TaskGroup) return ["加入核对"];
         var data = Definition.Element(scope == "Default" ? "Current" : scope);
         if (data?.Element("test") is { } test) return [(string)test.Attribute("yes")!, (string)test.Attribute("no")!];
-        return data?.Elements("case").Select(e => (string)e.Attribute("label")!).ToArray() ?? [];
+        return data?.Elements("case").Where(e => ((int?)e.Attribute("minBuild") ?? 0) <= build)
+            .Select(e => (string)e.Attribute("label")!).ToArray() ?? [];
     }
 }
 
@@ -97,7 +95,7 @@ public static class WindowsCatalog
     public static string Key(string id, string scope) => id + "/" + scope;
 
     public static Dictionary<string, RuleState> Evaluate(Func<XElement, bool?>? read,
-        CancellationToken token = default, ISet<XElement>? absent = null)
+        CancellationToken token = default, ISet<XElement>? absent = null, int build = int.MaxValue)
     {
         Dictionary<string, RuleState> values = [];
         foreach (var rule in Rules.Values.Where(r => r.Alias == null))
@@ -113,14 +111,14 @@ public static class WindowsCatalog
                     node == null ? new(RuleStatus.Reference) :
                     read == null ? new(RuleStatus.Offline) :
                     applies == false ? new(RuleStatus.Inapplicable) : applies == null ? new(RuleStatus.Unknown) :
-                    Read(node, read, absent);
+                    Read(node, read, absent, build);
                 values.Add(Key(rule.Id, scope), state);
             }
         }
         return values;
     }
 
-    private static RuleState Read(XElement node, Func<XElement, bool?> read, ISet<XElement>? absent)
+    private static RuleState Read(XElement node, Func<XElement, bool?> read, ISet<XElement>? absent, int build)
     {
         RuleState Unknown()
         {
@@ -140,15 +138,25 @@ public static class WindowsCatalog
             if (Condition(test, read) is not bool result) return Unknown();
             return new(RuleStatus.Matched, (string)test.Attribute(result ? "yes" : "no")!);
         }
-        var results = node.Elements("case").Select(c => (Label: (string)c.Attribute("label")!,
+        var results = node.Elements("case").Where(c => ((int?)c.Attribute("minBuild") ?? 0) <= build)
+            .Select(c => (Label: (string)c.Attribute("label")!,
             Match: Condition(c, read), Missing: (bool?)c.Attribute("missing") == true)).ToArray();
         var hits = results.Where(c => c.Match == true).ToArray();
         if (hits.Length == 1 && results.All(c => c.Match != null)) return new(RuleStatus.Matched, hits[0].Label);
         // Only a fallback explicitly defined for a missing field can match here.
         // Denied access or an unsupported type must stay unknown.
-        if (hits is [{ Missing: true }] && absent != null &&
-            node.Descendants("RegExist").Where(p => p.Attribute("Data") != null).All(absent.Contains))
-            return new(RuleStatus.Matched, hits[0].Label);
+        if (hits is [{ Missing: true }] && absent != null)
+        {
+            var values = node.Descendants("RegExist").ToArray();
+            // A missing-value OR branch may short-circuit its own data probe.
+            // All competing cases must independently confirm absence.
+            var competing = node.Elements("case").Where(c => (bool?)c.Attribute("missing") != true &&
+                ((int?)c.Attribute("minBuild") ?? 0) <= build).Descendants("RegExist").ToArray();
+            if (competing.Length > 0 && competing.All(absent.Contains) &&
+                values.Select(x => ((string?)x.Attribute("Key"),
+                (string?)x.Attribute("Value"), (string?)x.Attribute("Wow64"))).Distinct().Count() == 1)
+                return hits[0].Label == "跟随系统" ? new(RuleStatus.Matched, hits[0].Label) : new(RuleStatus.Unset);
+        }
         return Unknown();
     }
 

@@ -36,7 +36,7 @@ public sealed record PreferenceBackup(int SchemaVersion, string Kind, Preference
     public void Validate()
     {
         var s = Original;
-        if (SchemaVersion is not (1 or 2) || (SchemaVersion == 1) != (Selections == null) ||
+        if (SchemaVersion is not (1 or 2) || (SchemaVersion == 1) != (Selections == null) || Selections is { Length: 0 } ||
             Kind != Format || s == null || s.Build <= 0 || s.Session < 0 ||
             !Enum.IsDefined(s.Context) || s.Captured == default || s.Schemes is not { Length: <= 128 } ||
             s.Schemes.Any(p => p == null || p.Id == Guid.Empty || !Plain(p.Name)) ||
@@ -53,6 +53,10 @@ public sealed record PreferenceBackup(int SchemaVersion, string Kind, Preference
             {
                 if (target == null || !keys.Add((target.Id, target.Scope))) throw new InvalidDataException("扩展规则重复或为空。");
                 target.Validate();
+                var choices = WindowsCatalog.Rules[target.Id].Options(target.Scope, s.Build);
+                if (!choices.Contains(target.Target) || (target.Before.Status == RuleStatus.Matched &&
+                    !WindowsCatalog.Rules[target.Id].TaskGroup && !choices.Contains(target.Before.Value)))
+                    throw new InvalidDataException("扩展规则的目标不属于此系统版本。");
             }
         }
         foreach (var item in s.Readings)
@@ -89,6 +93,16 @@ public sealed record PreferenceBackup(int SchemaVersion, string Kind, Preference
         {
             var result = JsonSerializer.Deserialize<PreferenceBackup>(bytes, Options) ??
                 throw new InvalidDataException("备份为空。");
+            // Both labels represent LaunchTo = 2. Normalize this one persisted
+            // choice before validating the scope, evidence and target as usual.
+            if (result is { SchemaVersion: 2, Selections: { } selections })
+                for (int i = 0; i < selections.Length; i++)
+                    if (selections[i] is { Id: "D036", Before: { } before } item)
+                        selections[i] = item with
+                        {
+                            Target = item.Target == "快速访问" ? "主页" : item.Target,
+                            Before = before.Value == "快速访问" ? before with { Value = "主页" } : before
+                        };
             result.Validate();
             return result;
         }

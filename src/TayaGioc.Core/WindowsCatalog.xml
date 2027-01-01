@@ -1,6 +1,6 @@
 <catalog>
   <section id="D01" name="任务栏" about="影响任务栏按钮及通知区域。部分选项只适用于旧版任务栏。">
-    <rule id="D001" title="任务栏搜索样式" note="Windows 11 的搜索样式可能超出旧版三档，未匹配时保留未知。" scope="Current Default">
+    <rule id="D001" title="任务栏搜索样式" note="控制搜索入口所占空间。Windows 11 支持图标和标签，隐藏入口后仍可用 Win + S 搜索。" scope="Current Default">
       <when>
         <OSVersion Compare="&gt;=">10.0</OSVersion>
       </when>
@@ -18,6 +18,9 @@
             </Not>
             <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Search" Value="SearchboxTaskbarMode" Type="REG_DWORD" Data="2" />
           </Or>
+        </case>
+        <case label="图标和标签" minBuild="22000">
+          <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Search" Value="SearchboxTaskbarMode" Type="REG_DWORD" Data="3" />
         </case>
       </Current>
     </rule>
@@ -52,7 +55,7 @@
         </test>
       </Current>
     </rule>
-    <rule id="D005" title="通知区域全部图标" scope="Current Default">
+    <rule id="D005" title="通知区域全部图标" scope="Current Default" note="仅核对旧版通知区偏好。新版任务栏可能按应用分别管理图标。">
       <when />
       <Current>
         <test yes="显示" no="按需">
@@ -81,7 +84,7 @@
         </case>
       </Current>
     </rule>
-    <rule id="D007" title="锁定任务栏" scope="Current Default">
+    <rule id="D007" title="锁定任务栏" scope="Current Default" note="旧版锁定设置决定能否拖动或调整任务栏。新外壳可能忽略该值。">
       <when />
       <Current>
         <test yes="开启" no="关闭">
@@ -99,7 +102,7 @@
         </test>
       </Current>
     </rule>
-    <rule id="D009" title="人脉入口" scope="Current Default">
+    <rule id="D009" title="人脉入口" scope="Current Default" note="不再提供人脉入口的系统仍可能保留历史设置。">
       <when>
         <OSVersion Compare="&gt;=">10.0.16199</OSVersion>
       </when>
@@ -120,7 +123,7 @@
         </test>
       </System>
     </rule>
-    <rule id="D011" title="时钟显示秒数" note="改变时钟更新时间粒度，需在任务栏核对。" scope="Current Default">
+    <rule id="D011" title="时钟显示秒数" note="在系统托盘时钟中显示秒数可能增加耗电量。请在任务栏核对显示效果。" scope="Current Default">
       <when>
         <OSVersion Compare="&gt;=">10.0</OSVersion>
       </when>
@@ -132,7 +135,7 @@
     </rule>
   </section>
   <section id="D02" name="主题与外观" about="改变桌面配色和壁纸效果，部分应用需重新打开。">
-    <rule id="D012" title="系统强调色" scope="Current Default">
+    <rule id="D012" title="系统强调色" scope="Current Default" note="强调色可能分别由标题栏和任务栏偏好控制。">
       <when>
         <OSVersion Compare="&gt;=">10.0</OSVersion>
       </when>
@@ -153,7 +156,7 @@
         </test>
       </Current>
     </rule>
-    <rule id="D014" title="增强任务栏透明度" scope="System">
+    <rule id="D014" title="增强任务栏透明度" scope="System" note="适用范围仅覆盖特定的旧版 Windows 10 构建。">
       <when>
         <OSVersion Compare="&gt;=">10.0</OSVersion>
         <OSVersion Compare="&lt;">10.0.17134</OSVersion>
@@ -164,7 +167,7 @@
         </test>
       </System>
     </rule>
-    <rule id="D015" title="非活动窗口标题栏颜色" scope="Current Default">
+    <rule id="D015" title="非活动窗口标题栏颜色" scope="Current Default" note="颜色由具体色值决定，此处仅核对是否单独配置。">
       <when>
         <OSVersion>10.0</OSVersion>
       </when>
@@ -174,7 +177,7 @@
         </test>
       </Current>
     </rule>
-    <rule id="D016" title="桌面壁纸质量" scope="Current Default">
+    <rule id="D016" title="桌面壁纸质量" scope="Current Default" note="取决于壁纸来源和缓存。没有匹配的档位时不推断实际画质。">
       <when>
         <OSVersion Compare="&gt;=">6.0</OSVersion>
       </when>
@@ -197,15 +200,15 @@
     </rule>
   </section>
   <section id="D03" name="安全与账户" about="涉及系统防护，仅展示规则含义，不提供削弱防护的目标。">
-    <rule id="D017" title="用户账户控制级别" mode="review" scope="System" />
+    <rule id="D017" note="账户提升提示与实际权限分属不同的检查。" title="用户账户控制级别" mode="review" scope="System" />
     <rule id="D018" title="管理员批准模式" mode="review" scope="System" note="账户权限与系统管理相关，仅展示核对范围。" />
     <rule id="D019" title="SmartScreen · 系统检查" mode="review" scope="System" />
     <rule id="D020" title="SmartScreen · 应用检查" mode="review" scope="System" />
     <rule id="D021" title="程序启动安全提示" mode="review" scope="Current Default System" note="安全警告会影响程序运行前的风险提示。" />
-    <rule id="D022" title="Microsoft Defender 防病毒" mode="review" scope="System" />
+    <rule id="D022" note="注册的防护提供程序与实时保护状态需要独立确认。" title="Microsoft Defender 防病毒" mode="review" scope="System" />
   </section>
   <section id="D04" name="开始菜单与体验" about="影响登录、搜索、系统建议和应用推广。不同版本支持范围不同。">
-    <rule id="D023" title="开始菜单建议 · 内容分发" scope="Current Default">
+    <rule id="D023" title="开始菜单建议 · 内容分发" scope="Current Default" note="控制开始菜单中的内容建议，不影响自行固定的应用。">
       <when>
         <OSVersion Compare="&gt;=">10.0</OSVersion>
         <OSVersion Compare="&lt;">10.0.16299</OSVersion>
@@ -226,7 +229,7 @@
         </test>
       </Current>
     </rule>
-    <rule id="D025" title="商店查找关联应用" scope="System">
+    <rule id="D025" title="商店查找关联应用" scope="System" note="影响未识别文件类型时是否提供商店查找入口。">
       <when>
         <OSVersion Compare="&gt;=">6.2</OSVersion>
       </when>
@@ -236,7 +239,7 @@
         </test>
       </System>
     </rule>
-    <rule id="D026" title="商店应用推广" scope="Current Default">
+    <rule id="D026" title="商店应用推广" scope="Current Default" note="影响商店推广内容，不能据此判断是否安装了相关应用。">
       <when>
         <OSVersion Compare="&gt;=">10.0</OSVersion>
       </when>
@@ -251,7 +254,7 @@
         </test>
       </Current>
     </rule>
-    <rule id="D027" title="锁屏聚焦推广" scope="Current Default">
+    <rule id="D027" title="锁屏聚焦推广" scope="Current Default" note="锁屏图片和推广内容在新系统中可能独立控制。">
       <when>
         <OSVersion Compare="&gt;=">10.0</OSVersion>
       </when>
@@ -266,7 +269,7 @@
         </test>
       </Current>
     </rule>
-    <rule id="D028" title="Windows 使用提示" scope="Current Default">
+    <rule id="D028" title="Windows 使用提示" scope="Current Default" note="影响 Windows 的使用技巧通知，不影响普通应用的通知权限。">
       <when>
         <OSVersion Compare="&gt;=">10.0</OSVersion>
       </when>
@@ -281,7 +284,7 @@
         </test>
       </Current>
     </rule>
-    <rule id="D029" title="突出显示新装程序" scope="Current Default">
+    <rule id="D029" title="突出显示新装程序" scope="Current Default" note="只改变新安装应用的提示样式。">
       <when />
       <Current>
         <test yes="关闭" no="开启">
@@ -289,7 +292,7 @@
         </test>
       </Current>
     </rule>
-    <rule id="D030" title="自动安装推荐应用" scope="Current Default">
+    <rule id="D030" title="自动安装推荐应用" scope="Current Default" note="偏好值不代表系统已经安装或移除了应用。">
       <when>
         <OSVersion Compare="&gt;=">10.0</OSVersion>
       </when>
@@ -304,7 +307,7 @@
         </test>
       </Current>
     </rule>
-    <rule id="D031" title="游戏录制" scope="Current Default">
+    <rule id="D031" title="游戏录制" scope="Current Default" note="录制涉及多个独立标志，混合状态需要单独核对。">
       <when>
         <OSVersion Compare="&gt;=">6.4</OSVersion>
       </when>
@@ -315,8 +318,8 @@
         </test>
       </Current>
     </rule>
-    <rule id="D032" title="登录页数字键盘" mode="review" scope="System" />
-    <rule id="D033" title="OneDrive 集成" scope="System">
+    <rule id="D032" title="登录页数字键盘" mode="review" scope="System" note="登录界面偏好与当前用户键盘状态分开。未读取登录配置。" />
+    <rule id="D033" title="OneDrive 集成" scope="System" note="只核对系统集成策略。变更前须确认云端文件的本地可用性。">
       <when>
         <OSVersion Compare="&gt;=">6.2</OSVersion>
       </when>
@@ -326,7 +329,7 @@
         </test>
       </System>
     </rule>
-    <rule id="D034" title="Cortana 语音助手" scope="System">
+    <rule id="D034" title="Cortana 语音助手" scope="System" note="历史语音助手策略不能代表新版本智能助手的状态。">
       <when>
         <OSVersion Compare="&gt;=">10.0</OSVersion>
       </when>
@@ -336,7 +339,7 @@
         </test>
       </System>
     </rule>
-    <rule id="D035" title="首次登录动画" scope="System">
+    <rule id="D035" title="首次登录动画" scope="System" note="仅影响用户首次登录时的动画，不改变日常登录流程。">
       <when>
         <OSVersion Compare="&gt;=">6.2</OSVersion>
       </when>
@@ -351,7 +354,7 @@
     </rule>
   </section>
   <section id="D05" name="文件资源管理器" about="影响文件夹视图、文件类型或导航方式。应在新窗口中复查。">
-    <rule id="D036" title="文件管理器起始位置" note="影响新窗口的首页，最近项目仍可能受其他设置影响。" scope="Current Default">
+    <rule id="D036" title="文件管理器起始位置" note="选择打开资源管理器时的起始位置。OneDrive 需先完成配置，未登录时可能无法打开。" scope="Current Default">
       <when>
         <OSVersion Compare="&gt;=">10.0</OSVersion>
       </when>
@@ -359,14 +362,20 @@
         <case label="此电脑">
           <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Advanced" Value="LaunchTo" Type="REG_DWORD" Data="1" />
         </case>
-        <case label="快速访问">
+        <case label="主页">
           <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Advanced" Value="LaunchTo" Type="REG_DWORD" Data="2" />
+        </case>
+        <case label="下载" minBuild="22000">
+          <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Advanced" Value="LaunchTo" Type="REG_DWORD" Data="3" />
+        </case>
+        <case label="OneDrive" minBuild="22000">
+          <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Advanced" Value="LaunchTo" Type="REG_DWORD" Data="4" />
         </case>
       </Current>
     </rule>
-    <rule id="D037" title="文件扩展名" note="显示后缀便于分辨文件类型。与常用设置共用同一候选。" alias="SHELL-01" scope="Current Default" />
-    <rule id="D038" title="隐藏文件与受保护文件组合显示" note="原规则同时涉及受保护系统文件。本程序仅在常用设置中单独处理普通隐藏文件。" mode="review" scope="Current Default" />
-    <rule id="D039" title="快捷方式角标" scope="System">
+    <rule id="D037" title="文件扩展名" note="显示后缀便于分辨文件类型。" alias="SHELL-01" scope="Current Default" />
+    <rule id="D038" title="隐藏文件与受保护文件组合显示" note="原规则同时涉及受保护系统文件。本程序只在「文件显示」中处理普通隐藏文件。" mode="review" scope="Current Default" />
+    <rule id="D039" title="快捷方式角标" scope="System" note="隐藏角标后不易区分原文件和快捷方式。">
       <when />
       <System>
         <test yes="隐藏" no="显示">
@@ -375,7 +384,7 @@
       </System>
     </rule>
     <rule id="D040" title="程序权限盾牌标识" mode="review" scope="System" />
-    <rule id="D041" title="NTFS 压缩标识" scope="System">
+    <rule id="D041" title="NTFS 压缩标识" scope="System" note="标识只说明压缩状态，隐藏标识不会取消文件压缩。">
       <when>
         <OSVersion Compare="&gt;=">10.0</OSVersion>
       </when>
@@ -385,7 +394,7 @@
         </test>
       </System>
     </rule>
-    <rule id="D042" title="Shift 菜单命令窗口" scope="System">
+    <rule id="D042" title="Shift 菜单命令窗口" scope="System" note="仅影响部分文件夹和桌面上的扩展右键菜单。">
       <when>
         <OSVersion Compare="&gt;=">10.0.15063.0</OSVersion>
       </when>
@@ -398,7 +407,7 @@
         </test>
       </System>
     </rule>
-    <rule id="D043" title="快捷方式名称后缀" scope="Current Default">
+    <rule id="D043" title="快捷方式名称后缀" scope="Current Default" note="影响以后新建的快捷方式，不重命名已有项目。">
       <when />
       <Current>
         <test yes="省略" no="保留">
@@ -406,7 +415,7 @@
         </test>
       </Current>
     </rule>
-    <rule id="D044" title="此电脑中的六个文件夹 · 8.1" scope="System">
+    <rule id="D044" title="此电脑中的六个文件夹 · 8.1" scope="System" note="旧版命名空间规则，仅对相应的系统版本评估。">
       <when>
         <OSVersion>6.3</OSVersion>
         <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{1CF1260C-4DD0-4ebb-811F-33C572699FDE}" />
@@ -437,7 +446,7 @@
         </test>
       </System>
     </rule>
-    <rule id="D045" title="此电脑中的六个文件夹 · 10" scope="System">
+    <rule id="D045" title="此电脑中的六个文件夹 · 10" scope="System" note="六个目录共用一项判断，目录实际内容不受影响。">
       <when>
         <OSVersion>10.0</OSVersion>
         <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{7d83ee9b-2244-4e70-b1f5-5393042af1e4}" />
@@ -498,7 +507,7 @@
       </System>
     </rule>
     <rule id="D047" title="教育版桌面水印" mode="review" scope="Current Default" />
-    <rule id="D048" title="功能区默认状态" scope="Current Default">
+    <rule id="D048" title="功能区默认状态" scope="Current Default" note="只适用于仍使用功能区的文件管理器。">
       <when>
         <OSVersion Compare="&gt;=">6.2</OSVersion>
       </when>
@@ -513,7 +522,7 @@
         </test>
       </Current>
     </rule>
-    <rule id="D049" title="介质自动播放" scope="Current Default">
+    <rule id="D049" title="介质自动播放" scope="Current Default" note="影响插入介质时的处理提示。">
       <when />
       <Current>
         <test yes="关闭" no="开启">
@@ -529,7 +538,7 @@
         </test>
       </Current>
     </rule>
-    <rule id="D051" title="固定显示菜单栏" scope="Current Default">
+    <rule id="D051" title="固定显示菜单栏" scope="Current Default" note="影响经典菜单栏占用的垂直空间。">
       <when>
         <OSVersion Compare="&lt;=">6.1</OSVersion>
       </when>
@@ -539,7 +548,7 @@
         </test>
       </Current>
     </rule>
-    <rule id="D052" title="最小化窗口完整路径" scope="Current Default">
+    <rule id="D052" title="最小化窗口完整路径" scope="Current Default" note="影响经典窗口标题中的路径提示，不改变工作目录。">
       <when />
       <Current>
         <test yes="开启" no="关闭">
@@ -640,7 +649,7 @@
         </test>
       </Current>
     </rule>
-    <rule id="D057" title="语言栏停靠任务栏" scope="Current Default">
+    <rule id="D057" title="语言栏停靠任务栏" scope="Current Default" note="仅核对语言栏停靠偏好，不调整输入法顺序。">
       <when />
       <Current>
         <test yes="开启" no="关闭">
@@ -649,7 +658,7 @@
         </test>
       </Current>
     </rule>
-    <rule id="D058" title="语言栏帮助按钮" scope="Current Default">
+    <rule id="D058" title="语言栏帮助按钮" scope="Current Default" note="只影响语言栏的帮助入口。">
       <when />
       <Current>
         <test yes="隐藏" no="显示">
@@ -689,7 +698,7 @@
         </test>
       </System>
     </rule>
-    <rule id="D061" title="经典音量面板" scope="System">
+    <rule id="D061" title="经典音量面板" scope="System" note="新版音量浮窗与经典组件可能不共用此配置。">
       <when>
         <OSVersion Compare="&gt;=">10.0</OSVersion>
       </when>
@@ -699,7 +708,7 @@
         </test>
       </System>
     </rule>
-    <rule id="D062" title="经典快捷菜单样式" scope="System">
+    <rule id="D062" title="经典快捷菜单样式" scope="System" note="经典菜单的历史配置与当前 Windows 11 菜单实现有差异。">
       <when>
         <OSVersion Compare="&gt;=">10.0</OSVersion>
         <OSVersion Compare="&gt;=">10.0.14393</OSVersion>
@@ -764,7 +773,7 @@
         </case>
       </System>
     </rule>
-    <rule id="D065" title="控制面板" scope="Current Default System">
+    <rule id="D065" title="控制面板" scope="Current Default System" note="只影响桌面入口，不移除对应资源。">
       <when />
       <Current>
         <case label="跟随系统" missing="true">
@@ -790,7 +799,7 @@
         </case>
       </System>
     </rule>
-    <rule id="D066" title="用户文件夹" scope="Current Default System">
+    <rule id="D066" title="用户文件夹" scope="Current Default System" note="只影响桌面入口，不移除对应资源。">
       <when />
       <Current>
         <case label="跟随系统" missing="true">
@@ -816,7 +825,7 @@
         </case>
       </System>
     </rule>
-    <rule id="D067" title="网络" scope="Current Default System">
+    <rule id="D067" title="网络" scope="Current Default System" note="只影响桌面入口，不移除对应资源。">
       <when />
       <Current>
         <case label="跟随系统" missing="true">
@@ -870,7 +879,7 @@
     </rule>
   </section>
   <section id="D08" name="导航窗格" about="改变文件夹左侧的入口，不代表删除原数据或卸载组件。">
-    <rule id="D069" title="库" scope="System">
+    <rule id="D069" title="库" scope="System" note="只核对导航窗格入口，实际内容与访问权限不变。">
       <when>
         <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{031E4825-7B94-4dc3-B131-E946B44C8DD5}\ShellFolder" Value="Attributes" Type="REG_DWORD" />
       </when>
@@ -883,7 +892,7 @@
         </test>
       </System>
     </rule>
-    <rule id="D070" title="收藏夹" scope="System">
+    <rule id="D070" title="收藏夹" scope="System" note="只核对导航窗格入口，实际内容与访问权限不变。">
       <when>
         <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{323CA680-C24D-4099-B94D-446DD2D7249E}\ShellFolder" Value="Attributes" Type="REG_DWORD" />
       </when>
@@ -910,7 +919,7 @@
         </test>
       </System>
     </rule>
-    <rule id="D072" title="网络" scope="System">
+    <rule id="D072" title="网络" scope="System" note="只核对导航窗格入口，实际内容与访问权限不变。">
       <when>
         <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}\ShellFolder" Value="Attributes" Type="REG_DWORD" />
       </when>
@@ -923,7 +932,7 @@
         </test>
       </System>
     </rule>
-    <rule id="D073" title="可移动设备" scope="System">
+    <rule id="D073" title="可移动设备" scope="System" note="只核对导航窗格入口，实际内容与访问权限不变。">
       <when>
         <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{F5FB2C77-0E2F-4A16-A381-3E560C68BC83}\ShellFolder" Value="Attributes" Type="REG_DWORD" />
       </when>
@@ -936,7 +945,7 @@
         </test>
       </System>
     </rule>
-    <rule id="D074" title="OneDrive" scope="System">
+    <rule id="D074" title="OneDrive" scope="System" note="只核对导航窗格入口，实际内容与访问权限不变。">
       <when>
         <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}\ShellFolder" Value="Attributes" Type="REG_DWORD" />
       </when>
@@ -949,7 +958,7 @@
         </test>
       </System>
     </rule>
-    <rule id="D075" title="快速访问" scope="System">
+    <rule id="D075" title="快速访问" scope="System" note="只核对导航窗格入口，实际内容与访问权限不变。">
       <when>
         <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{679f85cb-0220-4080-b29b-5540cc05aab6}\ShellFolder" Value="Attributes" Type="REG_DWORD" />
       </when>
@@ -964,7 +973,7 @@
     </rule>
   </section>
   <section id="D09" name="右键菜单" about="改变菜单入口可见性。部分入口依赖应用注册和文件类型。">
-    <rule id="D076" title="Intel 显卡菜单" scope="System">
+    <rule id="D076" title="Intel 显卡菜单" scope="System" note="应在对应文件类型的菜单中复核，软件更新也可能重新注册入口。">
       <when>
         <Or>
           <RegExist Key="HKEY_CLASSES_ROOT\Directory\Background\ShellEx\ContextMenuHandlers\igfxDTCM" />
@@ -1016,9 +1025,9 @@
         </test>
       </System>
     </rule>
-    <rule id="D078" title="Defender 扫描入口" mode="review" scope="System" />
-    <rule id="D079" title="BitLocker 管理入口" mode="review" scope="System" />
-    <rule id="D080" title="便携设备方式打开" scope="System">
+    <rule id="D078" title="Defender 扫描入口" mode="review" scope="System" note="应在对应文件类型的菜单中复核，软件更新也可能重新注册入口。" />
+    <rule id="D079" title="BitLocker 管理入口" mode="review" scope="System" note="应在对应文件类型的菜单中复核，软件更新也可能重新注册入口。" />
+    <rule id="D080" title="便携设备方式打开" scope="System" note="应在对应文件类型的菜单中复核，软件更新也可能重新注册入口。">
       <when>
         <Or>
           <RegExist Key="HKEY_CLASSES_ROOT\Drive\shellex\ContextMenuHandlers\{D6791A63-E7E2-4fee-BF52-5DED8E86E9B8}" />
@@ -1033,7 +1042,7 @@
         </test>
       </System>
     </rule>
-    <rule id="D081" title="复制磁盘" scope="System">
+    <rule id="D081" title="复制磁盘" scope="System" note="应在对应文件类型的菜单中复核，软件更新也可能重新注册入口。">
       <when>
         <Or>
           <RegExist Key="HKEY_CLASSES_ROOT\Drive\shellex\ContextMenuHandlers\{59099400-57FF-11CE-BD94-0020AF85B590}" />
@@ -1048,7 +1057,7 @@
         </test>
       </System>
     </rule>
-    <rule id="D082" title="新建联系人" scope="System">
+    <rule id="D082" title="新建联系人" scope="System" note="应在对应文件类型的菜单中复核，软件更新也可能重新注册入口。">
       <when>
         <Or>
           <RegExist Key="HKEY_CLASSES_ROOT\.contact\ShellNew" />
@@ -1063,7 +1072,7 @@
         </test>
       </System>
     </rule>
-    <rule id="D083" title="公文包" scope="System">
+    <rule id="D083" title="公文包" scope="System" note="应在对应文件类型的菜单中复核，软件更新也可能重新注册入口。">
       <when>
         <Or>
           <RegExist Key="HKEY_CLASSES_ROOT\Briefcase\ShellNew" />
@@ -1086,7 +1095,7 @@
         </test>
       </System>
     </rule>
-    <rule id="D084" title="新建 ZIP 或 RAR 文件" scope="System">
+    <rule id="D084" title="新建 ZIP 或 RAR 文件" scope="System" note="应在对应文件类型的菜单中复核，软件更新也可能重新注册入口。">
       <when>
         <Or>
           <RegExist Key="HKEY_CLASSES_ROOT\.rar\ShellNew" />
@@ -1106,8 +1115,8 @@
         </test>
       </System>
     </rule>
-    <rule id="D085" title="还原以前的版本" mode="review" scope="System" />
-    <rule id="D086" title="桌面小工具" scope="System">
+    <rule id="D085" title="还原以前的版本" mode="review" scope="System" note="应在对应文件类型的菜单中复核，软件更新也可能重新注册入口。" />
+    <rule id="D086" title="桌面小工具" scope="System" note="应在对应文件类型的菜单中复核，软件更新也可能重新注册入口。">
       <when>
         <Or>
           <RegExist Key="HKEY_CLASSES_ROOT\Directory\Background\shellex\ContextMenuHandlers\Gadgets" />
@@ -1125,7 +1134,7 @@
         </test>
       </System>
     </rule>
-    <rule id="D087" title="共享文件夹同步" scope="System">
+    <rule id="D087" title="共享文件夹同步" scope="System" note="应在对应文件类型的菜单中复核，软件更新也可能重新注册入口。">
       <when>
         <Or>
           <RegExist Key="HKEY_CLASSES_ROOT\Directory\Background\shellex\ContextMenuHandlers\XXX Groove GFS Context Menu Handler XXX" />
@@ -1154,7 +1163,7 @@
         </test>
       </System>
     </rule>
-    <rule id="D088" title="刻录到光盘" scope="System">
+    <rule id="D088" title="刻录到光盘" scope="System" note="应在对应文件类型的菜单中复核，软件更新也可能重新注册入口。">
       <when>
         <Or>
           <RegExist Key="HKEY_CLASSES_ROOT\Drive\shellex\ContextMenuHandlers\{fbeb8a05-beee-4442-804e-409d6c4515e9}" />
@@ -1169,7 +1178,7 @@
         </test>
       </System>
     </rule>
-    <rule id="D089" title="共享 · 所有对象" scope="System">
+    <rule id="D089" title="共享 · 所有对象" scope="System" note="应在对应文件类型的菜单中复核，软件更新也可能重新注册入口。">
       <when>
         <Or>
           <RegExist Key="HKEY_CLASSES_ROOT\*\shellex\ContextMenuHandlers\ModernSharing" />
@@ -1269,7 +1278,7 @@
         </test>
       </System>
     </rule>
-    <rule id="D093" title="固定到快速访问" scope="System">
+    <rule id="D093" title="固定到快速访问" scope="System" note="应在对应文件类型的菜单中复核，软件更新也可能重新注册入口。">
       <when>
         <Or>
           <RegExist Key="HKEY_CLASSES_ROOT\Folder\shell\pintohome" />
@@ -1284,7 +1293,7 @@
         </test>
       </System>
     </rule>
-    <rule id="D094" title="OneDrive 文件同步" scope="System">
+    <rule id="D094" title="OneDrive 文件同步" scope="System" note="应在对应文件类型的菜单中复核，软件更新也可能重新注册入口。">
       <when>
         <Or>
           <RegExist Key="HKEY_CLASSES_ROOT\*\shellex\ContextMenuHandlers\ FileSyncEx" />
@@ -1299,7 +1308,7 @@
         </test>
       </System>
     </rule>
-    <rule id="D095" title="工作文件夹" scope="System">
+    <rule id="D095" title="工作文件夹" scope="System" note="应在对应文件类型的菜单中复核，软件更新也可能重新注册入口。">
       <when>
         <Or>
           <RegExist Key="HKEY_CLASSES_ROOT\*\shellex\ContextMenuHandlers\WorkFolders" />
@@ -1325,7 +1334,7 @@
         </test>
       </System>
     </rule>
-    <rule id="D096" title="3D 查看器" scope="System">
+    <rule id="D096" title="3D 查看器" scope="System" note="应在对应文件类型的菜单中复核，软件更新也可能重新注册入口。">
       <when>
         <Or>
           <RegExist Key="HKEY_CLASSES_ROOT\SystemFileAssociations\.bmp\Shell\T3D Print" />
@@ -1348,7 +1357,7 @@
         </test>
       </System>
     </rule>
-    <rule id="D097" title="画图 3D" scope="System">
+    <rule id="D097" title="画图 3D" scope="System" note="应在对应文件类型的菜单中复核，软件更新也可能重新注册入口。">
       <when>
         <Or>
           <RegExist Key="HKEY_CLASSES_ROOT\SystemFileAssociations\.tiff\Shell\3D Edit" />
@@ -1395,7 +1404,7 @@
         </test>
       </System>
     </rule>
-    <rule id="D098" title="包含到库" scope="System">
+    <rule id="D098" title="包含到库" scope="System" note="应在对应文件类型的菜单中复核，软件更新也可能重新注册入口。">
       <when>
         <Or>
           <RegExist Key="HKEY_CLASSES_ROOT\Folder\shellex\ContextMenuHandlers\Library Location" />
@@ -1427,7 +1436,7 @@
     </rule>
   </section>
   <section id="D10" name="旧版 Microsoft Edge" about="适用旧版 Edge 组件，不推断 Chromium 版本状态。">
-    <rule id="D100" title="首次运行欢迎页" scope="System">
+    <rule id="D100" title="旧版 Edge · 首次运行欢迎页" scope="System">
       <when>
         <OSVersion Compare="&gt;=">10.0</OSVersion>
         <FileExist FilePath="%SystemRoot%\SystemApps\Microsoft.MicrosoftEdge_8wekyb3d8bbwe\AppxManifest.xml" />
@@ -1438,7 +1447,7 @@
         </test>
       </System>
     </rule>
-    <rule id="D101" title="Flash 即点即用" mode="review" scope="System" />
+    <rule id="D101" title="旧版 Edge · Flash 即点即用" mode="review" scope="System" />
   </section>
   <section id="D11" name="Internet Explorer" about="仅对旧版 IE 配置进行核对，不代表其他浏览器的状态。">
     <rule id="D102" title="关闭多标签提示" scope="Current Default">
@@ -1540,7 +1549,7 @@
     </rule>
   </section>
   <section id="D12" name="微软拼音" about="影响输入法初始模式和候选字行为。需要安装对应输入法。">
-    <rule id="D117" title="默认使用英语输入" scope="Current Default">
+    <rule id="D117" title="微软拼音 · 默认使用英语输入" scope="Current Default" note="只影响输入法初始模式，不改变键盘布局。">
       <when>
         <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\InputMethod\Chs" />
         <OSVersion Compare="&gt;=">6.4</OSVersion>
@@ -1551,7 +1560,7 @@
         </test>
       </Current>
     </rule>
-    <rule id="D118" title="云候选" scope="Current Default">
+    <rule id="D118" title="微软拼音 · 云候选" scope="Current Default" note="云候选还依赖网络和输入法服务。">
       <when>
         <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\InputMethod\Chs" />
       </when>
@@ -1561,7 +1570,7 @@
         </test>
       </Current>
     </rule>
-    <rule id="D119" title="模糊音" scope="Current Default">
+    <rule id="D119" title="微软拼音 · 模糊音" scope="Current Default" note="模糊音可能增加候选词，也可能降低输入匹配精度。">
       <when>
         <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\InputMethod\Chs" />
       </when>
@@ -1573,7 +1582,7 @@
     </rule>
   </section>
   <section id="D13" name="微软注音" about="影响注音输入模式。需要安装对应输入法。">
-    <rule id="D120" title="默认输入模式" scope="Current">
+    <rule id="D120" title="微软注音 · 默认输入模式" scope="Current" note="只对安装了微软注音的账户有意义。">
       <when>
         <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\IME\15.0\IMETC" />
         <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\IME\15.0\IMETC" />
@@ -1589,7 +1598,7 @@
     </rule>
   </section>
   <section id="D14" name="Windows 更新" about="可能影响系统维护、重启和驱动更新。需要核对组织策略。">
-    <rule id="D121" title="无重启更新自动安装" scope="System">
+    <rule id="D121" title="无重启更新自动安装" scope="System" note="部分系统更新仍然需要重启，须核对系统策略。">
       <when />
       <System>
         <test yes="开启" no="关闭">
@@ -1597,7 +1606,7 @@
         </test>
       </System>
     </rule>
-    <rule id="D122" title="有用户登录时阻止自动重启" scope="System">
+    <rule id="D122" title="有用户登录时阻止自动重启" scope="System" note="只涉及登录期间的重启安排，不表示更新已完成。">
       <when />
       <System>
         <test yes="开启" no="关闭">
@@ -1675,7 +1684,7 @@
     <rule id="D129" title="IE 11 升级" mode="review" scope="System" />
   </section>
   <section id="D15" name="记事本" about="经典记事本偏好。新版应用可能另行保存配置。">
-    <rule id="D130" title="自动换行" scope="Current Default">
+    <rule id="D130" title="记事本 · 自动换行" scope="Current Default" note="长行换行只影响编辑器展示，不修改文件已有换行符。">
       <when />
       <Current>
         <test yes="开启" no="关闭">
@@ -1683,7 +1692,7 @@
         </test>
       </Current>
     </rule>
-    <rule id="D131" title="状态栏" scope="Current Default">
+    <rule id="D131" title="记事本 · 状态栏" scope="Current Default" note="状态栏通常用于显示行列位置和编码信息。">
       <when />
       <Current>
         <test yes="显示" no="隐藏">
@@ -1694,7 +1703,7 @@
   </section>
   <section id="D16" name="网络与共享" about="会影响连接、共享和远程协助。仅供核对。">
     <rule id="D132" title="默认共享" mode="review" scope="System" note="网络访问范围需结合共享、权限和网络配置文件判断。" />
-    <rule id="D133" title="Windows 防火墙" mode="review" scope="System" />
+    <rule id="D133" note="不同网络配置文件可以有不同的防火墙策略。" title="Windows 防火墙" mode="review" scope="System" />
     <rule id="D134" title="远程协助" mode="review" scope="System" />
     <rule id="D135" title="SMB 1.0" mode="review" scope="System" />
   </section>
@@ -1785,7 +1794,7 @@
     </rule>
   </section>
   <section id="D18" name="WinRAR" about="仅对已安装的 WinRAR 及其菜单集成有效。">
-    <rule id="D146" title="锁定工具栏" scope="Current Default">
+    <rule id="D146" title="WinRAR · 锁定工具栏" scope="Current Default">
       <when>
         <RegExist Key="HKEY_LOCAL_MACHINE\Software\WinRAR" Wow64="All" />
       </when>
@@ -1795,7 +1804,7 @@
         </test>
       </Current>
     </rule>
-    <rule id="D147" title="压缩并发送邮件菜单" scope="Current Default">
+    <rule id="D147" title="WinRAR · 压缩并发送邮件菜单" scope="Current Default">
       <when>
         <RegExist Key="HKEY_LOCAL_MACHINE\Software\WinRAR" Wow64="All" />
       </when>
@@ -1808,7 +1817,7 @@
     </rule>
   </section>
   <section id="D19" name="Windows Media Player" about="仅核对旧版媒体组件，不影响其他播放器。">
-    <rule id="D148" title="首次使用对话框" scope="System" note="不代表已设置默认播放器。">
+    <rule id="D148" title="Windows Media Player · 首次使用对话框" scope="System" note="不代表已设置默认播放器。">
       <when />
       <System>
         <test yes="跳过" no="显示">
@@ -1846,7 +1855,7 @@
   <section id="D21" name="启动与诊断" about="可能涉及电源管理、启动或问题排查，部分项目仅供核对。">
     <rule id="D150" title="旧版 Windows 升级助手" mode="review" scope="System" />
     <rule id="D151" title="VHD 启动时扩展策略" mode="review" scope="System" note="涉及虚拟磁盘启动条件，普通系统无需调整。" />
-    <rule id="D152" title="系统崩溃后自动重启" scope="System">
+    <rule id="D152" title="系统崩溃后自动重启" scope="System" note="涉及故障后的重启行为，可能影响错误信息的查看。">
       <when />
       <System>
         <test yes="开启" no="关闭">
@@ -1909,7 +1918,7 @@
   </section>
   <section id="B01" name="基础与游戏" about="影响游戏界面、通知或后台活动。没有统一的性能增益保证。">
     <rule id="B001" title="基础设置说明" topic="basic" scope="Current" mode="intro" />
-    <rule id="B002" title="鼠标指针加速" topic="basic/mouse-acceleration" scope="Current" alias="INPUT-01" note="共用常用设置的鼠标三元组。原始输入路径可能不受该偏好影响。" />
+    <rule id="B002" title="鼠标指针加速" topic="basic/mouse-acceleration" scope="Current" alias="INPUT-01" note="共用「鼠标与键盘」的鼠标三元组。原始输入路径可能不受该偏好影响。" />
     <rule id="B003" title="通知中心与横幅" topic="basic/windows-11-notifications" scope="Current" note="只核对用户通知偏好，专注模式和应用例外另计。">
       <Current>
         <case label="关闭">
@@ -2043,17 +2052,17 @@
         </case>
       </System>
     </rule>
-    <rule id="B019" title="Windows 更新机制" topic="basic/windows-update" scope="Current" mode="topic" note="转到 Dism++ 的 Windows 更新组查看单项配置。" />
+    <rule id="B019" title="Windows 更新机制" topic="basic/windows-update" scope="Current" mode="topic" note="更新模式、重启和驱动策略分项核对。此项仅标记关注。" />
     <rule id="B020" title="暂停系统更新" topic="basic/pause-windows-updates" scope="Current" mode="topic" note="暂停截止时间不能由当前更新状态推算。" />
   </section>
   <section id="B02" name="安全性" about="涉及安全保护或网络兼容性。仅作识别与风险提示，不提供关闭或绕过选项。">
     <rule id="B034" title="安全设置说明" topic="security" scope="Current" mode="intro" />
     <rule id="B035" title="自动设备加密" topic="security/automatic-device-encryption" scope="Current" mode="review" note="磁盘加密关系到离线数据保护，需区分硬件支持和当前加密状态。" />
-    <rule id="B036" title="系统防火墙" topic="security/windows-firewall" scope="Current" mode="review" note="不同网络配置文件可以有不同的防火墙策略。" />
-    <rule id="B037" title="用户账户控制" topic="security/user-account-control" scope="Current" mode="review" note="账户提升提示与实际权限分属不同的检查。" />
+    <rule id="B036" alias="D133" title="系统防火墙" topic="security/windows-firewall" scope="Current" mode="review" note="不同网络配置文件可以有不同的防火墙策略。" />
+    <rule id="B037" alias="D017" title="用户账户控制" topic="security/user-account-control" scope="Current" mode="review" note="账户提升提示与实际权限分属不同的检查。" />
     <rule id="B038" title="SmartScreen" topic="security/smartscreen" scope="Current" mode="review" note="下载来源与信誉检查受应用和组织策略影响。" />
     <rule id="B039" title="AMSI" topic="security/amsi" scope="Current" mode="review" note="应用扫描接口是多组件协作能力，不能用单一开关代表覆盖程度。" />
-    <rule id="B040" title="Defender 防病毒" topic="security/windows-defender" scope="Current" mode="review" note="注册的防护提供程序与实时保护状态需要独立确认。" />
+    <rule id="B040" alias="D022" title="Defender 防病毒" topic="security/windows-defender" scope="Current" mode="review" note="注册的防护提供程序与实时保护状态需要独立确认。" />
     <rule id="B041" title="安全中心" topic="security/security-center" scope="Current" mode="review" note="安全中心负责汇总多种提供程序的健康状态。" />
     <rule id="B042" title="安全提示" topic="security/security-notifications" scope="Current" mode="review" note="通知偏好与保护机制的运行状态相互独立。" />
     <rule id="B043" title="基于虚拟化的安全" topic="security/vbs" scope="Current" mode="review" note="需要区分系统配置、虚拟化支持与实际运行状态。" />
@@ -2064,12 +2073,12 @@
     <rule id="B048" title="Downfall 缓解" topic="security/downfall" scope="Current" mode="review" note="处理器型号与固件决定此项是否适用。" />
     <rule id="B049" title="HDCP" topic="security/hdcp" scope="Current" mode="review" note="显示链路的内容保护与应用播放要求有关。" />
     <rule id="B050" title="本地名称解析" topic="security/llmnr-name-resolution" scope="Current" mode="review" note="局域网名称解析受接口及组策略约束。" />
-    <rule id="B190" title="WFP 流量筛选" topic="" scope="Current" mode="review" note="来自用户提供的优化页截图。涉及流量兼容性，保持只读。" />
-    <rule id="B191" title="代码完整性" topic="" scope="Current" mode="review" note="来自用户提供的优化页截图。安全设置不提供变更目标。" />
+    <rule id="B190" title="WFP 流量筛选" topic="" scope="Current" mode="review" note="涉及流量兼容性，保持只读。" />
+    <rule id="B191" title="代码完整性" topic="" scope="Current" mode="review" note="安全设置不提供变更目标。" />
   </section>
   <section id="B03" name="自定义" about="涉及外壳、菜单和交互体验，依赖操作系统与应用版本。">
     <rule id="B092" title="个性化说明" topic="customization" scope="Current" mode="intro" />
-    <rule id="B093" title="活动时间线" topic="customization/activity-feed" scope="System">
+    <rule id="B093" title="活动时间线" topic="customization/activity-feed" scope="System" note="跨设备活动与本机历史记录可能分别受策略管理。">
       <System>
         <case label="关闭">
           <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\System" Value="EnableActivityFeed" Type="REG_DWORD" Data="0" />
@@ -2079,7 +2088,7 @@
         </case>
       </System>
     </rule>
-    <rule id="B094" title="移动中心" topic="customization/mobility-center" scope="Current">
+    <rule id="B094" title="移动中心" topic="customization/mobility-center" scope="Current" note="移动中心的实际可用性也取决于设备类型。">
       <Current>
         <case label="开启">
           <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Policies\MobilityCenter" Value="NoMobilityCenter" Type="REG_DWORD" Data="0" />
@@ -2089,9 +2098,9 @@
         </case>
       </Current>
     </rule>
-    <rule id="B095" title="Microsoft 账户同步" topic="customization/microsoft-account-sync" scope="Current" mode="draft" choices="开启|关闭" />
-    <rule id="B096" title="问题步骤记录" topic="customization/steps-recorder" scope="Current" mode="draft" choices="开启|关闭" />
-    <rule id="B097" title="网站语言偏好" topic="customization/website-language-list" scope="Current">
+    <rule id="B095" title="Microsoft 账户同步" topic="customization/microsoft-account-sync" scope="Current" mode="draft" choices="开启|关闭" note="同步范围由账户和设备共同决定。" />
+    <rule id="B096" title="问题步骤记录" topic="customization/steps-recorder" scope="Current" mode="draft" choices="开启|关闭" note="问题步骤记录器属于旧版可选功能。" />
+    <rule id="B097" title="网站语言偏好" topic="customization/website-language-list" scope="Current" note="网站提供的默认语言可能受浏览器偏好影响。">
       <Current>
         <case label="开启">
           <RegExist Key="HKEY_CURRENT_USER\Control Panel\International\User Profile" Value="HttpAcceptLanguageOptOut" Type="REG_DWORD" Data="0" />
@@ -2101,8 +2110,8 @@
         </case>
       </Current>
     </rule>
-    <rule id="B098" title="无线网络感知" topic="customization/wi-fi-sense" scope="Current" mode="draft" choices="开启|关闭" />
-    <rule id="B099" title="登录后启动等待" topic="customization/startup-delay" scope="Current">
+    <rule id="B098" title="无线网络感知" topic="customization/wi-fi-sense" scope="Current" mode="draft" choices="开启|关闭" note="旧版无线网络感知并非所有版本都支持。" />
+    <rule id="B099" title="登录后启动等待" topic="customization/startup-delay" scope="Current" note="只识别明确取消等待的设置，未读取到时不推算秒数。">
       <Current>
         <case label="不等待">
           <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize" Value="StartupDelayInMSec" Type="REG_DWORD" Data="0" />
@@ -2128,7 +2137,7 @@
         </case>
       </Current>
     </rule>
-    <rule id="B101" title="锁屏" topic="customization/lock-screen" scope="System">
+    <rule id="B101" title="锁屏" topic="customization/lock-screen" scope="System" note="企业策略可能要求显示锁屏界面。">
       <System>
         <case label="开启">
           <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\Personalization" Value="NoLockScreen" Type="REG_DWORD" Data="0" />
@@ -2138,7 +2147,7 @@
         </case>
       </System>
     </rule>
-    <rule id="B102" title="旧式电池面板" topic="customization/old-battery-flyout" scope="System">
+    <rule id="B102" title="旧式电池面板" topic="customization/old-battery-flyout" scope="System" note="新版系统不一定保留旧式电源浮窗。">
       <System>
         <case label="关闭">
           <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\ImmersiveShell" Value="UseWin32BatteryFlyout" Type="REG_DWORD" Data="0" />
@@ -2153,7 +2162,7 @@
     <rule id="B105" title="通知区全部图标" topic="customization/all-taskbar-icons" scope="Current" alias="D005" note="关联通知区域可见性，部分新版任务栏不采用此项。" />
     <rule id="B106" title="任务栏时钟秒数" topic="customization/taskbar-clock-seconds" scope="Current" alias="D011" note="与任务栏时钟的秒数开关共用一个目标。" />
     <rule id="B107" title="任务视图按钮" topic="customization/task-view-button" scope="Current" note="与任务栏分类共用同一目标。" alias="D002" />
-    <rule id="B108" title="任务栏结束任务入口" topic="customization/taskbar-end-task" scope="Current">
+    <rule id="B108" title="任务栏结束任务入口" topic="customization/taskbar-end-task" scope="Current" note="影响任务栏右键菜单的结束任务入口。">
       <Current>
         <case label="关闭">
           <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\TaskbarDeveloperSettings" Value="TaskbarEndTask" Type="REG_DWORD" Data="0" />
@@ -2164,7 +2173,7 @@
       </Current>
     </rule>
     <rule id="B109" title="最近项目显示" topic="customization/recent-items-display" scope="Current" alias="D056" note="与快速访问中的最近文件设置共用目标。" />
-    <rule id="B110" title="近期文档历史" topic="customization/recent-documents-tracking" scope="Current">
+    <rule id="B110" title="近期文档历史" topic="customization/recent-documents-tracking" scope="Current" note="影响系统保存和展示近期文档的行为。">
       <Current>
         <case label="关闭">
           <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" Value="Start_TrackDocs" Type="REG_DWORD" Data="0" />
@@ -2185,7 +2194,7 @@
         </case>
       </Current>
     </rule>
-    <rule id="B113" title="资讯与兴趣" topic="customization/news-and-interests" scope="Current">
+    <rule id="B113" title="资讯与兴趣" topic="customization/news-and-interests" scope="Current" note="新版小组件和旧版资讯入口分开管理。">
       <Current>
         <case label="图标与文字">
           <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Feeds" Value="ShellFeedsTaskbarViewMode" Type="REG_DWORD" Data="0" />
@@ -2198,8 +2207,8 @@
         </case>
       </Current>
     </rule>
-    <rule id="B114" title="搜索 WebView2" topic="customization/search-webview2" scope="Current" mode="draft" choices="开启|关闭" />
-    <rule id="B115" title="聊天按钮" topic="customization/taskbar-chat" scope="Current">
+    <rule id="B114" title="搜索 WebView2" topic="customization/search-webview2" scope="Current" mode="draft" choices="开启|关闭" note="搜索界面依赖组件版本，此项仅记录候选。" />
+    <rule id="B115" title="聊天按钮" topic="customization/taskbar-chat" scope="Current" note="此项核对历史聊天按钮偏好，不能确认聊天组件是否安装。">
       <Current>
         <case label="关闭">
           <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" Value="TaskbarMn" Type="REG_DWORD" Data="0" />
@@ -2220,7 +2229,7 @@
       </Current>
     </rule>
     <rule id="B117" title="开始菜单推荐应用" topic="customization/start-suggested-apps" scope="Current" alias="D023" />
-    <rule id="B118" title="小组件" topic="customization/widgets" scope="Current" note="只核对任务栏按钮偏好，不能确定组件安装状态。">
+    <rule id="B118" title="小组件" topic="customization/widgets" scope="Current" note="只影响小组件入口，不能据此判断后台组件是否运行。">
       <Current>
         <case label="关闭">
           <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" Value="TaskbarDa" Type="REG_DWORD" Data="0" />
@@ -2250,7 +2259,7 @@
         </case>
       </Current>
     </rule>
-    <rule id="B121" title="Copilot 入口" topic="customization/windows-copilot" scope="Current">
+    <rule id="B121" title="Copilot 入口" topic="customization/windows-copilot" scope="Current" note="任务栏入口与应用本身独立。">
       <Current>
         <case label="关闭">
           <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" Value="ShowCopilotButton" Type="REG_DWORD" Data="0" />
@@ -2260,14 +2269,14 @@
         </case>
       </Current>
     </rule>
-    <rule id="B122" title="新建开发文件菜单" topic="customization/developer-files-menu" scope="Current" mode="draft" choices="开启|关闭" />
-    <rule id="B123" title="双系统启动菜单" topic="customization/dual-boot-menu" scope="Current" mode="draft" choices="开启|关闭" />
+    <rule id="B122" title="新建开发文件菜单" topic="customization/developer-files-menu" scope="Current" mode="draft" choices="开启|关闭" note="新建菜单项目依赖系统注册的文件类型。" />
+    <rule id="B123" title="双系统启动菜单" topic="customization/dual-boot-menu" scope="Current" mode="draft" choices="开启|关闭" note="不修改系统引导记录或启动菜单。" />
     <rule id="B124" title="右键清理入口" topic="customization/junk-cleanup-menu" scope="Current" mode="topic" note="涉及外部处理程序，未导入菜单命令。" />
     <rule id="B125" title="电源计划菜单" topic="customization/power-scheme-menu" scope="Current" mode="topic" />
     <rule id="B126" title="内存缓存菜单" topic="customization/ram-cache-menu" scope="Current" mode="topic" note="菜单入口和内存工作集状态相互独立。" />
     <rule id="B127" title="受信任安装程序入口" topic="customization/run-as-trustedinstaller" scope="Current" mode="review" />
     <rule id="B128" title="文件所有权菜单" topic="customization/take-ownership" scope="Current" mode="review" />
-    <rule id="B129" title="设备动态灯效" topic="customization/dynamic-lighting" scope="Current">
+    <rule id="B129" title="设备动态灯效" topic="customization/dynamic-lighting" scope="Current" note="动态灯效还依赖设备支持和厂商软件。">
       <Current>
         <case label="关闭">
           <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Lighting" Value="AmbientLightingEnabled" Type="REG_DWORD" Data="0" />
@@ -2277,11 +2286,11 @@
         </case>
       </Current>
     </rule>
-    <rule id="B130" title="减少界面动效" topic="customization/reduce-visual-effects" scope="Current" alias="UI-01" note="关联常用设置中的客户区动画，其他动画效果单独核对。" />
+    <rule id="B130" title="减少界面动效" topic="customization/reduce-visual-effects" scope="Current" alias="UI-01" note="关联「窗口效果」中的客户区动画，其他动画效果单独核对。" />
     <rule id="B131" title="透明效果" topic="customization/transparency" scope="Current" alias="D013" note="关联 Windows 主题的透明效果。" />
-    <rule id="B132" title="视觉样式" topic="customization/visual-appearance" scope="Current" mode="topic" note="界面效果由多项偏好组合，可在常用设置中分别核对。" />
+    <rule id="B132" title="视觉样式" topic="customization/visual-appearance" scope="Current" mode="topic" note="界面效果由多项偏好组合，可在「窗口效果」中分别核对。" />
     <rule id="B133" title="壁纸压缩" topic="customization/wallpaper-compression" scope="Current" alias="D016" note="与桌面壁纸质量共用同一档位。" />
-    <rule id="B134" title="键入反馈" topic="customization/typing-feedback" scope="Current">
+    <rule id="B134" title="键入反馈" topic="customization/typing-feedback" scope="Current" note="核对触摸键盘的按键声音偏好。">
       <Current>
         <case label="关闭">
           <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\TabletTip\1.7" Value="EnableKeyAudioFeedback" Type="REG_DWORD" Data="0" />
@@ -2291,7 +2300,7 @@
         </case>
       </Current>
     </rule>
-    <rule id="B135" title="粘滞键" topic="customization/sticky-keys" scope="Current" mode="draft" choices="开启|关闭" />
+    <rule id="B135" title="粘滞键" topic="customization/sticky-keys" scope="Current" mode="draft" choices="开启|关闭" note="属于辅助功能，仅记录候选，不改变用户当前的输入方式。" />
     <rule id="B136" title="文本与手写改进" topic="customization/text-handwriting-collection" scope="Current" note="只核对文本采集偏好，不能代替手写偏好。">
       <Current>
         <case label="开启">
@@ -2321,15 +2330,15 @@
     <rule id="B149" title="空间清理" topic="cleanup" scope="Current" mode="topic" note="清理可能删除不可恢复的数据，本页不会扫描或删除文件。" />
   </section>
   <section id="B06" name="服务与后台" about="服务有依赖和触发条件。不会切换运行状态。">
-    <rule id="B140" title="服务分组" topic="services" scope="Current" mode="topic" note="启动配置可在 Dism++ 的服务与维护组核对。" />
+    <rule id="B140" title="服务分组" topic="services" scope="Current" mode="topic" note="服务分组不表示运行状态，启动配置请逐项核对。" />
     <rule id="B141" title="服务管理" topic="services/manager" scope="Current" mode="topic" note="不改变服务状态或恢复类型。" />
     <rule id="B143" title="后台进程" topic="background" scope="Current" mode="topic" note="后台进程与后台应用权限是两个不同维度。" />
   </section>
   <section id="B07" name="隐私" about="影响数据共享及个性化功能，需要区分用户偏好和组织策略。">
     <rule id="B051" title="隐私设置说明" topic="privacy" scope="Current" mode="intro" />
-    <rule id="B052" title="系统定位提供程序" topic="privacy/windows-location-provider" scope="Current" mode="draft" choices="开启|关闭" />
-    <rule id="B053" title="设备传感器" topic="privacy/sensors" scope="Current" mode="draft" choices="开启|关闭" />
-    <rule id="B054" title="个性化广告" topic="privacy/targeted-ads" scope="Current">
+    <rule id="B052" title="系统定位提供程序" topic="privacy/windows-location-provider" scope="Current" mode="draft" choices="开启|关闭" note="定位功能还取决于设备和具体应用的授权。" />
+    <rule id="B053" title="设备传感器" topic="privacy/sensors" scope="Current" mode="draft" choices="开启|关闭" note="可能涉及运动、方向等多种传感器，设备支持情况不同。" />
+    <rule id="B054" title="个性化广告" topic="privacy/targeted-ads" scope="Current" note="广告标识只影响个性化，不代表应用中没有广告。">
       <Current>
         <case label="关闭">
           <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo" Value="Enabled" Type="REG_DWORD" Data="0" />
@@ -2339,12 +2348,12 @@
         </case>
       </Current>
     </rule>
-    <rule id="B055" title="云端设置同步" topic="privacy/cloud-sync" scope="Current" mode="draft" choices="开启|关闭" />
+    <rule id="B055" title="云端设置同步" topic="privacy/cloud-sync" scope="Current" mode="draft" choices="开启|关闭" note="账户同步项目需要按设备和账户核对。" />
     <rule id="B056" title="隐私授权体验" topic="privacy/windows-privacy-consent" scope="Current" mode="topic" />
-    <rule id="B057" title=".NET 使用情况数据" topic="privacy/dotnet-telemetry" scope="Current" mode="draft" choices="开启|关闭" />
+    <rule id="B057" title=".NET 使用情况数据" topic="privacy/dotnet-telemetry" scope="Current" mode="draft" choices="开启|关闭" note="仅用于本地规划开发工具的数据收集偏好。" />
     <rule id="B058" title="PowerShell 诊断数据" topic="privacy/powershell-telemetry" scope="Current" mode="review" />
-    <rule id="B059" title="Visual Studio 使用数据" topic="privacy/visual-studio-telemetry" scope="Current" mode="draft" choices="开启|关闭" />
-    <rule id="B060" title="VS Code 使用数据" topic="privacy/vscode-telemetry" scope="Current" mode="draft" choices="开启|关闭" />
+    <rule id="B059" title="Visual Studio 使用数据" topic="privacy/visual-studio-telemetry" scope="Current" mode="draft" choices="开启|关闭" note="此处仅保存意向，未读取开发环境的用户配置。" />
+    <rule id="B060" title="VS Code 使用数据" topic="privacy/vscode-telemetry" scope="Current" mode="draft" choices="开启|关闭" note="此处仅保存意向，未读取编辑器的工作区配置。" />
     <rule id="B061" title="Windows 错误报告" topic="privacy/windows-error-reporting" scope="Current" alias="D141" note="关联错误报告服务启动配置，不能推断报告策略。" />
     <rule id="B062" title="诊断数据服务" topic="privacy/telemetry-services" scope="Current" mode="topic" />
     <rule id="B063" title="ETW 自动记录" topic="privacy/autologger-sessions" scope="Current" mode="review" />
@@ -2371,7 +2380,7 @@
     <rule id="B075" title="摄像头使用数据" topic="privacy/webcam-telemetry" scope="Current" mode="topic" />
   </section>
   <section id="B08" name="应用权限" about="只查看当前用户保存的权限偏好，应用例外和设备策略可能改变最终效果。">
-    <rule id="B170" title="动作数据" topic="privacy/app-motion-data" scope="Current">
+    <rule id="B170" title="动作数据" topic="privacy/app-motion-data" scope="Current" note="只核对用户级权限。单个应用的例外规则与组织策略可能不同。">
       <Current>
         <case label="允许">
           <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\activity" Value="Value" Type="REG_SZ" Data="Allow" />
@@ -2381,7 +2390,7 @@
         </case>
       </Current>
     </rule>
-    <rule id="B171" title="应用诊断信息" topic="privacy/app-diagnostics" scope="Current">
+    <rule id="B171" title="应用诊断信息" topic="privacy/app-diagnostics" scope="Current" note="只核对用户级权限。单个应用的例外规则与组织策略可能不同。">
       <Current>
         <case label="允许">
           <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\appDiagnostics" Value="Value" Type="REG_SZ" Data="Allow" />
@@ -2391,7 +2400,7 @@
         </case>
       </Current>
     </rule>
-    <rule id="B172" title="受信任设备" topic="privacy/app-trusted-devices" scope="Current">
+    <rule id="B172" title="受信任设备" topic="privacy/app-trusted-devices" scope="Current" note="只核对用户级权限。单个应用的例外规则与组织策略可能不同。">
       <Current>
         <case label="允许">
           <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\trustedDevices" Value="Value" Type="REG_SZ" Data="Allow" />
@@ -2401,7 +2410,7 @@
         </case>
       </Current>
     </rule>
-    <rule id="B173" title="文件系统" topic="privacy/app-file-system" scope="Current">
+    <rule id="B173" title="文件系统" topic="privacy/app-file-system" scope="Current" note="只核对用户级权限。单个应用的例外规则与组织策略可能不同。">
       <Current>
         <case label="允许">
           <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\broadFileSystemAccess" Value="Value" Type="REG_SZ" Data="Allow" />
@@ -2411,7 +2420,7 @@
         </case>
       </Current>
     </rule>
-    <rule id="B174" title="通话记录" topic="privacy/app-call-history" scope="Current">
+    <rule id="B174" title="通话记录" topic="privacy/app-call-history" scope="Current" note="只核对用户级权限。单个应用的例外规则与组织策略可能不同。">
       <Current>
         <case label="允许">
           <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\phoneCallHistory" Value="Value" Type="REG_SZ" Data="Allow" />
@@ -2421,7 +2430,7 @@
         </case>
       </Current>
     </rule>
-    <rule id="B175" title="任务列表" topic="privacy/app-tasks" scope="Current">
+    <rule id="B175" title="任务列表" topic="privacy/app-tasks" scope="Current" note="只核对用户级权限。单个应用的例外规则与组织策略可能不同。">
       <Current>
         <case label="允许">
           <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\userDataTasks" Value="Value" Type="REG_SZ" Data="Allow" />
@@ -2431,7 +2440,7 @@
         </case>
       </Current>
     </rule>
-    <rule id="B176" title="账户资料" topic="privacy/app-account-info" scope="Current">
+    <rule id="B176" title="账户资料" topic="privacy/app-account-info" scope="Current" note="只核对用户级权限。单个应用的例外规则与组织策略可能不同。">
       <Current>
         <case label="允许">
           <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\userAccountInformation" Value="Value" Type="REG_SZ" Data="Allow" />
@@ -2441,7 +2450,7 @@
         </case>
       </Current>
     </rule>
-    <rule id="B177" title="日历" topic="privacy/app-calendar" scope="Current">
+    <rule id="B177" title="日历" topic="privacy/app-calendar" scope="Current" note="只核对用户级权限。单个应用的例外规则与组织策略可能不同。">
       <Current>
         <case label="允许">
           <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\appointments" Value="Value" Type="REG_SZ" Data="Allow" />
@@ -2451,7 +2460,7 @@
         </case>
       </Current>
     </rule>
-    <rule id="B178" title="联系人" topic="privacy/app-contacts" scope="Current">
+    <rule id="B178" title="联系人" topic="privacy/app-contacts" scope="Current" note="只核对用户级权限。单个应用的例外规则与组织策略可能不同。">
       <Current>
         <case label="允许">
           <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\contacts" Value="Value" Type="REG_SZ" Data="Allow" />
@@ -2461,7 +2470,7 @@
         </case>
       </Current>
     </rule>
-    <rule id="B179" title="位置" topic="privacy/app-location" scope="Current">
+    <rule id="B179" title="位置" topic="privacy/app-location" scope="Current" note="只核对用户级权限。单个应用的例外规则与组织策略可能不同。">
       <Current>
         <case label="允许">
           <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\location" Value="Value" Type="REG_SZ" Data="Allow" />
@@ -2471,7 +2480,7 @@
         </case>
       </Current>
     </rule>
-    <rule id="B180" title="视频库" topic="privacy/app-videos-folder" scope="Current">
+    <rule id="B180" title="视频库" topic="privacy/app-videos-folder" scope="Current" note="只核对用户级权限。单个应用的例外规则与组织策略可能不同。">
       <Current>
         <case label="允许">
           <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\videosLibrary" Value="Value" Type="REG_SZ" Data="Allow" />
@@ -2481,7 +2490,7 @@
         </case>
       </Current>
     </rule>
-    <rule id="B181" title="文档库" topic="privacy/app-documents-folder" scope="Current">
+    <rule id="B181" title="文档库" topic="privacy/app-documents-folder" scope="Current" note="只核对用户级权限。单个应用的例外规则与组织策略可能不同。">
       <Current>
         <case label="允许">
           <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\documentsLibrary" Value="Value" Type="REG_SZ" Data="Allow" />
@@ -2491,7 +2500,7 @@
         </case>
       </Current>
     </rule>
-    <rule id="B182" title="图片库" topic="privacy/app-pictures-folder" scope="Current">
+    <rule id="B182" title="图片库" topic="privacy/app-pictures-folder" scope="Current" note="只核对用户级权限。单个应用的例外规则与组织策略可能不同。">
       <Current>
         <case label="允许">
           <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\picturesLibrary" Value="Value" Type="REG_SZ" Data="Allow" />
@@ -2501,7 +2510,7 @@
         </case>
       </Current>
     </rule>
-    <rule id="B183" title="无线电控制" topic="privacy/app-radios" scope="Current">
+    <rule id="B183" title="无线电控制" topic="privacy/app-radios" scope="Current" note="只核对用户级权限。单个应用的例外规则与组织策略可能不同。">
       <Current>
         <case label="允许">
           <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\radios" Value="Value" Type="REG_SZ" Data="Allow" />
@@ -2511,8 +2520,8 @@
         </case>
       </Current>
     </rule>
-    <rule id="B184" title="设备同步" topic="privacy/app-device-sync" scope="Current" mode="draft" choices="允许|拒绝" />
-    <rule id="B185" title="消息" topic="privacy/app-messaging" scope="Current">
+    <rule id="B184" title="设备同步" topic="privacy/app-device-sync" scope="Current" mode="draft" choices="允许|拒绝" note="只核对用户级权限。单个应用的例外规则与组织策略可能不同。" />
+    <rule id="B185" title="消息" topic="privacy/app-messaging" scope="Current" note="只核对用户级权限。单个应用的例外规则与组织策略可能不同。">
       <Current>
         <case label="允许">
           <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\chat" Value="Value" Type="REG_SZ" Data="Allow" />
@@ -2522,7 +2531,7 @@
         </case>
       </Current>
     </rule>
-    <rule id="B186" title="电话" topic="privacy/app-phone" scope="Current">
+    <rule id="B186" title="电话" topic="privacy/app-phone" scope="Current" note="只核对用户级权限。单个应用的例外规则与组织策略可能不同。">
       <Current>
         <case label="允许">
           <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\phoneCall" Value="Value" Type="REG_SZ" Data="Allow" />
@@ -2532,8 +2541,8 @@
         </case>
       </Current>
     </rule>
-    <rule id="B187" title="蓝牙设备" topic="privacy/app-bluetooth-devices" scope="Current" mode="draft" choices="允许|拒绝" />
-    <rule id="B188" title="电子邮件" topic="privacy/app-email" scope="Current">
+    <rule id="B187" title="蓝牙设备" topic="privacy/app-bluetooth-devices" scope="Current" mode="draft" choices="允许|拒绝" note="只核对用户级权限。单个应用的例外规则与组织策略可能不同。" />
+    <rule id="B188" title="电子邮件" topic="privacy/app-email" scope="Current" note="只核对用户级权限。单个应用的例外规则与组织策略可能不同。">
       <Current>
         <case label="允许">
           <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\email" Value="Value" Type="REG_SZ" Data="Allow" />
@@ -2543,7 +2552,7 @@
         </case>
       </Current>
     </rule>
-    <rule id="B189" title="无线设备同步" topic="privacy/app-wireless-device-sync" scope="Current" mode="draft" choices="允许|拒绝" />
+    <rule id="B189" title="无线设备同步" topic="privacy/app-wireless-device-sync" scope="Current" mode="draft" choices="允许|拒绝" note="只核对用户级权限。单个应用的例外规则与组织策略可能不同。" />
   </section>
   <section id="B09" name="计划任务" about="可能影响定期维护、同步和通知。未更改任务状态。">
     <rule id="B076" title="计划任务说明" topic="tasks" scope="Current" mode="intro" />
@@ -2610,7 +2619,7 @@
   </section>
   <section id="B10" name="系统调整" about="部分选项取决于系统版本或程序兼容性，不能直接推断延迟。">
     <rule id="B021" title="系统调整说明" topic="tweaks" scope="Current" mode="intro" />
-    <rule id="B022" title="前台程序调度优先级" topic="registry/win32-priority-separation" scope="System" note="只识别约定的两种调度配置，其余数值保留未知。">
+    <rule id="B022" title="前台程序调度优先级" topic="registry/win32-priority-separation" scope="System" note="只核对已知的两种调度配置，不能据此预测应用速度。">
       <System>
         <case label="前台响应">
           <RegExist Key="HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\PriorityControl" Value="Win32PrioritySeparation" Type="REG_DWORD" Data="26" />
@@ -2620,8 +2629,8 @@
         </case>
       </System>
     </rule>
-    <rule id="B023" title="定期诊断" topic="registry/scheduled-diagnostics" scope="Current" mode="topic" />
-    <rule id="B024" title="跨设备接续" topic="registry/cross-device-resume" scope="System">
+    <rule id="B023" title="定期诊断" topic="registry/scheduled-diagnostics" scope="Current" mode="topic" note="检查定期诊断的范围与运行条件，需要区分诊断任务和诊断服务。" />
+    <rule id="B024" title="跨设备接续" topic="registry/cross-device-resume" scope="System" note="设备间的活动接续还取决于账户和应用支持。">
       <System>
         <case label="关闭">
           <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\System" Value="EnableCdp" Type="REG_DWORD" Data="0" />
@@ -2631,8 +2640,8 @@
         </case>
       </System>
     </rule>
-    <rule id="B025" title="服务宿主分组" topic="registry/service-host-grouping" scope="Current" mode="topic" />
-    <rule id="B026" title="系统预留空间" topic="registry/reserved-storage" scope="Current" mode="topic" />
+    <rule id="B025" title="服务宿主分组" topic="registry/service-host-grouping" scope="Current" mode="topic" note="服务宿主分组涉及进程隔离与资源占用，不能按进程数判断效果。" />
+    <rule id="B026" title="系统预留空间" topic="registry/reserved-storage" scope="Current" mode="topic" note="更新和维护需要可用磁盘空间，不以剩余容量猜测预留设置。" />
     <rule id="B027" title="NTFS 访问时间" topic="registry/ntfs-last-access" scope="System" note="按卷及系统托管编码未判定。">
       <System>
         <case label="启用">
@@ -2643,7 +2652,7 @@
         </case>
       </System>
     </rule>
-    <rule id="B028" title="短文件名兼容性" topic="registry/ntfs-8dot3-names" scope="System">
+    <rule id="B028" title="短文件名兼容性" topic="registry/ntfs-8dot3-names" scope="System" note="影响旧程序对短文件名的依赖，部分卷可能有独立设置。">
       <System>
         <case label="启用">
           <RegExist Key="HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\FileSystem" Value="NtfsDisable8dot3NameCreation" Type="REG_DWORD" Data="0" />
@@ -2663,7 +2672,7 @@
     <rule id="B030" title="程序兼容性" topic="registry/application-compatibility" scope="Current" alias="D136" note="关联程序兼容性助手的启动配置。" />
     <rule id="B031" title="自动维护计划" topic="registry/automatic-maintenance" scope="Current" alias="D145" />
     <rule id="B032" title="用户选择保护" topic="registry/ucpd" scope="Current" mode="review" />
-    <rule id="B033" title="后台原始输入监听" topic="registry/background-raw-input-listeners" scope="Current" mode="topic" />
+    <rule id="B033" title="后台原始输入监听" topic="registry/background-raw-input-listeners" scope="Current" mode="topic" note="仅针对后台监听原始输入的应用，与指针速度不是同一设置。" />
     <rule id="B137" title="个性化调整集合" topic="my-tweaks" scope="Current" mode="topic" />
     <rule id="B138" title="自定义规则说明" topic="my-tweaks/add" scope="Current" mode="topic" />
   </section>

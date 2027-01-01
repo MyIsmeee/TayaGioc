@@ -42,20 +42,29 @@ public partial class WindowsPage
             Row(false, (label, 1.65), (guid, 2.8), (Text(active ? "活动" : "—", active ? "Cyan" : "Quiet"), -70),
                 (pick, -105));
         }
+        var missing = WindowsCatalog.Rules.Values
+            .Where(r => r.Plan is Guid scheme && !Data.Schemes.Any(p => p.Id == scheme)).Select(r => r.Title).ToArray();
+        if (missing.Length > 0)
+        {
+            var note = Text("计划列表中未找到    " + string.Join("、", missing), "Quiet", 12);
+            note.TextWrapping = TextWrapping.Wrap;
+            note.Margin = new Thickness(0, 8, 0, 0);
+            Rows.Children.Add(note);
+        }
     }
 
     private void RenderPreview()
     {
-        ReviewTitle.Text = $"我的调整    ·    变更预览   {Draft.Count} 项";
+        ReviewTitle.Text = "变更预览";
         Reset.Content = "清空目标";
         Reset.IsEnabled = Draft.Count > 0;
         if (Draft.Count == 0)
         {
-            Rows.Children.Add(Text("尚未选择目标。请从常用设置或规则分组逐项选择。", "Quiet"));
+            Rows.Children.Add(Text("尚未选择目标。请按功能分类逐项选择。", "Quiet"));
             return;
         }
         Row(true, (Text("设置", "Quiet"), 1.6), (Text("当前", "Quiet"), 1), (Text("目标", "Quiet"), 1),
-            (Text("原值记录", "Quiet"), 1.1), (Text("操作", "Quiet"), -60));
+            (Text("范围或状态", "Quiet"), 1.1), (Text("操作", "Quiet"), -60));
         foreach (var rule in WindowsPreferences.Rules)
         {
             string id = rule.Id;
@@ -83,8 +92,8 @@ public partial class WindowsPage
     {
         var button = ActionButton("", () => LocateRule(rule));
         button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-        button.Content = Text(rule.Title);
-        button.ToolTip = SectionOf(rule).Name + " · " + rule.Id;
+        WrapTitle(button, rule.Title);
+        button.ToolTip = WindowsMenu.ForRule(rule.Id).Path + " · " + rule.Id;
         button.Margin = new Thickness(0, 0, 8, 0);
         return button;
     }
@@ -101,7 +110,7 @@ public partial class WindowsPage
     {
         Reset.Content = "关闭备份";
         Reset.IsEnabled = _archive != null;
-        ReviewTitle.Text = "恢复核对    ·    仅预览";
+        ReviewTitle.Text = "选用只加入「我的调整」，不写入系统";
         var info = Text("保存备份会记录常用设置原值及所选规则的匹配状态，扩展规则仅供对照。\n" +
             "恢复前须确认设备与账户、策略、应用日志和写后值。没有应用记录时，不认定任何差异由本程序造成。", "Quiet", 12);
         info.TextWrapping = TextWrapping.Wrap;
@@ -121,37 +130,51 @@ public partial class WindowsPage
         banner.Margin = new Thickness(0, 0, 0, 6);
         Rows.Children.Add(banner);
         Row(true, (Text("项目", "Quiet"), 1.7), (Text("备份原值", "Quiet"), 1), (Text("备份目标", "Quiet"), 1),
-            (Text("本次读数", "Quiet"), 1), (Text("核对结果", "Quiet"), 1.2));
+            (Text("本次读数", "Quiet"), 1), (Text("核对结果", "Quiet"), 1.2), (Text("预览", "Quiet"), -55));
         foreach (var entry in (_archive.Selections ?? []).Reverse())
         {
             var rule = WindowsCatalog.Rules[entry.Id];
             var current = Draft.Catalog.Get(entry.Id, entry.Scope);
             string result = source.Context != Data.Context || source.Session != Data.Session || source.Build != Data.Build ?
                 "环境不同" : rule.TopicOnly ? "仅关注" : rule.PlanOnly ? "仅草案" : current.Status == RuleStatus.Template ? "仅模板" :
-                current.Status is RuleStatus.Unknown or RuleStatus.Offline ? "证据不足" :
+                current.Status == RuleStatus.Offline ? "模拟预览" : current.Status == RuleStatus.Unknown ? "证据不足" :
                 Draft.Catalog.Conflict(entry) ? "匹配已变化" : "匹配未变";
             var link = CatalogLink(rule);
-            link.Content = Text(rule.TopicOnly ? rule.Title : WindowsCatalog.ScopeName(entry.Scope) + " · " + rule.Title);
+            WrapTitle(link, rule.TopicOnly ? rule.Title : WindowsCatalog.ScopeName(entry.Scope) + " · " + rule.Title);
+            var use = Candidate(Draft.CanUse(_archive, entry), Draft.Catalog.Target(entry.Id, entry.Scope) == entry.Target,
+                () => Draft.Catalog.Select(entry.Id, entry.Scope, entry.Target));
             Row(false, (link, 1.7), (Text(entry.Before.Label, "Violet"), 1), (Text(entry.Target), 1),
-                (Text(current.Label, "Cyan"), 1), (Text(result, result == "匹配未变" ? "Quiet" : "Thermal"), 1.2));
+                (Text(current.Label, "Cyan"), 1), (Text(result, result == "匹配未变" ? "Quiet" : "Thermal"), 1.2), (use, -55));
         }
         foreach (var entry in _archive.Review(Data))
         {
             if (filter && !_showAll && entry.Target == null) continue;
             var rule = WindowsPreferences.Rule(entry.Id);
+            var use = Candidate(Draft.CanUse(_archive, entry), entry.Target != null && Draft.Target(entry.Id) == entry.Target,
+                () => Draft.Set(entry.Id, entry.Target));
+            if (entry.Target == null) use.Visibility = Visibility.Hidden;
             Row(false, (ItemTitle(rule), 1.7), (Text(source.Describe(rule, entry.Original.Current), "Violet"), 1),
                 (Text(entry.Target == null ? "保持" : source.Describe(rule, entry.Target)), 1),
                 (Text(Data.Describe(rule, entry.Now.Current), "Cyan"), 1),
-                (Text(entry.Verdict, entry.Status == RecoveryStatus.Original ? "Quiet" : "Thermal"), 1.2));
+                (Text(entry.Verdict, entry.Status == RecoveryStatus.Original ? "Quiet" : "Thermal"), 1.2), (use, -55));
         }
         info.Margin = new Thickness(0, 7, 0, 0);
         Rows.Children.Add(info);
     }
 
+    private Button Candidate(bool available, bool selected, Action add)
+    {
+        var button = ActionButton(selected ? "已选" : "选用", () => { add(); Render(); });
+        button.IsEnabled = !_stale && available;
+        button.ToolTip = "仅核对一致、没有其他候选时可选用。已有目标需先在「我的调整」移除。";
+        ToolTipService.SetShowOnDisabled(button, true);
+        return button;
+    }
+
     private void ResetClick(object sender, RoutedEventArgs args)
     {
-        if (_view == Search) { _search.Clear(); return; }
-        if (_view == Restore) { _archive = null; Notice(""); }
+        if (_view == View.Search) { _search.Clear(); return; }
+        if (_view == View.Restore) { _archive = null; Notice(""); }
         else Draft.Clear();
         Render();
     }

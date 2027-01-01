@@ -55,7 +55,7 @@ public static class CatalogReader
             }
             catch (Exception ex) when (ex is not (OutOfMemoryException or OperationCanceledException)) { return null; }
         }
-        return WindowsCatalog.Evaluate(Probe, token, absent);
+        return WindowsCatalog.Evaluate(Probe, token, absent, Environment.OSVersion.Version.Build);
     }
 
     private static bool? Compare(XElement item, RegistryView view, ISet<XElement> absent)

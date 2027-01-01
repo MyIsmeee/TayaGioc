@@ -14,34 +14,56 @@ public partial class WindowsPage
     private readonly TextBox _search = new()
     {
         Width = 170, Height = 30, MaxLength = 64, Padding = new Thickness(6, 0, 6, 0),
-        VerticalContentAlignment = VerticalAlignment.Center, ToolTip = "输入设置名、规则编号或字段名，按 Esc 清除"
+        VerticalContentAlignment = VerticalAlignment.Center, ToolTip = "查找设置、分类、编号或字段，可用空格组合关键词，按 Esc 清除"
     };
-    private readonly Dictionary<int, Button> _categories = [];
+    private readonly Dictionary<SettingsPage, Button> _tabs = [];
+    private readonly Dictionary<string, SettingsPage> _lastPage = [];
+    private readonly List<(Button Rail, Button Compact, Func<bool> Active)> _links = [];
     private bool _clearing;
-    private int _beforeSearch;
+    private View _beforeSearch;
 
-    internal void UseRail(bool visible) => Groups.Visibility = visible ? Visibility.Collapsed : Visibility.Visible;
+    internal void UseRail(bool visible)
+    {
+        CompactNav.Visibility = visible ? Visibility.Collapsed : Visibility.Visible;
+        if (visible) AreaPicker.Visibility = Visibility.Collapsed;
+    }
 
     private void BuildNavigation()
     {
-        foreach (var (i, name) in new[] { "常用  12", "Dism++  161", "BoosterX  191" }.Index())
+        var picker = ActionButton("分类  ▾", () => AreaPicker.Visibility =
+            AreaPicker.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible);
+        picker.Margin = new Thickness(0, 0, 5, 0);
+        CompactNav.Children.Add(picker);
+        Link("我的调整", "\uE9D5", () => SelectView(View.Preview), () => _view == View.Preview);
+        Link("恢复核对", "\uE72C", () => SelectView(View.Restore), () => _view == View.Restore);
+        var caption = Text("功能分类", "Quiet", 12);
+        caption.Margin = new Thickness(10, 13, 0, 7);
+        Sidebar.Children.Add(caption);
+        foreach (var area in WindowsMenu.Pages.GroupBy(p => p.Area))
         {
-            var select = ActionButton(name, () => ChangeProvider(i));
-            select.Margin = new Thickness(0, 0, 6, 0);
-            Providers.Children.Add(select);
+            string key = area.Key;
+            _lastPage.Add(key, area.First());
+            string icon = key switch
+            {
+                "桌面与任务栏" => "\uE770", "资源管理器" => "\uE8B7", "右键菜单" => "\uE8FD",
+                "输入与设备" => "\uE765", "游戏与性能" => "\uE7FC", "电源与启动" => "\uE945",
+                "账户与隐私" => "\uE77B", "应用权限" => "\uE72E", "网络与安全" => "\uEA18",
+                "更新与维护" => "\uE895", _ => "\uE71D"
+            };
+            Link(key, icon, () => SelectView(View.Browse, _lastPage[key]),
+                () => _view == View.Browse && _page.Area == key, area.Sum(p => p.Count));
+            foreach (var page in area)
+            {
+                var tab = ActionButton("", () => SelectView(View.Browse, page));
+                tab.Margin = new Thickness(0, 0, 5, 3);
+                AutomationProperties.SetName(tab, page.Path);
+                _tabs.Add(page, tab);
+                Groups.Children.Add(tab);
+            }
         }
-        foreach (int index in new[] { Preview, 0, 1, 2, 3, Restore })
-        {
-            var button = ActionButton("", () => SelectView(index));
-            button.Height = 29;
-            button.Margin = new Thickness(0, 0, 0, 2);
-            button.Padding = new Thickness(12, 0, 12, 0);
-            button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-            _categories.Add(index, button);
-            UpdateCategory(index, "");
-        }
-        SearchBar.Children.Add(Text("查找规则    ", "Quiet"));
-        AutomationProperties.SetName(_search, "查找优化规则");
+
+        SearchBar.Children.Add(Text("查找设置    ", "Quiet"));
+        AutomationProperties.SetName(_search, "查找优化设置");
         _search.SetResourceReference(BackgroundProperty, "InputSurface");
         _search.SetResourceReference(BorderBrushProperty, "ControlLine");
         _search.SetResourceReference(ForegroundProperty, "Ink");
@@ -54,48 +76,69 @@ public partial class WindowsPage
         _search.TextChanged += (_, _) =>
         {
             if (_clearing || _draft == null) return;
-            if (_view != Search) _beforeSearch = _view;
-            _view = _search.Text.Trim().Length > 0 ? Search : _beforeSearch;
-            _selected = "";
+            if (_view != View.Search) _beforeSearch = _view;
+            _view = string.IsNullOrWhiteSpace(_search.Text) ? _beforeSearch : View.Search;
+            AreaPicker.Visibility = Visibility.Collapsed;
             Render();
             PageScroll.ScrollToTop();
         };
         _search.KeyDown += (_, e) =>
         {
             if (e.Key == Key.Escape) _search.Clear();
-            if (e.Key == Key.Enter && _view == Search)
-            {
-                var standard = Matches();
-                var others = CatalogMatches();
-                if (standard.Length + others.Length == 1)
-                {
-                    if (standard.Length == 1) Locate(standard[0]);
-                    else LocateRule(others[0]);
-                }
-            }
+            if (e.Key == Key.Enter && _view == View.Search && Matches() is [var match]) Locate(match);
         };
     }
 
-    private void UpdateCategory(int index, string count)
+    private void Link(string name, string glyph, Action action, Func<bool> active, int? count = null)
     {
-        var button = _categories[index];
-        string caption = GroupsText[index];
-        string[] glyphs = ["\uE8B7", "\uE765", "\uE790", "\uE945", "\uE9D5", "\uE72C"];
+        var rail = ActionButton("", action);
+        rail.Height = 29;
+        rail.Padding = new Thickness(9, 0, 9, 0);
+        rail.Margin = new Thickness(0, 0, 0, 1);
+        rail.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        AutomationProperties.SetName(rail, name);
         var line = new DockPanel();
-        var icon = Text(glyphs[index], _view == index ? "Accent" : "Quiet", 15);
+        var icon = Text(glyph, "Quiet", 15);
         icon.FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");
         icon.Width = 25;
+        icon.ToolTip = name;
         line.Children.Add(icon);
-        var number = Text(count, count.Contains('*') ? "Thermal" : "Quiet", 12);
-        DockPanel.SetDock(number, Dock.Right);
-        line.Children.Add(number);
-        line.Children.Add(Text(caption, _view == index ? "Accent" : "Ink"));
-        button.Content = line;
-        button.ToolTip = index == Preview ? "变更预览 · 汇总已选目标" : caption;
-        AutomationProperties.SetName(button, caption);
-        SelectButton(button, _view == index);
-        if (_view != index)
-            button.Background = button.BorderBrush = Brushes.Transparent;
+        if (count is int total)
+        {
+            var number = Text(total.ToString(), "Quiet", 12);
+            DockPanel.SetDock(number, Dock.Right);
+            line.Children.Add(number);
+        }
+        line.Children.Add(new TextBlock { Text = name });
+        rail.Content = line;
+        Sidebar.Children.Add(rail);
+        var compact = ActionButton(name, action);
+        compact.Margin = new Thickness(0, 0, count == null ? 10 : 5, count == null ? 0 : 3);
+        if (count == null) CompactNav.Children.Add(compact);
+        else AreaPicker.Children.Add(compact);
+        _links.Add((rail, compact, active));
+    }
+
+    private void UpdateNavigation()
+    {
+        foreach (var (rail, compact, active) in _links)
+        {
+            bool selected = active();
+            SelectButton(rail, selected);
+            SelectButton(compact, selected);
+            if (!selected) rail.Background = rail.BorderBrush = Brushes.Transparent;
+        }
+        Groups.Visibility = _view == View.Browse ? Visibility.Visible : Visibility.Collapsed;
+        _lastPage[_page.Area] = _page;
+        foreach (var (page, tab) in _tabs)
+        {
+            tab.Visibility = page.Area == _page.Area ? Visibility.Visible : Visibility.Collapsed;
+            if (page.Area != _page.Area) continue;
+            bool differs = page.Preferences.Any(r => Data.Get(r.Id).ProfileDiffers());
+            tab.Content = $"{page.Name}  {page.Count}" + (differs ? " *" : "");
+            tab.ToolTip = differs ? "会话读数与用户配置不同" : page.Path;
+            SelectButton(tab, page == _page);
+        }
     }
 
     private void ClearSearch()
@@ -105,50 +148,65 @@ public partial class WindowsPage
         finally { _clearing = false; }
     }
 
-    private PreferenceRule[] Matches()
-    {
-        var query = _search.Text.Trim();
-        return WindowsPreferences.Rules.Where(rule =>
-            new[] { rule.Name, rule.Id, rule.Source, GroupsText[(int)rule.Group], rule.Scope, rule.Impact }
-                .Concat(rule.Fields).Any(text => text.Contains(query, StringComparison.OrdinalIgnoreCase))).ToArray();
-    }
+    private WindowsMenu.Entry[] Matches() => WindowsMenu.Search(_search.Text);
 
-    private void Locate(PreferenceRule rule)
+    private void Locate(WindowsMenu.Entry entry) => SelectView(View.Browse, entry.Page, entry.Id);
+
+    private void LocateRule(CatalogRule rule) => SelectView(View.Browse, WindowsMenu.ForRule(rule.Id), rule.Id);
+
+    private static void WrapTitle(Button button, string title)
     {
-        SelectView((int)rule.Group);
-        ShowDetails(rule.Id);
-        PageScroll.ScrollToTop();
+        var label = Text(title);
+        label.TextWrapping = TextWrapping.Wrap;
+        button.Height = double.NaN;
+        button.MinHeight = 29;
+        button.VerticalAlignment = VerticalAlignment.Center;
+        button.Content = label;
     }
 
     private void RenderMatches()
     {
         var results = Matches();
-        var extra = CatalogMatches();
-        ReviewTitle.Text = $"匹配 {results.Length + extra.Length} 项    ·    点击名称定位到所属分组";
+        ReviewTitle.Text = $"匹配 {results.Length} 项    ·    点击名称定位到所属分组";
         Reset.Content = "退出查找";
         Reset.IsEnabled = true;
-        Row(true, (Text("  设置", "Quiet"), 1.55), (Text("分组", "Quiet"), 1.1), (Text("作用域", "Quiet"), 1.1),
-            (Text("当前值", "Quiet"), 1), (Text("目标值", "Quiet"), 1));
-        foreach (var rule in results)
+        if (results.Length == 0)
         {
-            var locate = ActionButton(rule.Name, () => Locate(rule));
-            locate.Margin = new Thickness(0, 0, 8, 0);
-            var target = Draft.Target(rule.Id);
-            Row(false, (locate, 1.55), (Text(GroupsText[(int)rule.Group]), 1.1), (Text(rule.Scope, "Quiet"), 1.1),
-                (Text(Data.Describe(rule, Data.Get(rule.Id).Current), "Cyan"), 1),
-                (Text(target == null ? "保持" : Data.Describe(rule, target), target == null ? "Quiet" : "Accent"), 1));
+            var query = _search.Text.Trim();
+            var help = WindowsCatalog.Rules.Values.FirstOrDefault(r => r.Intro &&
+                (r.Id.Equals(query, StringComparison.OrdinalIgnoreCase) || r.Title == query));
+            if (help != null) ReviewTitle.Text = "分类说明";
+            Rows.Children.Add(Text(help == null ? "没有匹配的设置，请尝试分类、编号或字段名。" :
+                help.Title + "    " + WindowsCatalog.Sections.Single(s => s.Id == help.Section).About, "Quiet"));
+            return;
         }
-        foreach (var rule in extra)
+        Row(true, (Text("  设置", "Quiet"), 1.6), (Text("分类路径", "Quiet"), 1.6),
+            (Text("当前值", "Quiet"), 1), (Text("目标", "Quiet"), .8));
+        foreach (var entry in results)
         {
-            var section = SectionOf(rule);
-            var locate = ActionButton("", () => LocateRule(rule));
-            locate.Content = Text(rule.Title);
+            var locate = ActionButton("", () => Locate(entry));
+            WrapTitle(locate, entry.Name);
             locate.HorizontalContentAlignment = HorizontalAlignment.Stretch;
             locate.Margin = new Thickness(0, 0, 8, 0);
-            var resolved = Resolve(rule);
-            Row(false, (locate, 1.55), (Text(section.Name), 1.1), (Text(section.Provider, "Quiet"), 1.1),
-                (Text(StateFor(rule, resolved.Scopes[0]), "Cyan"), 1), (Text(GoalLabel(rule), "Accent"), 1));
+            locate.ToolTip = $"{entry.Name}    {entry.Id}";
+            AutomationProperties.SetName(locate, entry.Name);
+            string current, goal;
+            if (entry.Page.Editor != null)
+            {
+                var rule = WindowsPreferences.Rule(entry.Id);
+                current = Data.Describe(rule, Data.Get(entry.Id).Current);
+                goal = Draft.Target(entry.Id) is { } target ? Data.Describe(rule, target) : "保持";
+            }
+            else
+            {
+                var rule = WindowsCatalog.Rules[entry.Id];
+                var scopes = rule.Scopes.Where(s => s != "Default").ToArray();
+                current = scopes.Length == 1 ? StateFor(rule, scopes[0]) :
+                    string.Join("\n", scopes.Select(s => WindowsCatalog.ScopeName(s) + "  " + StateFor(rule, s)));
+                goal = GoalLabel(rule);
+            }
+            Row(false, (locate, 1.6), (Text(entry.Page.Path, "Quiet"), 1.6),
+                (Text(current), 1), (Text(goal, Pending(goal) ? "Accent" : "Quiet"), .8));
         }
-        if (results.Length + extra.Length == 0) Rows.Children.Add(Text("没有匹配的规则，请尝试设置名称、编号或字段名。", "Quiet"));
     }
 }
