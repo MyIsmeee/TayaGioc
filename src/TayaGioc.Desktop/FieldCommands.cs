@@ -1,0 +1,44 @@
+using System.IO;
+using TayaGioc.Core;
+using TayaGioc.Windows;
+
+namespace TayaGioc.Desktop;
+
+internal static class FieldCommands
+{
+    public static async Task<int> RunAsync(string[] args)
+    {
+        bool capture = args[0] == "--windows-fields";
+        if (args.Length != (capture ? 2 : 4) || args.Skip(1).Any(s => s.StartsWith("--", StringComparison.Ordinal)) ||
+            !args[^1].EndsWith(capture ? ".winfields.json" : ".windiff.json", StringComparison.OrdinalIgnoreCase))
+        {
+            Console.Error.WriteLine("用法：--windows-fields 新文件.winfields.json 或 --windows-diff 原记录 当前记录 新文件.windiff.json");
+            return 2;
+        }
+        try
+        {
+            string output = Path.GetFullPath(args[^1]);
+            if (File.Exists(output)) throw new IOException("文件已存在，请指定新文件。");
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            var token = timeout.Token;
+            var bytes = await Task.Run(() => capture ? FieldReader.Capture(token).Encode() :
+                FieldSnapshot.Open(args[1]).DifferenceReport(FieldSnapshot.Open(args[2])), token).WaitAsync(token);
+            string temp = Path.Combine(Path.GetDirectoryName(output)!, Path.GetRandomFileName());
+            var file = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            try
+            {
+                await using (file) { await file.WriteAsync(bytes, token); }
+                token.ThrowIfCancellationRequested();
+                File.Move(temp, output);
+            }
+            catch { File.Delete(temp); throw; }
+            Console.WriteLine($"已保存 {FieldInventory.All.Count} 条字段核对记录。系统设置未更改。");
+            return 0;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Console.Error.WriteLine(ex is OperationCanceledException ? "字段核对超时。" : ex.Message);
+            return 1;
+        }
+    }
+}

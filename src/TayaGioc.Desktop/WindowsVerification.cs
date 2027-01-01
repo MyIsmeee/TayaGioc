@@ -18,6 +18,13 @@ public partial class MainWindow
         {
             draw(name, compact);
             page.VerifyVisibleRows(name);
+            if (name == "windows-profile-compare")
+            {
+                PreviewAppearance("light", true, hide: true);
+                draw("windows-profile-light", true);
+                page.VerifyVisibleRows("windows-profile-light");
+                PreviewAppearance("dark", false);
+            }
         });
         PreviewAppearance("light", false);
         draw(live ? "windows-light" : "windows-sample-light", false);
@@ -141,6 +148,7 @@ public partial class WindowsPage
             SelectView(View.Preview);
             Reset.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             if (Draft.Count != 0) throw new InvalidDataException("目标清除失败。");
+            await VerifyProfilesAsync(scratch.FullName, draw);
             await VerifyReviewListsAsync(scratch.FullName, draw);
             ShowEditor(PreferenceGroup.Input);
             Notice("");
@@ -214,12 +222,19 @@ public partial class WindowsPage
             draw("windows-live-sticky-keys", true);
             LocateRule(WindowsCatalog.Rules["B057"]);
             draw("windows-live-cli-preference", true);
+            foreach (var id in new[] { "B053", "B060", "B052", "B096", "B059", "D016", "D154", "B077", "D031" })
+            {
+                LocateRule(WindowsCatalog.Rules[id]);
+                draw("windows-live-" + id, true);
+            }
             LocateRule(WindowsCatalog.Rules["D153"]);
             draw("windows-live-power-evidence", false);
             if (folder != null)
             {
                 await File.WriteAllTextAsync(Path.Combine(folder, "windows-power.json"),
                     System.Text.Json.JsonSerializer.Serialize(_powerSupport));
+                await File.WriteAllTextAsync(Path.Combine(folder, "windows-evidence.json"),
+                    System.Text.Json.JsonSerializer.Serialize(new { Supplement = _supplement, Observations = _observations }));
                 await File.WriteAllTextAsync(Path.Combine(folder, "catalog.json"),
                     System.Text.Json.JsonSerializer.Serialize(Draft.Catalog.Values,
                         new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
@@ -297,7 +312,7 @@ public partial class WindowsPage
         Tap(_filterButton);
         Tap(_filters[SettingFilter.DraftOnly]);
         draw("windows-filter-drafts", true);
-        if (Matches().Length != 19) throw new InvalidDataException("草案数量错误。");
+        if (Matches().Length != 17) throw new InvalidDataException("草案数量错误。");
         Tap(Reset);
         Draft.Clear();
         SelectView(View.Browse, WindowsMenu.ForRule("B135"));
@@ -402,6 +417,24 @@ public partial class WindowsPage
             _search.Clear();
             ReviewList.UpdateLayout();
             if (ReviewScroll!.VerticalOffset < 1) throw new InvalidDataException("退出查找丢失了调整列表位置。");
+            _comparison = WindowsProfile.Capture("全部目标", Draft);
+            SelectView(View.Preview);
+            draw("windows-profile-many", true);
+            VerifyListEnd();
+            double lastOffset = ReviewScroll!.VerticalOffset;
+            Tap(ShowAll);
+            ReviewList.UpdateLayout();
+            Tap(ShowAll);
+            ReviewList.UpdateLayout();
+            if (ReviewScroll!.VerticalOffset != lastOffset)
+                throw new InvalidDataException("差异汇总返回后丢失比较位置。");
+            Tap(ReviewRow(Draft.Count - 1).Children[0]);
+            if (_expanded != tail.Id) throw new InvalidDataException("方案比较复用行定位错误。");
+            Tap(BackToReview);
+            ReviewList.UpdateLayout();
+            if (_view != View.Preview || ReviewScroll!.VerticalOffset < 1)
+                throw new InvalidDataException("返回方案比较丢失位置。");
+            Tap(Reset);
             _archive = Draft.Backup();
             SelectView(View.Restore);
             draw("windows-restore-many", true);
@@ -463,7 +496,7 @@ public partial class WindowsPage
         var scroll = ReviewScroll ?? throw new InvalidDataException("缺少列表视口。");
         var rows = ReviewList.ItemContainerGenerator;
         int count = ReviewList.Items.Count;
-        if (count < 100 || rows.ContainerFromIndex(0) == null ||
+        if (count < 100 || scroll.VerticalOffset != 0 || rows.ContainerFromIndex(0) == null ||
             Enumerable.Range(0, count).Count(i => rows.ContainerFromIndex(i) != null) > 45)
             throw new InvalidDataException($"长列表未按视口生成。{_view} / {count} / {scroll.VerticalOffset}");
         scroll.SetVerticalOffset(count - 1);

@@ -46,6 +46,7 @@ public partial class WindowsPage
     private void BindReviewList()
     {
         bool show = _rowFactories is { Length: > 0 };
+        bool reset = show && (_listOffset ?? 0) == 0 && ReviewScroll?.VerticalOffset > 0;
         ReviewPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         PageScroll.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
         ReviewList.ItemsSource = _rowFactories;
@@ -53,6 +54,9 @@ public partial class WindowsPage
         {
             ReviewList.ApplyTemplate();
             ReviewScroll?.SetVerticalOffset(_listOffset ?? 0);
+            // A replacement with the same number of items can retain the previous
+            // scroll anchor when row heights change. Explicitly reveal row zero.
+            if (reset) ReviewList.ScrollIntoView(_rowFactories![0]);
         }
         _listOffset = null;
     }

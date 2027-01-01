@@ -18,7 +18,8 @@ public sealed record CatalogSelection(string Id, string Scope, RuleState Before,
             // Older v2 backups stored these preferences as draft-only.
             // They remain comparable, but cannot match newly observed evidence.
             (rule.PlanOnly != (Before.Status == RuleStatus.PlanOnly) &&
-                !(Id is "B057" or "B135" && Before.Status == RuleStatus.PlanOnly)) ||
+                !(rule.LegacyDraft && Scope == "Current" && Before.Status == RuleStatus.PlanOnly &&
+                    Target is "开启" or "关闭")) ||
             (Scope == "Default") != (Before.Status == RuleStatus.Template))
             throw new InvalidDataException("扩展规则的编号、范围、原值或目标不匹配。");
     }
@@ -37,7 +38,8 @@ public sealed class CatalogPlan(int build = int.MaxValue)
 
     public void Refresh(IReadOnlyDictionary<string, RuleState> values) => _values = values;
     public RuleState Get(string id, string scope) => _values[WindowsCatalog.Key(id, scope)];
-    public string? Target(string id, string scope) => _targets.GetValueOrDefault(WindowsCatalog.Key(id, scope))?.Target;
+    public CatalogSelection? Selection(string id, string scope) => _targets.GetValueOrDefault(WindowsCatalog.Key(id, scope));
+    public string? Target(string id, string scope) => Selection(id, scope)?.Target;
     public bool Conflict(string id, string scope) =>
         _targets.TryGetValue(WindowsCatalog.Key(id, scope), out var item) && Conflict(item);
     public bool Conflict(CatalogSelection item) => item.Before != Get(item.Id, item.Scope);

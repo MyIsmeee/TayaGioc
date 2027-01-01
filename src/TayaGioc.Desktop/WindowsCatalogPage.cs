@@ -64,11 +64,18 @@ public partial class WindowsPage
             {
                 if (!rule.Scopes.Contains(scope)) return Text("—", "Quiet");
                 var state = StateFor(rule, scope);
-                return Text(state, state switch
+                var cell = Text(state, state switch
                 {
                     "待核对" or "条件不符" or "混合状态" => "Thermal",
                     "未配置" or "仅模板" or "仅说明" or "未接入" or "离线" or "未安装" => "Quiet", _ => "Cyan"
                 }, 13);
+                cell.ToolTipOpening += (_, _) => cell.ToolTip = new TextBlock
+                {
+                    Text = CatalogDetails.Inspect(rule, scope, Draft, _observations).Tooltip,
+                    MaxWidth = 510, TextWrapping = TextWrapping.Wrap
+                };
+                cell.ToolTip = state;
+                return cell;
             }
             Line(false, title, State, choices.Length == 0 || expanded ? GoalButton(rule) : QuickEditor(rule, choices));
             if (expanded) Rows.Children.Add(RuleDetails(rule));
@@ -163,7 +170,7 @@ public partial class WindowsPage
             Margin = new Thickness(0, 0, 0, 6) };
         box.SetResourceReference(BackgroundProperty, "InputSurface");
         var kind = rule.Id == "B135" ? "会话查询" : rule.Restricted ? "只读说明" : rule.TaskGroup ? "计划任务" :
-            rule.TopicOnly ? "核对清单" : rule.PlanOnly || rule.Unverified ? "离线草案" : "配置核对";
+            rule.TopicOnly ? "核对清单" : rule.Unverified ? "目标待核实" : rule.PlanOnly ? "离线草案" : "配置核对";
         panel.Children.Add(Text($"{rule.Id}    ·    {kind}", "Blue", 12));
         void Info(string message, string role = "Quiet")
         {
@@ -174,13 +181,18 @@ public partial class WindowsPage
             panel.Children.Add(text);
         }
         if (rule.Note != null) Info(rule.Note, "Ink");
+        if (_live && _supplement != null)
+            foreach (var line in _supplement.Describe(rule.Id)) Info(line, "Blue");
+        if (_live && _observations != null)
+            foreach (var line in _observations.Describe(rule)) Info(line);
         if (rule.Id is "D153" or "D154" && _powerSupport is { } support)
         {
             if (support.Error != null) Info(support.Error, "Thermal");
             else
             {
                 Info($"{(_live ? "系统报告" : "模拟能力")}    S4 休眠支持  {(support.SupportsS4 == true ? "是" : "否")}    ·    休眠文件  {(support.FilePresent == true ? "存在" : "未发现")}    ·    GetPwrCapabilities", "Blue");
-                Info("系统能力和文件存在性无法确认文件类型、快速启动开关或上次启动方式。");
+                if (support.SupportsS4 == false || support.FilePresent == false)
+                    Info("本次报告未满足休眠条件。开启目标仅供预览。", "Thermal");
             }
         }
         if (rule.Restricted) Info("此项仅供核对，不提供更改目标。", "Thermal");
@@ -189,12 +201,15 @@ public partial class WindowsPage
             if (rule.TaskGroup)
             {
                 Info("按任务的启用标志汇总。只要有成员不可读，整组就标为待核对。");
-                Info("任务    " + string.Join("、", rule.TaskNames));
+                if (!_live || _observations == null) Info("任务    " + string.Join("、", rule.TaskNames));
             }
             else if (rule.Id == "B135") Info("核对字段    SPI_GETSTICKYKEYS · SKF_STICKYKEYSON");
             else if (rule.TopicOnly) Info("当前只收录优化主题。加入核对会保存关注项，不代表已读取设置或支持执行。");
-            else if (rule.Unverified) Info("待核对字段    " + string.Join("、", rule.Fields), "Thermal");
-            else if (rule.PlanOnly) Info("仅记录离线目标，没有可靠的本机读数，不能作为恢复原值。", "Thermal");
+            else if (rule.Unverified)
+            {
+                if (!_live || _supplement == null) Info("待核对字段    " + string.Join("、", rule.Fields), "Thermal");
+            }
+            else if (rule.PlanOnly) Info("当前用户目标仅作预览，不能作为恢复原值。", "Thermal");
             else
             {
                 Info("读数仅表示配置条件匹配，不保证当前系统实际生效。未配置不等于关闭。");

@@ -20,3 +20,6 @@ artifacts/
 /TayaGioc-timings-*.txt
 *.co.json
 *.winplan.json
+*.winprofile.json
+*.winfields.json
+*.windiff.json

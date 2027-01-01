@@ -10,8 +10,6 @@ namespace TayaGioc.Windows;
 
 public static class WindowsPreferenceReader
 {
-    private const string Advanced = @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
-
     public static PreferenceSnapshot Capture(CancellationToken token)
     {
         using var process = Process.GetCurrentProcess();
@@ -99,17 +97,10 @@ public static class WindowsPreferenceReader
 
     private static StoredField Profile(PreferenceRule rule, string field)
     {
-        string path = rule.Group == PreferenceGroup.Explorer ? Advanced : rule.Id switch
-        {
-            "INPUT-01" or "INPUT-02" => @"Control Panel\Mouse",
-            "INPUT-03" or "INPUT-04" => @"Control Panel\Keyboard",
-            "UI-02" => @"Control Panel\Desktop",
-            _ => throw new InvalidOperationException()
-        };
         StoredField unavailable = new(field, StoredState.Unavailable, null);
         try
         {
-            using var key = Registry.CurrentUser.OpenSubKey(path, writable: false);
+            using var key = Registry.CurrentUser.OpenSubKey(rule.ProfileKey, writable: false);
             if (key == null) return unavailable;
             byte[] bytes = new byte[64];
             uint size = (uint)bytes.Length;
@@ -130,7 +121,7 @@ public static class WindowsPreferenceReader
         catch (Exception ex) when (ex is not OutOfMemoryException) { return unavailable; }
     }
 
-    private static Guid Active()
+    internal static Guid Active()
     {
         uint error = PowerGetActiveScheme(0, out var buffer);
         if (error != 0 || buffer == 0) throw new InvalidDataException($"活动电源计划读取失败（{error}）。");

@@ -22,6 +22,11 @@ public partial class App : Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if (e.Args is ["--windows-fields" or "--windows-diff", ..])
+        {
+            Shutdown(await FieldCommands.RunAsync(e.Args));
+            return;
+        }
         if (e.Args is ["--cpu-worker"])
         {
             Shutdown(SensorWorker.Run());

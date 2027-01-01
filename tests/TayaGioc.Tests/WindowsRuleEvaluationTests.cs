@@ -25,7 +25,7 @@ internal static class WindowsRuleEvaluationTests
 
         static RuleState Evaluate(string key, Func<XElement, bool?> fields) =>
             WindowsCatalog.Evaluate(e => e.Name == "OSVersion" ? true : fields(e), build: 26100)[key];
-        check(rules.Values.Count(r => r.SupportsMixed) == 9, "Explicit mixed-state definitions");
+        check(rules.Values.Count(r => r.SupportsMixed) == 19, "Explicit mixed-state definitions");
         foreach (var rule in rules.Values.Where(r => r.SupportsMixed))
         {
             string scope = rule.Scopes[0], key = WindowsCatalog.Key(rule.Id, scope);
@@ -39,6 +39,7 @@ internal static class WindowsRuleEvaluationTests
                 Test(false, true) == new RuleState(RuleStatus.Mixed), $"{key} mixed in either order");
             check(Test(false, null).Status == RuleStatus.Unknown && Test(null, true).Status == RuleStatus.Unknown,
                 $"{key} incomplete evidence cannot prove an opposite state");
+            check(Test(null, null).Status == RuleStatus.Unknown, $"{key} inaccessible members stay unknown");
         }
         var folders = Evaluate("D046/System", e => (string?)e.Attribute("Value") != "ThisPCPolicy" ||
             !e.Attribute("Key")!.Value.Contains("31C0DD25", StringComparison.OrdinalIgnoreCase));

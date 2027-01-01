@@ -27,7 +27,12 @@ public partial class WindowsPage
     {
         CompactNav.Visibility = visible ? Visibility.Collapsed : Visibility.Visible;
         if (visible) AreaPicker.Visibility = Visibility.Collapsed;
+        UpdateSectionTitle();
     }
+
+    private void UpdateSectionTitle() =>
+        SectionName.Visibility = CompactNav.Visibility == Visibility.Visible && _view is View.Preview or View.Restore
+            ? Visibility.Collapsed : Visibility.Visible;
 
     private void BuildNavigation()
     {
@@ -130,6 +135,7 @@ public partial class WindowsPage
 
     private void UpdateNavigation()
     {
+        UpdateSectionTitle();
         foreach (var (rail, compact, active) in _links)
         {
             bool selected = active();

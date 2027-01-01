@@ -26,6 +26,8 @@ public partial class WindowsPage : UserControl
         InitializeComponent();
         _live = live;
         BuildNavigation();
+        ProfileName.MaxLength = WindowsProfile.NameLimit;
+        ProfileName.TextChanged += (_, _) => { if (_draft != null) UpdateSummary(); };
         Refresh.Visibility = live ? Visibility.Visible : Visibility.Collapsed;
         if (live) Ready = ReadAsync();
         else
@@ -124,12 +126,18 @@ public partial class WindowsPage : UserControl
         _titles.Clear();
         ListPanel.Visibility = _draft == null ? Visibility.Collapsed : Visibility.Visible;
         Details.Visibility = Visibility.Collapsed;
+        ProfileBar.Visibility = _view == View.Preview ? Visibility.Visible : Visibility.Collapsed;
+        AdoptProfile.Visibility = MergeProfile.Visibility = Visibility.Collapsed;
+        ReviewTitle.TextWrapping = TextWrapping.Wrap;
+        ReviewTitle.TextTrimming = TextTrimming.None;
+        ReviewTitle.ToolTip = null;
         Difference.Visibility = ShowAll.Visibility = Visibility.Collapsed;
         ReviewHeader.Visibility = _view is View.Preview or View.Restore or View.Search ? Visibility.Visible : Visibility.Collapsed;
         if (_draft != null)
         {
             if (_view == View.Search) RenderMatches();
             else if (_view == View.Restore) RenderRecovery();
+            else if (_view == View.Preview && _comparison != null) RenderComparison(_comparison);
             else if (_view == View.Preview) RenderPreview();
             else if (_page.Editor == PreferenceGroup.Power) RenderPower();
             else if (_page.Editor != null) RenderRules();
@@ -156,7 +164,13 @@ public partial class WindowsPage : UserControl
             Origin.Text = "尚无本次会话的设置读数。";
             return;
         }
-        if (_savedNotice && (Draft.Dirty || Draft.HasConflict || _invalid)) Notice("");
+        bool modified = ProfileModified;
+        bool validName = !string.IsNullOrWhiteSpace(ProfileName.Text);
+        SaveProfileAs.IsEnabled = SaveProfile.IsEnabled = Save.IsEnabled && validName;
+        CopyProfile.IsEnabled = SaveProfile.IsEnabled;
+        ProfileName.ToolTip = $"{ProfileName.Text}    ·    {(_profilePath ?? "仅本次会话")}";
+        if (_savedNotice && (Draft.Dirty || Draft.HasConflict || _invalid) ||
+            _profileNotice && (modified || Draft.HasConflict || _invalid)) Notice("");
         string? warning = Draft.DependencyConflict;
         if (warning == null && Draft.HasConflict) warning = "原值或计划已变化，请在「我的调整」移除冲突项再保存。";
         if (_view == View.Restore && _archive?.DependencyConflict is { } conflict)
@@ -178,7 +192,7 @@ public partial class WindowsPage : UserControl
             _ => _page.Path
         };
         Summary.Text = _stale ? "上次读数 · 请重读后再保存" : _invalid ? "请修正鼠标参数或点「保持」" :
-            $"已选  {Draft.Count} 项" + (Draft.HasConflict ? "    ·    存在冲突" : Draft.Dirty ? "    ·    未保存" : "");
+            $"已选  {Draft.Count} 项" + (Draft.HasConflict ? "    ·    存在冲突" : modified ? "    ·    未保存" : "");
         Summary.SetResourceReference(TextBlock.ForegroundProperty, Draft.HasConflict || _invalid || _stale ? "Thermal" : "Ink");
         UpdateNavigation();
         RefreshFilters();

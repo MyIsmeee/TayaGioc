@@ -96,6 +96,14 @@ public sealed record PreferenceRule(string Id, PreferenceGroup Group, string Nam
     }
 
     public string Scope => Group == PreferenceGroup.Power ? "本机已有计划" : "当前用户";
+    public string ProfileKey => Group == PreferenceGroup.Explorer
+        ? @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" : Id switch
+        {
+            "INPUT-01" or "INPUT-02" => @"Control Panel\Mouse",
+            "INPUT-03" or "INPUT-04" => @"Control Panel\Keyboard",
+            "UI-02" => @"Control Panel\Desktop",
+            _ => throw new InvalidOperationException("此项没有用户配置字段。")
+        };
     public string Recovery => Kind switch
     {
         PreferenceKind.Scheme => "按原 GUID 查找已有计划。原计划消失时停止，不按名称猜测。",

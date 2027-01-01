@@ -176,12 +176,12 @@
       </when>
       <Current>
         <test yes="开启" no="关闭">
-          <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\DWM" Value="AccentColorInactive" />
+          <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\DWM" Value="AccentColorInactive" Type="REG_DWORD" />
         </test>
       </Current>
     </rule>
     <rule id="D016" title="桌面壁纸质量" scope="Current Default" mode="unverified" fields="JPEGImportQuality" choices="低|默认|高"
-          note="壁纸质量的档位编码尚未核实，不推断当前画质。仅记录预览目标。">
+          note="当前用户的 JPEG 导入参数不能说明已缓存壁纸的画质。旧档位编码待核对，仅记录预览目标。">
       <when>
         <OSVersion Compare="&gt;=">6.0</OSVersion>
       </when>
@@ -233,12 +233,7 @@
       </when>
       <Current>
         <test yes="关闭" no="开启">
-          <Or>
-            <Not>
-              <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager" Value="PreInstalledAppsEnabled" />
-            </Not>
-            <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager" Value="PreInstalledAppsEnabled" Type="REG_DWORD" Data="0" />
-          </Or>
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager" Value="PreInstalledAppsEnabled" Type="REG_DWORD" Data="0" />
         </test>
       </Current>
     </rule>
@@ -248,12 +243,7 @@
       </when>
       <Current>
         <test yes="关闭" no="开启">
-          <Or>
-            <Not>
-              <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager" Value="RotatingLockScreenEnable" />
-            </Not>
-            <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager" Value="RotatingLockScreenEnable" Type="REG_DWORD" Data="0" />
-          </Or>
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager" Value="RotatingLockScreenEnable" Type="REG_DWORD" Data="0" />
         </test>
       </Current>
     </rule>
@@ -263,12 +253,7 @@
       </when>
       <Current>
         <test yes="关闭" no="开启">
-          <Or>
-            <Not>
-              <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager" Value="SoftLandingEnabled" />
-            </Not>
-            <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager" Value="SoftLandingEnabled" Type="REG_DWORD" Data="0" />
-          </Or>
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager" Value="SoftLandingEnabled" Type="REG_DWORD" Data="0" />
         </test>
       </Current>
     </rule>
@@ -286,12 +271,7 @@
       </when>
       <Current>
         <test yes="关闭" no="开启">
-          <Or>
-            <Not>
-              <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager" Value="SilentInstalledAppsEnabled" />
-            </Not>
-            <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager" Value="SilentInstalledAppsEnabled" Type="REG_DWORD" Data="0" />
-          </Or>
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager" Value="SilentInstalledAppsEnabled" Type="REG_DWORD" Data="0" />
         </test>
       </Current>
     </rule>
@@ -332,11 +312,9 @@
         <OSVersion Compare="&gt;=">6.2</OSVersion>
       </when>
       <System>
-        <test yes="开启" no="关闭">
-          <Or>
-            <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon" Value="EnableFirstLogonAnimation" Type="REG_DWORD" Data="1" />
-            <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System" Value="EnableFirstLogonAnimation" Type="REG_DWORD" Data="1" />
-          </Or>
+        <test consensus="true" yes="开启" no="关闭">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon" Value="EnableFirstLogonAnimation" Type="REG_DWORD" Data="1" />
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System" Value="EnableFirstLogonAnimation" Type="REG_DWORD" Data="1" />
         </test>
       </System>
     </rule>
@@ -367,7 +345,7 @@
       <when />
       <System>
         <test yes="隐藏" no="显示">
-          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Shell Icons" Value="29" />
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Shell Icons" Value="29" Type="REG_EXPAND_SZ" Data="%systemroot%\Blank.ico" />
         </test>
       </System>
     </rule>
@@ -378,7 +356,7 @@
       </when>
       <System>
         <test yes="隐藏" no="显示">
-          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Shell Icons" Value="179" />
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Shell Icons" Value="179" Type="REG_EXPAND_SZ" Data="%systemroot%\Blank.ico" />
         </test>
       </System>
     </rule>
@@ -387,11 +365,9 @@
         <OSVersion Compare="&gt;=">10.0.15063.0</OSVersion>
       </when>
       <System>
-        <test yes="显示" no="隐藏">
-          <And>
-            <RegExist Key="HKEY_CLASSES_ROOT\Directory\Background\shell\cmd" Value="ShowBasedOnVelocityId" Type="REG_DWORD" />
-            <RegExist Key="HKEY_CLASSES_ROOT\Directory\shell\cmd" Value="ShowBasedOnVelocityId" Type="REG_DWORD" />
-          </And>
+        <test consensus="true" yes="显示" no="隐藏">
+          <RegExist Key="HKEY_CLASSES_ROOT\Directory\Background\shell\cmd" Value="ShowBasedOnVelocityId" Type="REG_DWORD" />
+          <RegExist Key="HKEY_CLASSES_ROOT\Directory\shell\cmd" Value="ShowBasedOnVelocityId" Type="REG_DWORD" />
         </test>
       </System>
     </rule>
@@ -501,12 +477,7 @@
       </when>
       <Current>
         <test yes="折叠" no="展开">
-          <Or>
-            <Not>
-              <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Ribbon" Value="MinimizedStateTabletModeOff" />
-            </Not>
-            <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Ribbon" Value="MinimizedStateTabletModeOff" Type="REG_DWORD" Data="1" />
-          </Or>
+          <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Ribbon" Value="MinimizedStateTabletModeOff" Type="REG_DWORD" Data="1" />
         </test>
       </Current>
     </rule>
@@ -726,9 +697,7 @@
       </Current>
       <System>
         <case label="显示">
-          <Not>
-            <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel" Value="{20D04FE0-3AEA-1069-A2D8-08002B30309D}" Type="REG_DWORD" Data="1" />
-          </Not>
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel" Value="{20D04FE0-3AEA-1069-A2D8-08002B30309D}" Type="REG_DWORD" Data="0" />
         </case>
         <case label="隐藏">
           <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel" Value="{20D04FE0-3AEA-1069-A2D8-08002B30309D}" Type="REG_DWORD" Data="1" />
@@ -752,9 +721,7 @@
       </Current>
       <System>
         <case label="显示">
-          <Not>
-            <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel" Value="{645FF040-5081-101B-9F08-00AA002F954E}" Type="REG_DWORD" Data="1" />
-          </Not>
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel" Value="{645FF040-5081-101B-9F08-00AA002F954E}" Type="REG_DWORD" Data="0" />
         </case>
         <case label="隐藏">
           <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel" Value="{645FF040-5081-101B-9F08-00AA002F954E}" Type="REG_DWORD" Data="1" />
@@ -778,9 +745,7 @@
       </Current>
       <System>
         <case label="显示">
-          <Not>
-            <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel" Value="{5399E694-6CE5-4D6C-8FCE-1D8870FDCBA0}" Type="REG_DWORD" Data="1" />
-          </Not>
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel" Value="{5399E694-6CE5-4D6C-8FCE-1D8870FDCBA0}" Type="REG_DWORD" Data="0" />
         </case>
         <case label="隐藏">
           <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel" Value="{5399E694-6CE5-4D6C-8FCE-1D8870FDCBA0}" Type="REG_DWORD" Data="1" />
@@ -804,9 +769,7 @@
       </Current>
       <System>
         <case label="显示">
-          <Not>
-            <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel" Value="{59031a47-3f72-44a7-89c5-5595fe6b30ee}" Type="REG_DWORD" Data="1" />
-          </Not>
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel" Value="{59031a47-3f72-44a7-89c5-5595fe6b30ee}" Type="REG_DWORD" Data="0" />
         </case>
         <case label="隐藏">
           <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel" Value="{59031a47-3f72-44a7-89c5-5595fe6b30ee}" Type="REG_DWORD" Data="1" />
@@ -830,9 +793,7 @@
       </Current>
       <System>
         <case label="显示">
-          <Not>
-            <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel" Value="{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}" Type="REG_DWORD" Data="1" />
-          </Not>
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel" Value="{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}" Type="REG_DWORD" Data="0" />
         </case>
         <case label="隐藏">
           <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel" Value="{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}" Type="REG_DWORD" Data="1" />
@@ -856,9 +817,7 @@
       </Current>
       <System>
         <case label="显示">
-          <Not>
-            <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel" Value="{031E4825-7B94-4dc3-B131-E946B44C8DD5}" Type="REG_DWORD" Data="1" />
-          </Not>
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel" Value="{031E4825-7B94-4dc3-B131-E946B44C8DD5}" Type="REG_DWORD" Data="0" />
         </case>
         <case label="隐藏">
           <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel" Value="{031E4825-7B94-4dc3-B131-E946B44C8DD5}" Type="REG_DWORD" Data="1" />
@@ -872,11 +831,9 @@
         <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{031E4825-7B94-4dc3-B131-E946B44C8DD5}\ShellFolder" Value="Attributes" Type="REG_DWORD" />
       </when>
       <System>
-        <test yes="隐藏" no="显示">
-          <And>
-            <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{031E4825-7B94-4dc3-B131-E946B44C8DD5}\ShellFolder" Value="Attributes" Type="REG_DWORD" Compare="&amp;" Data="100000" />
-            <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{031E4825-7B94-4dc3-B131-E946B44C8DD5}\ShellFolder" Value="Attributes" Type="REG_DWORD" Compare="&amp;" Data="100000" Wow64="True" />
-          </And>
+        <test consensus="true" yes="隐藏" no="显示">
+          <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{031E4825-7B94-4dc3-B131-E946B44C8DD5}\ShellFolder" Value="Attributes" Type="REG_DWORD" Compare="&amp;" Data="100000" />
+          <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{031E4825-7B94-4dc3-B131-E946B44C8DD5}\ShellFolder" Value="Attributes" Type="REG_DWORD" Compare="&amp;" Data="100000" Wow64="True" />
         </test>
       </System>
     </rule>
@@ -885,11 +842,9 @@
         <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{323CA680-C24D-4099-B94D-446DD2D7249E}\ShellFolder" Value="Attributes" Type="REG_DWORD" />
       </when>
       <System>
-        <test yes="隐藏" no="显示">
-          <And>
-            <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{323CA680-C24D-4099-B94D-446DD2D7249E}\ShellFolder" Value="Attributes" Type="REG_DWORD" Compare="&amp;" Data="400000" />
-            <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{323CA680-C24D-4099-B94D-446DD2D7249E}\ShellFolder" Value="Attributes" Type="REG_DWORD" Compare="&amp;" Data="400000" Wow64="True" />
-          </And>
+        <test consensus="true" yes="隐藏" no="显示">
+          <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{323CA680-C24D-4099-B94D-446DD2D7249E}\ShellFolder" Value="Attributes" Type="REG_DWORD" Compare="&amp;" Data="400000" />
+          <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{323CA680-C24D-4099-B94D-446DD2D7249E}\ShellFolder" Value="Attributes" Type="REG_DWORD" Compare="&amp;" Data="400000" Wow64="True" />
         </test>
       </System>
     </rule>
@@ -899,11 +854,9 @@
         <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{B4FB3F98-C1EA-428d-A78A-D1F5659CBA93}\ShellFolder" Value="Attributes" Type="REG_DWORD" />
       </when>
       <System>
-        <test yes="隐藏" no="显示">
-          <And>
-            <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{B4FB3F98-C1EA-428d-A78A-D1F5659CBA93}\ShellFolder" Value="Attributes" Type="REG_DWORD" Compare="&amp;" Data="100000" />
-            <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{B4FB3F98-C1EA-428d-A78A-D1F5659CBA93}\ShellFolder" Value="Attributes" Type="REG_DWORD" Compare="&amp;" Data="100000" Wow64="True" />
-          </And>
+        <test consensus="true" yes="隐藏" no="显示">
+          <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{B4FB3F98-C1EA-428d-A78A-D1F5659CBA93}\ShellFolder" Value="Attributes" Type="REG_DWORD" Compare="&amp;" Data="100000" />
+          <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{B4FB3F98-C1EA-428d-A78A-D1F5659CBA93}\ShellFolder" Value="Attributes" Type="REG_DWORD" Compare="&amp;" Data="100000" Wow64="True" />
         </test>
       </System>
     </rule>
@@ -912,11 +865,9 @@
         <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}\ShellFolder" Value="Attributes" Type="REG_DWORD" />
       </when>
       <System>
-        <test yes="隐藏" no="显示">
-          <And>
-            <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}\ShellFolder" Value="Attributes" Type="REG_DWORD" Compare="&amp;" Data="100000" />
-            <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}\ShellFolder" Value="Attributes" Type="REG_DWORD" Compare="&amp;" Data="100000" Wow64="True" />
-          </And>
+        <test consensus="true" yes="隐藏" no="显示">
+          <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}\ShellFolder" Value="Attributes" Type="REG_DWORD" Compare="&amp;" Data="100000" />
+          <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}\ShellFolder" Value="Attributes" Type="REG_DWORD" Compare="&amp;" Data="100000" Wow64="True" />
         </test>
       </System>
     </rule>
@@ -925,11 +876,9 @@
         <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{F5FB2C77-0E2F-4A16-A381-3E560C68BC83}\ShellFolder" Value="Attributes" Type="REG_DWORD" />
       </when>
       <System>
-        <test yes="隐藏" no="显示">
-          <And>
-            <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{F5FB2C77-0E2F-4A16-A381-3E560C68BC83}\ShellFolder" Value="Attributes" Type="REG_DWORD" Compare="&amp;" Data="100000" />
-            <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{F5FB2C77-0E2F-4A16-A381-3E560C68BC83}\ShellFolder" Value="Attributes" Type="REG_DWORD" Compare="&amp;" Data="100000" Wow64="True" />
-          </And>
+        <test consensus="true" yes="隐藏" no="显示">
+          <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{F5FB2C77-0E2F-4A16-A381-3E560C68BC83}\ShellFolder" Value="Attributes" Type="REG_DWORD" Compare="&amp;" Data="100000" />
+          <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{F5FB2C77-0E2F-4A16-A381-3E560C68BC83}\ShellFolder" Value="Attributes" Type="REG_DWORD" Compare="&amp;" Data="100000" Wow64="True" />
         </test>
       </System>
     </rule>
@@ -938,11 +887,9 @@
         <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}\ShellFolder" Value="Attributes" Type="REG_DWORD" />
       </when>
       <System>
-        <test yes="隐藏" no="显示">
-          <And>
-            <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}\ShellFolder" Value="Attributes" Type="REG_DWORD" Compare="&amp;" Data="100000" />
-            <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}\ShellFolder" Value="Attributes" Type="REG_DWORD" Compare="&amp;" Data="100000" Wow64="True" />
-          </And>
+        <test consensus="true" yes="隐藏" no="显示">
+          <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}\ShellFolder" Value="Attributes" Type="REG_DWORD" Compare="&amp;" Data="100000" />
+          <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}\ShellFolder" Value="Attributes" Type="REG_DWORD" Compare="&amp;" Data="100000" Wow64="True" />
         </test>
       </System>
     </rule>
@@ -951,11 +898,9 @@
         <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{679f85cb-0220-4080-b29b-5540cc05aab6}\ShellFolder" Value="Attributes" Type="REG_DWORD" />
       </when>
       <System>
-        <test yes="隐藏" no="显示">
-          <And>
-            <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{679f85cb-0220-4080-b29b-5540cc05aab6}\ShellFolder" Value="Attributes" Type="REG_DWORD" Compare="&amp;" Data="400000" />
-            <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{679f85cb-0220-4080-b29b-5540cc05aab6}\ShellFolder" Value="Attributes" Type="REG_DWORD" Compare="&amp;" Data="400000" Wow64="True" />
-          </And>
+        <test consensus="true" yes="隐藏" no="显示">
+          <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{679f85cb-0220-4080-b29b-5540cc05aab6}\ShellFolder" Value="Attributes" Type="REG_DWORD" Compare="&amp;" Data="400000" />
+          <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{679f85cb-0220-4080-b29b-5540cc05aab6}\ShellFolder" Value="Attributes" Type="REG_DWORD" Compare="&amp;" Data="400000" Wow64="True" />
         </test>
       </System>
     </rule>
@@ -1817,27 +1762,23 @@
     </rule>
   </section>
   <section id="D20" name="照片查看器" about="涉及图像关联，实际默认应用仍需单独确认。">
-    <rule id="D149" title="经典照片查看器关联" scope="System">
+    <rule id="D149" title="经典照片查看器关联" note="仅检查文件类型注册，不判断用户实际选择的默认程序。" scope="System">
       <when>
-        <And>
-          <OSVersion Compare="&gt;=">10.0</OSVersion>
-          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Classes\PhotoViewer.FileAssoc.Tiff" />
-        </And>
+        <OSVersion Compare="&gt;=">10.0</OSVersion>
+        <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Classes\PhotoViewer.FileAssoc.Tiff" />
       </when>
       <System>
-        <test yes="开启" no="关闭">
-          <And>
-            <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows Photo Viewer\Capabilities\FileAssociations" Value=".jpg" Type="REG_SZ" Data="PhotoViewer.FileAssoc.Tiff" />
-            <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows Photo Viewer\Capabilities\FileAssociations" Value=".png" Type="REG_SZ" Data="PhotoViewer.FileAssoc.Tiff" />
-            <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows Photo Viewer\Capabilities\FileAssociations" Value=".jpeg" Type="REG_SZ" Data="PhotoViewer.FileAssoc.Tiff" />
-            <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows Photo Viewer\Capabilities\FileAssociations" Value=".bmp" Type="REG_SZ" Data="PhotoViewer.FileAssoc.Tiff" />
-            <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows Photo Viewer\Capabilities\FileAssociations" Value=".jpe" Type="REG_SZ" Data="PhotoViewer.FileAssoc.Tiff" />
-            <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows Photo Viewer\Capabilities\FileAssociations" Value=".jfif" Type="REG_SZ" Data="PhotoViewer.FileAssoc.Tiff" />
-            <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows Photo Viewer\Capabilities\FileAssociations" Value=".dib" Type="REG_SZ" Data="PhotoViewer.FileAssoc.Tiff" />
-            <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows Photo Viewer\Capabilities\FileAssociations" Value=".ico" Type="REG_SZ" Data="PhotoViewer.FileAssoc.Tiff" />
-            <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows Photo Viewer\Capabilities\FileAssociations" Value=".gif" Type="REG_SZ" Data="PhotoViewer.FileAssoc.Tiff" />
-            <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows Photo Viewer\Capabilities\FileAssociations" Value=".tga" Type="REG_SZ" Data="PhotoViewer.FileAssoc.Tiff" />
-          </And>
+        <test consensus="true" yes="开启" no="关闭">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows Photo Viewer\Capabilities\FileAssociations" Value=".jpg" Type="REG_SZ" Data="PhotoViewer.FileAssoc.Tiff" />
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows Photo Viewer\Capabilities\FileAssociations" Value=".png" Type="REG_SZ" Data="PhotoViewer.FileAssoc.Tiff" />
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows Photo Viewer\Capabilities\FileAssociations" Value=".jpeg" Type="REG_SZ" Data="PhotoViewer.FileAssoc.Tiff" />
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows Photo Viewer\Capabilities\FileAssociations" Value=".bmp" Type="REG_SZ" Data="PhotoViewer.FileAssoc.Tiff" />
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows Photo Viewer\Capabilities\FileAssociations" Value=".jpe" Type="REG_SZ" Data="PhotoViewer.FileAssoc.Tiff" />
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows Photo Viewer\Capabilities\FileAssociations" Value=".jfif" Type="REG_SZ" Data="PhotoViewer.FileAssoc.Tiff" />
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows Photo Viewer\Capabilities\FileAssociations" Value=".dib" Type="REG_SZ" Data="PhotoViewer.FileAssoc.Tiff" />
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows Photo Viewer\Capabilities\FileAssociations" Value=".ico" Type="REG_SZ" Data="PhotoViewer.FileAssoc.Tiff" />
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows Photo Viewer\Capabilities\FileAssociations" Value=".gif" Type="REG_SZ" Data="PhotoViewer.FileAssoc.Tiff" />
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows Photo Viewer\Capabilities\FileAssociations" Value=".tga" Type="REG_SZ" Data="PhotoViewer.FileAssoc.Tiff" />
         </test>
       </System>
     </rule>
@@ -1854,13 +1795,13 @@
       </System>
     </rule>
     <rule id="D153" title="快速启动" scope="System" mode="unverified" fields="HibernateEnabled HiberbootEnabled" choices="关闭|开启"
-          note="快速启动依赖休眠文件。尚未核对映像条件及文件类型，不能判定当前状态，仅记录预览目标。">
+          note="快速启动需要休眠文件。系统策略与本机偏好分开核对，均不能证明上次启动方式。">
       <when>
         <OSVersion Compare="&gt;=">6.2</OSVersion>
       </when>
     </rule>
     <rule id="D154" title="休眠" scope="System" mode="unverified" fields="HibernateEnabled" choices="关闭|开启"
-          note="尚未核对映像条件及休眠文件类型，不能判定当前状态，仅记录预览目标。" />
+          note="精简休眠文件仅供快速启动使用。单个配置值无法确认文件类型或用户可用的休眠功能。" />
     <rule id="D155" title="组件维护日志" mode="review" scope="System" />
     <rule id="D156" title="更新解包日志" mode="review" scope="System" />
     <rule id="D157" title="系统事件记录" mode="review" scope="Current Default System" note="系统事件是诊断和审计依据，仅供识别。" />
@@ -2065,7 +2006,7 @@
       </Current>
     </rule>
     <rule id="B095" title="Microsoft 账户同步" topic="customization/microsoft-account-sync" scope="Current" mode="draft" choices="开启|关闭" note="同步范围由账户和设备共同决定。" />
-    <rule id="B096" title="问题步骤记录" topic="customization/steps-recorder" scope="Current" mode="draft" choices="开启|关闭" note="问题步骤记录器属于旧版可选功能。" />
+    <rule id="B096" title="问题步骤记录" topic="customization/steps-recorder" scope="Current" mode="draft" choices="开启|关闭" note="问题步骤记录器已弃用。系统策略不能证明组件仍已安装或正在记录。" />
     <rule id="B097" title="网站语言偏好" topic="customization/website-language-list" scope="Current" note="网站提供的默认语言可能受浏览器偏好影响。">
       <Current>
         <case label="开启">
@@ -2266,7 +2207,7 @@
         </case>
       </Current>
     </rule>
-    <rule id="B135" title="粘滞键" topic="customization/sticky-keys" scope="Current" note="只核对当前会话的粘滞键开关。按五次 Shift 的快捷键是另一项偏好，后台会话无法代表使用中的桌面。">
+    <rule id="B135" title="粘滞键" topic="customization/sticky-keys" scope="Current" legacyDraft="true" note="只核对当前会话的粘滞键开关。按五次 Shift 的快捷键是另一项偏好，后台会话无法代表使用中的桌面。">
       <Current>
         <test yes="开启" no="关闭">
           <StickyKeys />
@@ -2308,8 +2249,20 @@
   </section>
   <section id="B07" name="隐私" about="影响数据共享及个性化功能，需要区分用户偏好和组织策略。">
     <rule id="B051" title="隐私设置说明" topic="privacy" scope="Current" mode="intro" />
-    <rule id="B052" title="系统定位提供程序" topic="privacy/windows-location-provider" scope="Current" mode="draft" choices="开启|关闭" note="定位功能还取决于设备和具体应用的授权。" />
-    <rule id="B053" title="设备传感器" topic="privacy/sensors" scope="Current" mode="draft" choices="开启|关闭" note="可能涉及运动、方向等多种传感器，设备支持情况不同。" />
+    <rule id="B052" title="系统定位提供程序" topic="privacy/windows-location-provider" scope="Current" mode="draft" choices="开启|关闭" note="系统策略只说明定位提供程序限制，不能证明组件可用或当前应用已获定位授权。" />
+    <rule id="B053" title="设备传感器访问策略" topic="privacy/sensors" scope="Current System" legacyDraft="true"
+          note="分别核对用户与系统策略。开启表示该范围未禁止访问，关闭表示策略禁止。无法据此确认硬件存在、应用授权或实际访问。">
+      <Current>
+        <test yes="关闭" no="开启">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Policies\Microsoft\Windows\LocationAndSensors" Value="DisableSensors" Type="REG_DWORD" Data="1" />
+        </test>
+      </Current>
+      <System>
+        <test yes="关闭" no="开启">
+          <RegExist Key="HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows\LocationAndSensors" Value="DisableSensors" Type="REG_DWORD" Data="1" />
+        </test>
+      </System>
+    </rule>
     <rule id="B054" title="个性化广告" topic="privacy/targeted-ads" scope="Current" note="广告标识只影响个性化，不代表应用中没有广告。">
       <Current>
         <case label="关闭">
@@ -2322,7 +2275,7 @@
     </rule>
     <rule id="B055" title="云端设置同步" topic="privacy/cloud-sync" scope="Current" mode="draft" choices="开启|关闭" note="账户同步项目需要按设备和账户核对。" />
     <rule id="B056" title="隐私授权体验" topic="privacy/windows-privacy-consent" scope="Current" mode="topic" />
-    <rule id="B057" title=".NET CLI 使用情况数据" topic="privacy/dotnet-telemetry" scope="Current" note="仅核对用户保存的 DOTNET_CLI_TELEMETRY_OPTOUT。1 或 true 表示关闭，0 或 false 表示未选择退出。进程环境可能不同，不能据此判断实际发送情况。">
+    <rule id="B057" title=".NET CLI 使用情况数据" topic="privacy/dotnet-telemetry" scope="Current" legacyDraft="true" note="仅核对用户保存的 DOTNET_CLI_TELEMETRY_OPTOUT。1 或 true 表示关闭，0 或 false 表示未选择退出。进程环境可能不同，不能据此判断实际发送情况。">
       <Current>
         <case label="关闭">
           <Or>
@@ -2339,8 +2292,38 @@
       </Current>
     </rule>
     <rule id="B058" title="PowerShell 诊断数据" topic="privacy/powershell-telemetry" scope="Current" mode="review" />
-    <rule id="B059" title="Visual Studio 使用数据" topic="privacy/visual-studio-telemetry" scope="Current" mode="draft" choices="开启|关闭" note="此处仅保存意向，未读取开发环境的用户配置。" />
-    <rule id="B060" title="VS Code 使用数据" topic="privacy/vscode-telemetry" scope="Current" mode="draft" choices="开启|关闭" note="此处仅保存意向，未读取编辑器的工作区配置。" />
+    <rule id="B059" title="Visual Studio 使用数据" topic="privacy/visual-studio-telemetry" scope="Current" mode="draft" choices="开启|关闭" note="系统策略仅涉及可选诊断。未核对安装版本、用户偏好和实际发送情况。" />
+    <rule id="B060" title="VS Code 使用数据策略" topic="privacy/vscode-telemetry" scope="Current System" legacyDraft="true"
+          note="VS Code 1.99 起支持此策略，系统策略优先于用户策略。开启包含使用、错误和崩溃数据。未检查安装版本、编辑器偏好或扩展独立收集情况。">
+      <Current>
+        <case label="开启">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Policies\Microsoft\VSCode" Value="TelemetryLevel" Type="REG_SZ" Data="all" />
+        </case>
+        <case label="仅错误和崩溃">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Policies\Microsoft\VSCode" Value="TelemetryLevel" Type="REG_SZ" Data="error" />
+        </case>
+        <case label="仅崩溃">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Policies\Microsoft\VSCode" Value="TelemetryLevel" Type="REG_SZ" Data="crash" />
+        </case>
+        <case label="关闭">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Policies\Microsoft\VSCode" Value="TelemetryLevel" Type="REG_SZ" Data="off" />
+        </case>
+      </Current>
+      <System>
+        <case label="开启">
+          <RegExist Key="HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\VSCode" Value="TelemetryLevel" Type="REG_SZ" Data="all" />
+        </case>
+        <case label="仅错误和崩溃">
+          <RegExist Key="HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\VSCode" Value="TelemetryLevel" Type="REG_SZ" Data="error" />
+        </case>
+        <case label="仅崩溃">
+          <RegExist Key="HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\VSCode" Value="TelemetryLevel" Type="REG_SZ" Data="crash" />
+        </case>
+        <case label="关闭">
+          <RegExist Key="HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\VSCode" Value="TelemetryLevel" Type="REG_SZ" Data="off" />
+        </case>
+      </System>
+    </rule>
     <rule id="B061" title="Windows 错误报告" topic="privacy/windows-error-reporting" scope="Current" alias="D141" note="关联错误报告服务启动配置，不能推断报告策略。" />
     <rule id="B062" title="诊断数据服务" topic="privacy/telemetry-services" scope="Current" mode="topic" />
     <rule id="B063" title="ETW 自动记录" topic="privacy/autologger-sessions" scope="Current" mode="review" />

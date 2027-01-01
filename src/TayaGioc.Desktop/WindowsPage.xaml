@@ -52,8 +52,28 @@
         <TextBlock x:Name="PlanWarning" Visibility="Collapsed" Foreground="{DynamicResource Thermal}"
                    FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0"/>
         <Button x:Name="BackToReview" Visibility="Collapsed" HorizontalAlignment="Left" Click="BackClick" Margin="0,4,0,0"/>
+        <DockPanel x:Name="ProfileBar" Visibility="Collapsed" Margin="0,7,0,0">
+            <TextBlock Text="方案 A" Margin="0,0,8,0" Foreground="{DynamicResource Quiet}"/>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button x:Name="NewProfile" Content="新建" Click="NewProfileClick" Margin="8,0,0,0"/>
+                <Button Content="打开" Click="OpenProfileClick" Margin="5,0,0,0" ToolTip="打开目标方案。已有候选时先比较"/>
+                <Button x:Name="CopyProfile" Content="复制" Click="CopyProfileClick" Margin="5,0,0,0" ToolTip="用当前目标建立副本，以原方案作对照"/>
+                <Button x:Name="SaveProfile" Content="保存方案" Click="SaveProfileClick" Margin="10,0,0,0"
+                        Background="{DynamicResource Selected}" Foreground="{DynamicResource Accent}"
+                        BorderBrush="{DynamicResource AccentLine}" ToolTip="只保存方案名称与目标，不包含原值"/>
+                <Button x:Name="SaveProfileAs" Content="另存为" Click="SaveProfileClick" Margin="5,0,0,0"/>
+                <Button Content="比较" Click="OpenProfileClick" x:Name="CompareProfile" Margin="10,0,0,0"
+                        ToolTip="载入方案 B，与本次读数及方案 A 比较"/>
+            </StackPanel>
+            <TextBox x:Name="ProfileName" AutomationProperties.Name="方案名称" VerticalAlignment="Center"
+                     TextAlignment="Left" Padding="6,0" Text="未命名方案"/>
+        </DockPanel>
         <DockPanel x:Name="ReviewHeader" Visibility="Collapsed" Margin="0,5,0,0">
             <Button x:Name="Reset" Content="清空目标" DockPanel.Dock="Right" Click="ResetClick"/>
+            <Button x:Name="AdoptProfile" Content="替换 A" DockPanel.Dock="Right" Margin="0,0,6,0"
+                    Click="AdoptProfileClick" Visibility="Collapsed" ToolTip="打开整份方案 B，确认后替换 A"/>
+            <Button x:Name="MergeProfile" Content="补入缺项" DockPanel.Dock="Right" Margin="0,0,6,0"
+                    Click="MergeProfileClick" Visibility="Collapsed" ToolTip="将可加入的 B 目标补入 A，保留已有候选"/>
             <Button x:Name="ShowAll" DockPanel.Dock="Right" Click="ToggleAll" Margin="0,0,6,0" Visibility="Collapsed"/>
             <TextBlock x:Name="ReviewTitle" FontSize="14" FontWeight="Medium" TextWrapping="Wrap" Margin="0,0,8,0"/>
         </DockPanel>

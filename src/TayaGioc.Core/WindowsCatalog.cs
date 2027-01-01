@@ -29,6 +29,7 @@ public sealed class CatalogRule
     public bool TopicOnly { get; }
     public bool Intro { get; }
     public bool PlanOnly { get; }
+    public bool LegacyDraft { get; }
     public bool TaskGroup { get; }
     public bool SupportsMixed { get; }
     public bool Unverified { get; }
@@ -50,6 +51,7 @@ public sealed class CatalogRule
         TopicOnly = (string?)definition.Attribute("mode") == "topic";
         Intro = (string?)definition.Attribute("mode") == "intro";
         PlanOnly = (string?)definition.Attribute("mode") == "draft";
+        LegacyDraft = (bool?)definition.Attribute("legacyDraft") == true;
         TaskGroup = (string?)definition.Attribute("mode") == "tasks";
         Unverified = (string?)definition.Attribute("mode") == "unverified";
         SupportsMixed = definition.Descendants("test").Any(t => (bool?)t.Attribute("consensus") == true);

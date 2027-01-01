@@ -60,6 +60,9 @@ WindowsCatalogTests.Run(Check, Reject);
 WindowsRuleEvaluationTests.Run(Check);
 WindowsSearchTests.Run(Check);
 WindowsFilterTests.Run(Check);
+WindowsProfileTests.Run(Check, Reject);
+FieldSnapshotTests.Run(Check, Reject);
+WindowsEvidenceTests.Run(Check);
 Console.WriteLine($"Windows preference checks passed: {checks - beforePreferences}");
 
 var beforeWhea = checks;

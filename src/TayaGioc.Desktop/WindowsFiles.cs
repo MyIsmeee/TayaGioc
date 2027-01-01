@@ -10,6 +10,8 @@ public partial class WindowsPage
 {
     private CancellationTokenSource? _pending;
     private PowerCapabilities? _powerSupport;
+    private WindowsSupplement? _supplement;
+    private CatalogObservations? _observations;
     private string? _archiveName;
     private bool _ended, _saving, _stale, _savedNotice;
     private static readonly SemaphoreSlim Reader = new(1, 1);
@@ -24,17 +26,17 @@ public partial class WindowsPage
     {
         if (_saving)
         {
-            MessageBox.Show(owner, "正在保存原值备份，请稍后重试。", "Windows 手动优化");
+            MessageBox.Show(owner, "正在保存文件，请稍后重试。", "Windows 手动优化");
             return false;
         }
-        return !(_draft?.Dirty == true || _invalid) ||
-            MessageBox.Show(owner, "要放弃尚未保存的 Windows 优化目标吗？系统设置未更改。",
+        return !(_draft != null && ProfileModified || _invalid) ||
+            MessageBox.Show(owner, "要放弃尚未保存的 Windows 优化方案吗？系统设置未更改。",
                 "Windows 手动优化", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
     }
 
     private void Notice(string text, bool error = false)
     {
-        _savedNotice = false;
+        _savedNotice = _profileNotice = false;
         Message.Visibility = text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         Message.Text = text;
         Message.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, error ? "Thermal" : "Accent");
@@ -52,19 +54,22 @@ public partial class WindowsPage
             try
             {
                 var preferences = WindowsPreferenceReader.Capture(token);
-                var catalog = CatalogReader.Capture(token);
+                var observations = new CatalogObservations(Environment.GetEnvironmentVariable("DOTNET_CLI_TELEMETRY_OPTOUT"));
+                var catalog = CatalogReader.Capture(token, observations);
                 token.ThrowIfCancellationRequested();
-                return (preferences, catalog, PowerCapabilities.Read());
+                return (preferences, catalog, PowerCapabilities.Read(), WindowsSupplement.Read(), observations);
             }
             finally { Reader.Release(); }
         });
-        var (result, rules, power) = await query.WaitAsync(TimeSpan.FromSeconds(10), token);
+        var (result, rules, power, supplement, observations) = await query.WaitAsync(TimeSpan.FromSeconds(10), token);
         token.ThrowIfCancellationRequested();
         new PreferenceBackup(1, PreferenceBackup.Format, result, []).Validate();
         if (_draft == null) _draft = new(result);
         else Draft.Refresh(result);
         Draft.Catalog.Refresh(rules);
         _powerSupport = power;
+        _supplement = supplement;
+        _observations = observations;
         _stale = false;
         Notice("");
     });
@@ -140,6 +145,7 @@ public partial class WindowsPage
         if (_ended || _pending != null || _invalid) return;
         using var request = new CancellationTokenSource();
         _pending = request;
+        _listOffset ??= ReviewScroll?.VerticalOffset;
         _saving = save;
         IsEnabled = false;
         Sidebar.IsEnabled = SearchBar.IsEnabled = false;

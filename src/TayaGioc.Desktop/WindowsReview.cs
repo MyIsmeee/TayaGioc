@@ -86,7 +86,7 @@ public partial class WindowsPage
         var reading = Data.Get(id);
         bool partial = reading.Stored.Any(f => f.State == StoredState.Unavailable);
         string state = Draft.Conflict(id) ? "存在冲突" : reading.ProfileDiffers() ? "会话与配置不同" :
-            partial ? "记录不全" : Draft.Dirty ? "待保存" : "已导出";
+            partial ? "记录不全" : rule.Group == PreferenceGroup.Power ? "系统" : "当前用户";
         return TableRow(false, (ReviewLink(id, rule.Name), 1.6), (DisplayValue(Data, rule, reading.Current, "Cyan"), 1),
             (DisplayValue(Data, rule, Draft.Target(id), "Accent"), 1),
             (Text(state, partial || Draft.Conflict(id) || reading.ProfileDiffers() ? "Thermal" : "Quiet"), 1.1),
@@ -105,11 +105,22 @@ public partial class WindowsPage
     }
 
     private bool _showAll;
+    private double _comparisonOffset;
 
     private void ToggleAll(object sender, RoutedEventArgs args)
     {
-        _showAll = !_showAll;
-        _listOffset = 0;
+        if (_view == View.Preview)
+        {
+            if (!_showBreakdown) _comparisonOffset = ReviewScroll?.VerticalOffset ?? 0;
+            _showBreakdown = !_showBreakdown;
+            _listOffset = _showBreakdown ? 0 : _comparisonOffset;
+            PageScroll.ScrollToTop();
+        }
+        else
+        {
+            _showAll = !_showAll;
+            _listOffset = 0;
+        }
         Render();
     }
 
@@ -189,6 +200,13 @@ public partial class WindowsPage
     private void ResetClick(object sender, RoutedEventArgs args)
     {
         if (_view == View.Search) { ExitSearch(); return; }
+        if (_view == View.Preview && _comparison != null)
+        {
+            EndComparison();
+            Notice("");
+            Render();
+            return;
+        }
         if (_view == View.Restore) { _archive = null; _archiveName = null; Notice(""); }
         else Draft.Clear();
         Render();

@@ -1,18 +1,58 @@
-using System.Globalization;
+using System.Buffers.Binary;
 using System.Xml.Linq;
-using Microsoft.Win32;
 using TayaGioc.Core;
 
 namespace TayaGioc.Windows;
 
 public static class CatalogReader
 {
-    public static Dictionary<string, RuleState> Capture(CancellationToken token)
+    public static Dictionary<string, RuleState> Capture(CancellationToken token, CatalogObservations? evidence = null)
     {
-        // Only boolean comparisons leave this reader. Do not return arbitrary
-        // registry contents, or use the .DEFAULT hive as a new user's profile.
+        // Read each value once per capture. In particular, all choices of an
+        // enumeration must be evaluated against the same observation.
+        Dictionary<(string Path, string? Name, bool View32), RegistryProbe> fields = [];
         HashSet<XElement> absent = [];
         using var tasks = new ScheduledTaskReader();
+
+        void Missing(XElement item, string reason)
+        {
+            if (evidence == null) return;
+            var parent = item.Ancestors().First(e => e.Name == "Current" || e.Name == "System" || e.Name == "when");
+            string id = (string)parent.Parent!.Attribute("id")!;
+            evidence.RecordMissing(WindowsCatalog.Key(id, parent.Name.LocalName), reason);
+        }
+
+        RegistryProbe Field(string path, string? name, bool view32 = false)
+        {
+            var key = (path, name, view32);
+            if (!fields.TryGetValue(key, out var result))
+                fields.Add(key, result = RegistryProbe.Read(path, name, view32));
+            return result;
+        }
+
+        bool? Compare(XElement item, bool view32)
+        {
+            string? name = (string?)item.Attribute("Value");
+            var field = Field((string)item.Attribute("Key")!, name, view32);
+            if (field.OpenError == 2 || field.OpenError == 0 && field.ValueError == 2)
+            {
+                if (item.Attribute("Type") == null || item.Ancestors("when").Any() && item.Attribute("Data") == null)
+                    return false;
+                Missing(item, field.OpenError == 2 ? "键不存在" : "值不存在");
+                absent.Add(item);
+                return null;
+            }
+            if (field.OpenError != 0 || field.ValueError != 0)
+            {
+                int error = field.OpenError != 0 ? field.OpenError : field.ValueError;
+                Missing(item, error switch { 5 => "没有读取权限", 234 => "超过读取上限", _ => $"读取错误 {error}" });
+                return null;
+            }
+            var match = CatalogEvidence.Matches(item, field.Type, field.Bytes);
+            if (match == null) Missing(item, "类型、长度或取值未识别");
+            return match;
+        }
+
         bool? Probe(XElement item)
         {
             token.ThrowIfCancellationRequested();
@@ -22,79 +62,51 @@ public static class CatalogReader
                 {
                     case "StickyKeys": return WindowsPreferenceReader.StickyKeys();
                     case "ScheduledTask":
-                        return tasks.Enabled((string)item.Attribute("path")!);
+                        string path = (string)item.Attribute("path")!;
+                        var enabled = tasks.Enabled(path);
+                        if (evidence != null) evidence.Tasks[path] = enabled switch
+                        {
+                            true => "已启用", false => "已停用", _ => "无法连接任务服务"
+                        };
+                        return enabled;
                     case "OSVersion":
                         return WindowsCatalog.VersionMatches(item, Environment.OSVersion.Version);
                     case "Arch": return item.Value == "9" && Environment.Is64BitOperatingSystem;
                     case "FileExist":
                         var file = Environment.ExpandEnvironmentVariables((string)item.Attribute("FilePath")!);
-                        return Path.Exists(file);
+                        try { return (File.GetAttributes(file) & FileAttributes.Directory) == 0; }
+                        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return false; }
                     case "QueryServiceStart":
-                        using (var key = Registry.LocalMachine.OpenSubKey(
-                            @"SYSTEM\CurrentControlSet\Services\" + (string)item.Attribute("Name")!, writable: false))
-                        {
-                            if (item.Attribute("Type") == null) return key != null;
-                            return key?.GetValue("Start") is int mode ? mode == (int)item.Attribute("Type")! : null;
-                        }
+                        var service = Field(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\" +
+                            (string)item.Attribute("Name")!, "Start");
+                        if (item.Attribute("Type") == null)
+                            return service.OpenError switch { 0 => true, 2 => false, _ => null };
+                        if (service.OpenError != 0 || service.ValueError != 0 ||
+                            service.Type != 4 || service.Bytes.Length != 4) return null;
+                        uint start = BinaryPrimitives.ReadUInt32LittleEndian(service.Bytes);
+                        return start <= 4 ? start == (uint)item.Attribute("Type")! : null;
                     case "RegExist":
                         string? view = (string?)item.Attribute("Wow64");
-                        bool? result = Compare(item, view == "True" ? RegistryView.Registry32 : RegistryView.Registry64, absent);
-                        if (view == "All") result |= Compare(item, RegistryView.Registry32, absent);
+                        bool? result = Compare(item, view == "True");
+                        if (view == "All" && result != true) result |= Compare(item, true);
                         return result;
                     default: return null;
                 }
             }
-            catch (Exception ex) when (ex is not (OutOfMemoryException or OperationCanceledException)) { return null; }
+            catch (Exception ex) when (ex is not (OutOfMemoryException or OperationCanceledException))
+            {
+                string reason = ex switch
+                {
+                    FileNotFoundException or DirectoryNotFoundException => "未找到",
+                    UnauthorizedAccessException => "无读取权限",
+                    _ => $"读取失败 0x{ex.HResult:X8}"
+                };
+                if (evidence != null && item.Name == "ScheduledTask")
+                    evidence.Tasks[(string)item.Attribute("path")!] = reason;
+                else Missing(item, reason);
+                return null;
+            }
         }
         return WindowsCatalog.Evaluate(Probe, token, absent, Environment.OSVersion.Version.Build);
-    }
-
-    private static bool? Compare(XElement item, RegistryView view, ISet<XElement> absent)
-    {
-        var parts = ((string)item.Attribute("Key")!).Split('\\', 2);
-        var hive = parts[0] switch
-        {
-            "HKEY_CURRENT_USER" => RegistryHive.CurrentUser,
-            "HKEY_LOCAL_MACHINE" => RegistryHive.LocalMachine,
-            "HKEY_CLASSES_ROOT" => RegistryHive.ClassesRoot,
-            _ => throw new InvalidDataException()
-        };
-        using var root = RegistryKey.OpenBaseKey(hive, view);
-        using var key = root.OpenSubKey(parts[1], writable: false);
-        if (item.Attribute("Value") is not { } field) return key != null;
-        object? value = key?.GetValue(field.Value, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
-        var type = (string?)item.Attribute("Type");
-        string? data = (string?)item.Attribute("Data");
-        if (value == null)
-        {
-            if (data == null) return false;
-            absent.Add(item);
-            return null;
-        }
-        if (type == null) return true;
-        if (type == "REG_DWORD" && value is int number)
-        {
-            if (data == null) return true;
-            // A failed equality is evidence for the opposite flag only for a
-            // confirmed 0/1 pair. Enumerated cases and bitmasks have other ranges.
-            if (data is "0" or "1" && number is not (0 or 1) && item.Attribute("Compare") == null &&
-                item.Ancestors("test").Any()) return null;
-            uint expected = uint.Parse(data, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
-            return (string?)item.Attribute("Compare") switch
-            {
-                "&" => ((uint)number & expected) == expected,
-                null => (uint)number == expected,
-                _ => null
-            };
-        }
-        if (type == "REG_SZ" && value is string text && key!.GetValueKind(field.Value) == RegistryValueKind.String)
-        {
-            if (field.Value == "ThisPCPolicy" && !text.Equals("Hide", StringComparison.OrdinalIgnoreCase) &&
-                !text.Equals("Show", StringComparison.OrdinalIgnoreCase)) return null;
-            return data == null || text.Equals(data, StringComparison.OrdinalIgnoreCase);
-        }
-        if (type == "REG_BINARY" && value is byte[] bytes)
-            return data == null || Convert.ToHexString(bytes).Equals(data, StringComparison.OrdinalIgnoreCase);
-        return null;
     }
 }
