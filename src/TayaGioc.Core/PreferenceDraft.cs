@@ -6,12 +6,14 @@ public sealed class PreferenceDraft(PreferenceSnapshot snapshot)
 {
     private readonly Dictionary<string, (PreferenceReading Original, PreferenceValue Target)> _edits = [];
     public PreferenceSnapshot Snapshot { get; private set; } = snapshot;
-    public int Count => _edits.Count;
-    public bool Dirty { get; private set; }
+    public CatalogPlan Catalog { get; } = new();
+    public int Count => _edits.Count + Catalog.Count;
+    private bool _modified;
+    public bool Dirty => _modified || Catalog.Modified;
     public PreferenceValue? Target(string id) => _edits.TryGetValue(id, out var edit) ? edit.Target : null;
     public bool Conflict(string id) => _edits.TryGetValue(id, out var edit) &&
         (!Snapshot.Get(id).SameAs(edit.Original) || !WindowsPreferences.Rule(id).Accepts(edit.Target, Snapshot.Schemes));
-    public bool HasConflict => _edits.Keys.Any(Conflict);
+    public bool HasConflict => _edits.Keys.Any(Conflict) || Catalog.HasConflict;
 
     public void Refresh(PreferenceSnapshot latest)
     {
@@ -30,22 +32,26 @@ public sealed class PreferenceDraft(PreferenceSnapshot snapshot)
         if (Target(id) == target) return;
         if (target == null) _edits.Remove(id);
         else _edits[id] = (current, target);
-        Dirty = Count != 0;
+        _modified = _edits.Count != 0;
     }
 
     public void Clear()
     {
         _edits.Clear();
-        Dirty = false;
+        _modified = false;
+        Catalog.Clear();
     }
 
-    public void MarkSaved() => Dirty = false;
+    public void MarkSaved() { _modified = false; Catalog.MarkSaved(); }
 
     public PreferenceBackup Backup()
     {
         if (HasConflict) throw new InvalidDataException("原值或电源计划已变化，请先清除冲突项并重新选择。");
-        return new(1, PreferenceBackup.Format, Snapshot, WindowsPreferences.Rules
-            .Where(r => _edits.ContainsKey(r.Id)).Select(r => new PreferenceEdit(r.Id, _edits[r.Id].Target)).ToArray());
+        return new(Catalog.Count == 0 ? 1 : 2, PreferenceBackup.Format, Snapshot, WindowsPreferences.Rules
+            .Where(r => _edits.ContainsKey(r.Id)).Select(r => new PreferenceEdit(r.Id, _edits[r.Id].Target)).ToArray())
+        {
+            Selections = Catalog.Count == 0 ? null : Catalog.Items.ToArray()
+        };
     }
 }
 

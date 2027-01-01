@@ -9,6 +9,8 @@ namespace TayaGioc.Core;
 public sealed record PreferenceBackup(int SchemaVersion, string Kind, PreferenceSnapshot Original, PreferenceEdit[] Targets)
 {
     public const string Format = "tayagioc.windows-preview";
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CatalogSelection[]? Selections { get; init; }
     private const int MaxBytes = 128 * 1024;
     private static readonly JsonSerializerOptions Options = new()
     {
@@ -34,7 +36,8 @@ public sealed record PreferenceBackup(int SchemaVersion, string Kind, Preference
     public void Validate()
     {
         var s = Original;
-        if (SchemaVersion != 1 || Kind != Format || s == null || s.Build <= 0 || s.Session < 0 ||
+        if (SchemaVersion is not (1 or 2) || (SchemaVersion == 1) != (Selections == null) ||
+            Kind != Format || s == null || s.Build <= 0 || s.Session < 0 ||
             !Enum.IsDefined(s.Context) || s.Captured == default || s.Schemes is not { Length: <= 128 } ||
             s.Schemes.Any(p => p == null || p.Id == Guid.Empty || !Plain(p.Name)) ||
             s.Schemes.DistinctBy(p => p.Id).Count() != s.Schemes.Length ||
@@ -43,6 +46,15 @@ public sealed record PreferenceBackup(int SchemaVersion, string Kind, Preference
             throw new InvalidDataException("备份类型、环境或条目数量不符。");
 
         var ids = new HashSet<string>();
+        if (Selections != null)
+        {
+            HashSet<(string, string)> keys = [];
+            foreach (var target in Selections)
+            {
+                if (target == null || !keys.Add((target.Id, target.Scope))) throw new InvalidDataException("扩展规则重复或为空。");
+                target.Validate();
+            }
+        }
         foreach (var item in s.Readings)
         {
             if (item == null || !ids.Add(item.Id) ||

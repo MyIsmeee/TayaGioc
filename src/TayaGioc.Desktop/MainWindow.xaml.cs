@@ -111,6 +111,12 @@ public partial class MainWindow : Window
         }
     }
 
+    private void ToggleSourcesClick(object sender, RoutedEventArgs args)
+    {
+        Sources.Visibility = Sources.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+        ToggleSources.Content = Sources.Visibility == Visibility.Visible ? "收起数据来源  ▴" : "切换数据来源  ▾";
+    }
+
     internal void Navigate(int page)
     {
         _page = page;
@@ -118,10 +124,19 @@ public partial class MainWindow : Window
         bool optimization = page == 7 && _mode is DataMode.Live or DataMode.Sample && Current != null &&
             _coreData == null && _experiment == null && _replay == null;
         bool showGroups = optimization && !_preferences.HideDevices;
+        if (showGroups != (ToggleSources.Visibility == Visibility.Visible))
+        {
+            Sources.Visibility = showGroups ? Visibility.Collapsed : Visibility.Visible;
+            ToggleSources.Content = "切换数据来源  ▾";
+        }
+        ToggleSources.Visibility = showGroups ? Visibility.Visible : Visibility.Collapsed;
+        SourceHeading.Visibility = showGroups || _preferences.HideDevices ? Visibility.Collapsed : Visibility.Visible;
         OptimizationSearch.Visibility = optimization ? Visibility.Visible : Visibility.Collapsed;
         OptimizationRail.Visibility = showGroups ? Visibility.Visible : Visibility.Collapsed;
         DeviceScroll.Visibility = showGroups ? Visibility.Collapsed : Visibility.Visible;
-        if (!optimization) OptimizationSearch.Content = OptimizationRail.Content = null;
+        OptimizationBody.Visibility = optimization ? Visibility.Visible : Visibility.Collapsed;
+        Scroll.Visibility = optimization ? Visibility.Collapsed : Visibility.Visible;
+        if (!optimization) OptimizationBody.Content = OptimizationSearch.Content = OptimizationRail.Content = null;
         _adapterSection = null;
         if (_coreData != null)
         {
@@ -177,7 +192,7 @@ public partial class MainWindow : Window
                     OptimizationSearch.Content = _windows.SearchBar;
                     OptimizationRail.Content = _windows.Sidebar;
                     _windows.UseRail(showGroups);
-                    Section(_windows);
+                    OptimizationBody.Content = _windows;
                 }
                 break;
         }

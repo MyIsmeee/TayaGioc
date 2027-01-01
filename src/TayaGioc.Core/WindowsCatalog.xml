@@ -1,0 +1,2698 @@
+<catalog>
+  <section id="D01" name="任务栏" about="影响任务栏按钮及通知区域。部分选项只适用于旧版任务栏。">
+    <rule id="D001" title="任务栏搜索样式" note="Windows 11 的搜索样式可能超出旧版三档，未匹配时保留未知。" scope="Current Default">
+      <when>
+        <OSVersion Compare="&gt;=">10.0</OSVersion>
+      </when>
+      <Current>
+        <case label="隐藏">
+          <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Search" Value="SearchboxTaskbarMode" Type="REG_DWORD" Data="0" />
+        </case>
+        <case label="仅图标">
+          <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Search" Value="SearchboxTaskbarMode" Type="REG_DWORD" Data="1" />
+        </case>
+        <case label="搜索框" missing="true">
+          <Or>
+            <Not>
+              <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Search" Value="SearchboxTaskbarMode" />
+            </Not>
+            <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Search" Value="SearchboxTaskbarMode" Type="REG_DWORD" Data="2" />
+          </Or>
+        </case>
+      </Current>
+    </rule>
+    <rule id="D002" title="任务视图按钮" note="隐藏后可用 Win + Tab 打开任务视图。" scope="Current Default">
+      <when>
+        <OSVersion Compare="&gt;=">10.0</OSVersion>
+      </when>
+      <Current>
+        <test yes="隐藏" no="显示">
+          <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Advanced" Value="ShowTaskViewButton" Type="REG_DWORD" Data="0" />
+        </test>
+      </Current>
+    </rule>
+    <rule id="D003" title="操作中心图标 · 早期任务栏" scope="Current Default" note="旧版任务栏通知图标在新版系统上可能不生效。">
+      <when>
+        <OSVersion Compare="&lt;">10.0</OSVersion>
+        <OSVersion Compare="&gt;=">6.1</OSVersion>
+      </when>
+      <Current>
+        <test yes="隐藏" no="显示">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Policies\Explorer" Value="HideSCAHealth" Type="REG_DWORD" Data="1" />
+        </test>
+      </Current>
+    </rule>
+    <rule id="D004" title="操作中心图标 · 组件策略" scope="Current Default" note="涉及通知中心访问，通知本身和图标显示可能有差异。">
+      <when>
+        <OSVersion Compare="&gt;=">10.0</OSVersion>
+      </when>
+      <Current>
+        <test yes="隐藏" no="显示">
+          <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Policies\Microsoft\Windows\Explorer" Value="DisableNotificationCenter" Type="REG_DWORD" Data="1" />
+        </test>
+      </Current>
+    </rule>
+    <rule id="D005" title="通知区域全部图标" scope="Current Default">
+      <when />
+      <Current>
+        <test yes="显示" no="按需">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer" Value="EnableAutoTray" Type="REG_DWORD" Data="0" />
+        </test>
+      </Current>
+    </rule>
+    <rule id="D006" title="任务栏按钮合并" note="决定同一应用的窗口是分开显示还是聚合在一个按钮中。" scope="Current Default">
+      <when>
+        <OSVersion Compare="&gt;=">6.1</OSVersion>
+      </when>
+      <Current>
+        <case label="始终合并" missing="true">
+          <Or>
+            <Not>
+              <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" Value="TaskbarGlomLevel" />
+            </Not>
+            <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" Value="TaskbarGlomLevel" Type="REG_DWORD" Data="0" />
+          </Or>
+        </case>
+        <case label="占满合并">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" Value="TaskbarGlomLevel" Type="REG_DWORD" Data="1" />
+        </case>
+        <case label="从不合并">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" Value="TaskbarGlomLevel" Type="REG_DWORD" Data="2" />
+        </case>
+      </Current>
+    </rule>
+    <rule id="D007" title="锁定任务栏" scope="Current Default">
+      <when />
+      <Current>
+        <test yes="开启" no="关闭">
+          <Not>
+            <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" Value="TaskbarSizeMove" Type="REG_DWORD" Data="1" />
+          </Not>
+        </test>
+      </Current>
+    </rule>
+    <rule id="D008" title="小型任务栏图标" scope="Current Default" note="仅检查旧版小图标偏好，新版任务栏可能忽略。">
+      <when />
+      <Current>
+        <test yes="开启" no="关闭">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" Value="TaskbarSmallIcons" Type="REG_DWORD" Data="1" />
+        </test>
+      </Current>
+    </rule>
+    <rule id="D009" title="人脉入口" scope="Current Default">
+      <when>
+        <OSVersion Compare="&gt;=">10.0.16199</OSVersion>
+      </when>
+      <Current>
+        <test yes="隐藏" no="显示">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\People" Value="PeopleBand" Type="REG_DWORD" Data="0" />
+          <RegExist Key="HKEY_CURRENT_USER\Software\Policies\Microsoft\Windows\Explorer" Value="HidePeopleBar" Type="REG_DWORD" Data="1" />
+        </test>
+      </Current>
+    </rule>
+    <rule id="D010" title="SATA 设备弹出图标" mode="review" scope="System" note="只适用于对应存储驱动，未检测到设备时不作判断。">
+      <when>
+        <RegExist Key="HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\nvata" />
+      </when>
+      <System>
+        <test yes="隐藏" no="显示">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\nvata" Value="DisableRemovable" Type="REG_DWORD" Data="1" />
+        </test>
+      </System>
+    </rule>
+    <rule id="D011" title="时钟显示秒数" note="改变时钟更新时间粒度，需在任务栏核对。" scope="Current Default">
+      <when>
+        <OSVersion Compare="&gt;=">10.0</OSVersion>
+      </when>
+      <Current>
+        <test yes="开启" no="关闭">
+          <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Advanced" Value="ShowSecondsInSystemClock" Type="REG_DWORD" Data="1" />
+        </test>
+      </Current>
+    </rule>
+  </section>
+  <section id="D02" name="主题与外观" about="改变桌面配色和壁纸效果，部分应用需重新打开。">
+    <rule id="D012" title="系统强调色" scope="Current Default">
+      <when>
+        <OSVersion Compare="&gt;=">10.0</OSVersion>
+      </when>
+      <Current>
+        <test yes="开启" no="关闭">
+          <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Themes\Personalize" Value="ColorPrevalence" Type="REG_DWORD" Data="1" />
+          <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\DWM" Value="ColorPrevalence" Type="REG_DWORD" Data="1" />
+        </test>
+      </Current>
+    </rule>
+    <rule id="D013" title="透明效果" note="关闭后受支持的窗口背景将不再透出底色。" scope="Current Default">
+      <when>
+        <OSVersion Compare="&gt;=">10.0</OSVersion>
+      </when>
+      <Current>
+        <test yes="开启" no="关闭">
+          <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Themes\Personalize" Value="EnableTransparency" Type="REG_DWORD" Data="1" />
+        </test>
+      </Current>
+    </rule>
+    <rule id="D014" title="增强任务栏透明度" scope="System">
+      <when>
+        <OSVersion Compare="&gt;=">10.0</OSVersion>
+        <OSVersion Compare="&lt;">10.0.17134</OSVersion>
+      </when>
+      <System>
+        <test yes="开启" no="关闭">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Advanced" Value="UseOLEDTaskbarTransparency" Type="REG_DWORD" Data="1" />
+        </test>
+      </System>
+    </rule>
+    <rule id="D015" title="非活动窗口标题栏颜色" scope="Current Default">
+      <when>
+        <OSVersion>10.0</OSVersion>
+      </when>
+      <Current>
+        <test yes="开启" no="关闭">
+          <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\DWM" Value="AccentColorInactive" />
+        </test>
+      </Current>
+    </rule>
+    <rule id="D016" title="桌面壁纸质量" scope="Current Default">
+      <when>
+        <OSVersion Compare="&gt;=">6.0</OSVersion>
+      </when>
+      <Current>
+        <case label="低">
+          <RegExist Key="HKEY_CURRENT_USER\Control Panel\Desktop" Value="JPEGImportQuality" Type="REG_DWORD" Data="96" />
+        </case>
+        <case label="默认">
+          <Not>
+            <Or>
+              <RegExist Key="HKEY_CURRENT_USER\Control Panel\Desktop" Value="JPEGImportQuality" Type="REG_DWORD" Data="96" />
+              <RegExist Key="HKEY_CURRENT_USER\Control Panel\Desktop" Value="JPEGImportQuality" Type="REG_DWORD" Data="256" />
+            </Or>
+          </Not>
+        </case>
+        <case label="高">
+          <RegExist Key="HKEY_CURRENT_USER\Control Panel\Desktop" Value="JPEGImportQuality" Type="REG_DWORD" Data="256" />
+        </case>
+      </Current>
+    </rule>
+  </section>
+  <section id="D03" name="安全与账户" about="涉及系统防护，仅展示规则含义，不提供削弱防护的目标。">
+    <rule id="D017" title="用户账户控制级别" mode="review" scope="System" />
+    <rule id="D018" title="管理员批准模式" mode="review" scope="System" note="账户权限与系统管理相关，仅展示核对范围。" />
+    <rule id="D019" title="SmartScreen · 系统检查" mode="review" scope="System" />
+    <rule id="D020" title="SmartScreen · 应用检查" mode="review" scope="System" />
+    <rule id="D021" title="程序启动安全提示" mode="review" scope="Current Default System" note="安全警告会影响程序运行前的风险提示。" />
+    <rule id="D022" title="Microsoft Defender 防病毒" mode="review" scope="System" />
+  </section>
+  <section id="D04" name="开始菜单与体验" about="影响登录、搜索、系统建议和应用推广。不同版本支持范围不同。">
+    <rule id="D023" title="开始菜单建议 · 内容分发" scope="Current Default">
+      <when>
+        <OSVersion Compare="&gt;=">10.0</OSVersion>
+        <OSVersion Compare="&lt;">10.0.16299</OSVersion>
+      </when>
+      <Current>
+        <test yes="关闭" no="开启">
+          <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\ContentDeliveryManager" Value="SystemPaneSuggestionsEnabled" Type="REG_DWORD" Data="0" />
+        </test>
+      </Current>
+    </rule>
+    <rule id="D024" title="开始菜单建议 · 推荐内容" scope="Current Default" note="对应内容推送偏好，与旧版开始菜单建议字段分开。">
+      <when>
+        <OSVersion Compare="&gt;=">10.0.16299</OSVersion>
+      </when>
+      <Current>
+        <test yes="关闭" no="开启">
+          <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\ContentDeliveryManager" Value="SubscribedContent-338388Enabled" Type="REG_DWORD" Data="0" />
+        </test>
+      </Current>
+    </rule>
+    <rule id="D025" title="商店查找关联应用" scope="System">
+      <when>
+        <OSVersion Compare="&gt;=">6.2</OSVersion>
+      </when>
+      <System>
+        <test yes="关闭" no="开启">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\Explorer" Value="NoUseStoreOpenWith" Type="REG_DWORD" Data="1" />
+        </test>
+      </System>
+    </rule>
+    <rule id="D026" title="商店应用推广" scope="Current Default">
+      <when>
+        <OSVersion Compare="&gt;=">10.0</OSVersion>
+      </when>
+      <Current>
+        <test yes="关闭" no="开启">
+          <Or>
+            <Not>
+              <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager" Value="PreInstalledAppsEnabled" />
+            </Not>
+            <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager" Value="PreInstalledAppsEnabled" Type="REG_DWORD" Data="0" />
+          </Or>
+        </test>
+      </Current>
+    </rule>
+    <rule id="D027" title="锁屏聚焦推广" scope="Current Default">
+      <when>
+        <OSVersion Compare="&gt;=">10.0</OSVersion>
+      </when>
+      <Current>
+        <test yes="关闭" no="开启">
+          <Or>
+            <Not>
+              <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager" Value="RotatingLockScreenEnable" />
+            </Not>
+            <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager" Value="RotatingLockScreenEnable" Type="REG_DWORD" Data="0" />
+          </Or>
+        </test>
+      </Current>
+    </rule>
+    <rule id="D028" title="Windows 使用提示" scope="Current Default">
+      <when>
+        <OSVersion Compare="&gt;=">10.0</OSVersion>
+      </when>
+      <Current>
+        <test yes="关闭" no="开启">
+          <Or>
+            <Not>
+              <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager" Value="SoftLandingEnabled" />
+            </Not>
+            <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager" Value="SoftLandingEnabled" Type="REG_DWORD" Data="0" />
+          </Or>
+        </test>
+      </Current>
+    </rule>
+    <rule id="D029" title="突出显示新装程序" scope="Current Default">
+      <when />
+      <Current>
+        <test yes="关闭" no="开启">
+          <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Advanced" Value="Start_NotifyNewApps" Type="REG_DWORD" Data="0" />
+        </test>
+      </Current>
+    </rule>
+    <rule id="D030" title="自动安装推荐应用" scope="Current Default">
+      <when>
+        <OSVersion Compare="&gt;=">10.0</OSVersion>
+      </when>
+      <Current>
+        <test yes="关闭" no="开启">
+          <Or>
+            <Not>
+              <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager" Value="SilentInstalledAppsEnabled" />
+            </Not>
+            <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager" Value="SilentInstalledAppsEnabled" Type="REG_DWORD" Data="0" />
+          </Or>
+        </test>
+      </Current>
+    </rule>
+    <rule id="D031" title="游戏录制" scope="Current Default">
+      <when>
+        <OSVersion Compare="&gt;=">6.4</OSVersion>
+      </when>
+      <Current>
+        <test yes="关闭" no="开启">
+          <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\GameDVR" Value="AppCaptureEnabled" Type="REG_DWORD" Data="0" />
+          <RegExist Key="HKEY_CURRENT_USER\System\GameConfigStore" Value="GameDVR_Enabled" Type="REG_DWORD" Data="0" />
+        </test>
+      </Current>
+    </rule>
+    <rule id="D032" title="登录页数字键盘" mode="review" scope="System" />
+    <rule id="D033" title="OneDrive 集成" scope="System">
+      <when>
+        <OSVersion Compare="&gt;=">6.2</OSVersion>
+      </when>
+      <System>
+        <test yes="关闭" no="开启">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\OneDrive" Value="DisableFileSyncNGSC" Type="REG_DWORD" Data="1" />
+        </test>
+      </System>
+    </rule>
+    <rule id="D034" title="Cortana 语音助手" scope="System">
+      <when>
+        <OSVersion Compare="&gt;=">10.0</OSVersion>
+      </when>
+      <System>
+        <test yes="关闭" no="开启">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\Windows Search" Value="AllowCortana" Type="REG_DWORD" Data="0" />
+        </test>
+      </System>
+    </rule>
+    <rule id="D035" title="首次登录动画" scope="System">
+      <when>
+        <OSVersion Compare="&gt;=">6.2</OSVersion>
+      </when>
+      <System>
+        <test yes="开启" no="关闭">
+          <Or>
+            <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon" Value="EnableFirstLogonAnimation" Type="REG_DWORD" Data="1" />
+            <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System" Value="EnableFirstLogonAnimation" Type="REG_DWORD" Data="1" />
+          </Or>
+        </test>
+      </System>
+    </rule>
+  </section>
+  <section id="D05" name="文件资源管理器" about="影响文件夹视图、文件类型或导航方式。应在新窗口中复查。">
+    <rule id="D036" title="文件管理器起始位置" note="影响新窗口的首页，最近项目仍可能受其他设置影响。" scope="Current Default">
+      <when>
+        <OSVersion Compare="&gt;=">10.0</OSVersion>
+      </when>
+      <Current>
+        <case label="此电脑">
+          <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Advanced" Value="LaunchTo" Type="REG_DWORD" Data="1" />
+        </case>
+        <case label="快速访问">
+          <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Advanced" Value="LaunchTo" Type="REG_DWORD" Data="2" />
+        </case>
+      </Current>
+    </rule>
+    <rule id="D037" title="文件扩展名" note="显示后缀便于分辨文件类型。与常用设置共用同一候选。" alias="SHELL-01" scope="Current Default" />
+    <rule id="D038" title="隐藏文件与受保护文件组合显示" note="原规则同时涉及受保护系统文件。本程序仅在常用设置中单独处理普通隐藏文件。" mode="review" scope="Current Default" />
+    <rule id="D039" title="快捷方式角标" scope="System">
+      <when />
+      <System>
+        <test yes="隐藏" no="显示">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Shell Icons" Value="29" />
+        </test>
+      </System>
+    </rule>
+    <rule id="D040" title="程序权限盾牌标识" mode="review" scope="System" />
+    <rule id="D041" title="NTFS 压缩标识" scope="System">
+      <when>
+        <OSVersion Compare="&gt;=">10.0</OSVersion>
+      </when>
+      <System>
+        <test yes="隐藏" no="显示">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Shell Icons" Value="179" />
+        </test>
+      </System>
+    </rule>
+    <rule id="D042" title="Shift 菜单命令窗口" scope="System">
+      <when>
+        <OSVersion Compare="&gt;=">10.0.15063.0</OSVersion>
+      </when>
+      <System>
+        <test yes="显示" no="隐藏">
+          <And>
+            <RegExist Key="HKEY_CLASSES_ROOT\Directory\Background\shell\cmd" Value="ShowBasedOnVelocityId" Type="REG_DWORD" />
+            <RegExist Key="HKEY_CLASSES_ROOT\Directory\shell\cmd" Value="ShowBasedOnVelocityId" Type="REG_DWORD" />
+          </And>
+        </test>
+      </System>
+    </rule>
+    <rule id="D043" title="快捷方式名称后缀" scope="Current Default">
+      <when />
+      <Current>
+        <test yes="省略" no="保留">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer" Value="Link" Type="REG_BINARY" Data="00000000" />
+        </test>
+      </Current>
+    </rule>
+    <rule id="D044" title="此电脑中的六个文件夹 · 8.1" scope="System">
+      <when>
+        <OSVersion>6.3</OSVersion>
+        <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{1CF1260C-4DD0-4ebb-811F-33C572699FDE}" />
+        <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{374DE290-123F-4565-9164-39C4925E467B}" />
+        <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{3ADD1653-EB32-4cb0-BBD7-DFA0ABB5ACCA}" />
+        <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{A0953C92-50DC-43bf-BE83-3742FED03C9C}" />
+        <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{A8CDFF1C-4878-43be-B5FD-F8091C1C60D0}" />
+        <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}" />
+      </when>
+      <System>
+        <test yes="隐藏" no="显示">
+          <Not>
+            <Or>
+              <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\MyComputer\NameSpace\{1CF1260C-4DD0-4ebb-811F-33C572699FDE}" />
+              <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\MyComputer\NameSpace\{374DE290-123F-4565-9164-39C4925E467B}" />
+              <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\MyComputer\NameSpace\{3ADD1653-EB32-4cb0-BBD7-DFA0ABB5ACCA}" />
+              <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\MyComputer\NameSpace\{A0953C92-50DC-43bf-BE83-3742FED03C9C}" />
+              <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\MyComputer\NameSpace\{A8CDFF1C-4878-43be-B5FD-F8091C1C60D0}" />
+              <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\MyComputer\NameSpace\{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}" />
+              <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\MyComputer\NameSpace\{1CF1260C-4DD0-4ebb-811F-33C572699FDE}" Wow64="True" />
+              <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\MyComputer\NameSpace\{374DE290-123F-4565-9164-39C4925E467B}" Wow64="True" />
+              <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\MyComputer\NameSpace\{3ADD1653-EB32-4cb0-BBD7-DFA0ABB5ACCA}" Wow64="True" />
+              <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\MyComputer\NameSpace\{A0953C92-50DC-43bf-BE83-3742FED03C9C}" Wow64="True" />
+              <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\MyComputer\NameSpace\{A8CDFF1C-4878-43be-B5FD-F8091C1C60D0}" Wow64="True" />
+              <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\MyComputer\NameSpace\{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}" Wow64="True" />
+            </Or>
+          </Not>
+        </test>
+      </System>
+    </rule>
+    <rule id="D045" title="此电脑中的六个文件夹 · 10" scope="System">
+      <when>
+        <OSVersion>10.0</OSVersion>
+        <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{7d83ee9b-2244-4e70-b1f5-5393042af1e4}" />
+        <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}" />
+        <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{f42ee2d3-909f-4907-8871-4c22fc0bf756}" />
+        <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{0ddd015d-b06c-45d5-8c4c-f59713854639}" />
+        <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{35286a68-3c57-41a1-bbb1-0eae73d76c95}" />
+        <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{a0c69a99-21c8-4671-8703-7934162fcf1d}" />
+        <Not>
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{31C0DD25-9439-4F12-BF41-7FF4EDA38722}" />
+        </Not>
+      </when>
+      <System>
+        <test yes="隐藏" no="显示">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{7d83ee9b-2244-4e70-b1f5-5393042af1e4}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" />
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" />
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{f42ee2d3-909f-4907-8871-4c22fc0bf756}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" />
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{0ddd015d-b06c-45d5-8c4c-f59713854639}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" />
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{35286a68-3c57-41a1-bbb1-0eae73d76c95}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" />
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{a0c69a99-21c8-4671-8703-7934162fcf1d}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" />
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{7d83ee9b-2244-4e70-b1f5-5393042af1e4}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" Wow64="True" />
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" Wow64="True" />
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{f42ee2d3-909f-4907-8871-4c22fc0bf756}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" Wow64="True" />
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{0ddd015d-b06c-45d5-8c4c-f59713854639}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" Wow64="True" />
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{35286a68-3c57-41a1-bbb1-0eae73d76c95}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" Wow64="True" />
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{a0c69a99-21c8-4671-8703-7934162fcf1d}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" Wow64="True" />
+        </test>
+      </System>
+    </rule>
+    <rule id="D046" title="此电脑中的七个文件夹（含 3D 对象）" scope="System" note="用七个入口的配置共同判断，不能用单个入口代替整组。">
+      <when>
+        <OSVersion>10.0</OSVersion>
+        <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{7d83ee9b-2244-4e70-b1f5-5393042af1e4}" />
+        <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}" />
+        <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{f42ee2d3-909f-4907-8871-4c22fc0bf756}" />
+        <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{0ddd015d-b06c-45d5-8c4c-f59713854639}" />
+        <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{35286a68-3c57-41a1-bbb1-0eae73d76c95}" />
+        <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{a0c69a99-21c8-4671-8703-7934162fcf1d}" />
+        <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{31C0DD25-9439-4F12-BF41-7FF4EDA38722}" />
+      </when>
+      <System>
+        <test yes="隐藏" no="显示">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{7d83ee9b-2244-4e70-b1f5-5393042af1e4}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" />
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" />
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{f42ee2d3-909f-4907-8871-4c22fc0bf756}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" />
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{0ddd015d-b06c-45d5-8c4c-f59713854639}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" />
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{35286a68-3c57-41a1-bbb1-0eae73d76c95}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" />
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{a0c69a99-21c8-4671-8703-7934162fcf1d}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" />
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{31C0DD25-9439-4F12-BF41-7FF4EDA38722}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" />
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{7d83ee9b-2244-4e70-b1f5-5393042af1e4}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" Wow64="True" />
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" Wow64="True" />
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{f42ee2d3-909f-4907-8871-4c22fc0bf756}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" Wow64="True" />
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{0ddd015d-b06c-45d5-8c4c-f59713854639}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" Wow64="True" />
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{35286a68-3c57-41a1-bbb1-0eae73d76c95}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" Wow64="True" />
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{a0c69a99-21c8-4671-8703-7934162fcf1d}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" Wow64="True" />
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{31C0DD25-9439-4F12-BF41-7FF4EDA38722}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" Wow64="True" />
+        </test>
+      </System>
+    </rule>
+    <rule id="D047" title="教育版桌面水印" mode="review" scope="Current Default" />
+    <rule id="D048" title="功能区默认状态" scope="Current Default">
+      <when>
+        <OSVersion Compare="&gt;=">6.2</OSVersion>
+      </when>
+      <Current>
+        <test yes="折叠" no="展开">
+          <Or>
+            <Not>
+              <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Ribbon" Value="MinimizedStateTabletModeOff" />
+            </Not>
+            <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Ribbon" Value="MinimizedStateTabletModeOff" Type="REG_DWORD" Data="1" />
+          </Or>
+        </test>
+      </Current>
+    </rule>
+    <rule id="D049" title="介质自动播放" scope="Current Default">
+      <when />
+      <Current>
+        <test yes="关闭" no="开启">
+          <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\AutoplayHandlers" Value="DisableAutoplay" Type="REG_DWORD" Data="1" />
+        </test>
+      </Current>
+    </rule>
+    <rule id="D050" title="独立进程打开文件夹" note="文件夹之间的故障影响可能更小，也可能占用更多内存。" scope="Current Default">
+      <when />
+      <Current>
+        <test yes="开启" no="关闭">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" Value="SeparateProcess" Type="REG_DWORD" Data="1" />
+        </test>
+      </Current>
+    </rule>
+    <rule id="D051" title="固定显示菜单栏" scope="Current Default">
+      <when>
+        <OSVersion Compare="&lt;=">6.1</OSVersion>
+      </when>
+      <Current>
+        <test yes="开启" no="关闭">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" Value="AlwaysShowMenus" Type="REG_DWORD" Data="1" />
+        </test>
+      </Current>
+    </rule>
+    <rule id="D052" title="最小化窗口完整路径" scope="Current Default">
+      <when />
+      <Current>
+        <test yes="开启" no="关闭">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\CabinetState" Value="FullPath" Type="REG_DWORD" Data="1" />
+        </test>
+      </Current>
+    </rule>
+    <rule id="D053" title="视频文件预览" note="关闭后视频文件可能只显示图标。" scope="System">
+      <when>
+        <Or>
+          <RegExist Key="HKEY_CLASSES_ROOT\.MP4\ShellEx" />
+          <RegExist Key="HKEY_CLASSES_ROOT\.3gp\ShellEx" />
+          <RegExist Key="HKEY_CLASSES_ROOT\.m4v\ShellEx" />
+          <RegExist Key="HKEY_CLASSES_ROOT\.mkv\ShellEx" />
+          <RegExist Key="HKEY_CLASSES_ROOT\.m4a\ShellEx" />
+          <RegExist Key="HKEY_CLASSES_ROOT\.mod\ShellEx" />
+          <RegExist Key="HKEY_CLASSES_ROOT\.avi\ShellEx" />
+          <RegExist Key="HKEY_CLASSES_ROOT\.wmv\ShellEx" />
+          <RegExist Key="HKEY_CLASSES_ROOT\.mpg\ShellEx" />
+          <RegExist Key="HKEY_CLASSES_ROOT\.mpeg\ShellEx" />
+          <RegExist Key="HKEY_CLASSES_ROOT\.rmvb\ShellEx" />
+          <RegExist Key="HKEY_CLASSES_ROOT\.mov\ShellEx" />
+          <RegExist Key="HKEY_CLASSES_ROOT\.MP4\-ShellEx" />
+          <RegExist Key="HKEY_CLASSES_ROOT\.3gp\-ShellEx" />
+          <RegExist Key="HKEY_CLASSES_ROOT\.m4v\-ShellEx" />
+          <RegExist Key="HKEY_CLASSES_ROOT\.mkv\-ShellEx" />
+          <RegExist Key="HKEY_CLASSES_ROOT\.m4a\-ShellEx" />
+          <RegExist Key="HKEY_CLASSES_ROOT\.mod\-ShellEx" />
+          <RegExist Key="HKEY_CLASSES_ROOT\.avi\-ShellEx" />
+          <RegExist Key="HKEY_CLASSES_ROOT\.wmv\-ShellEx" />
+          <RegExist Key="HKEY_CLASSES_ROOT\.mpg\-ShellEx" />
+          <RegExist Key="HKEY_CLASSES_ROOT\.mpeg\-ShellEx" />
+          <RegExist Key="HKEY_CLASSES_ROOT\.rmvb\-ShellEx" />
+          <RegExist Key="HKEY_CLASSES_ROOT\.mov\-ShellEx" />
+        </Or>
+      </when>
+      <System>
+        <test yes="关闭" no="开启">
+          <Not>
+            <Or>
+              <RegExist Key="HKEY_CLASSES_ROOT\.MP4\ShellEx" />
+              <RegExist Key="HKEY_CLASSES_ROOT\.3gp\ShellEx" />
+              <RegExist Key="HKEY_CLASSES_ROOT\.m4v\ShellEx" />
+              <RegExist Key="HKEY_CLASSES_ROOT\.mkv\ShellEx" />
+              <RegExist Key="HKEY_CLASSES_ROOT\.m4a\ShellEx" />
+              <RegExist Key="HKEY_CLASSES_ROOT\.mod\ShellEx" />
+              <RegExist Key="HKEY_CLASSES_ROOT\.avi\ShellEx" />
+              <RegExist Key="HKEY_CLASSES_ROOT\.wmv\ShellEx" />
+              <RegExist Key="HKEY_CLASSES_ROOT\.mpg\ShellEx" />
+              <RegExist Key="HKEY_CLASSES_ROOT\.mpeg\ShellEx" />
+              <RegExist Key="HKEY_CLASSES_ROOT\.rmvb\ShellEx" />
+              <RegExist Key="HKEY_CLASSES_ROOT\.mov\ShellEx" />
+            </Or>
+          </Not>
+        </test>
+      </System>
+    </rule>
+    <rule id="D054" title="音乐封面预览" note="关闭后音乐文件可能不显示封面。" scope="System">
+      <when>
+        <Or>
+          <RegExist Key="HKEY_CLASSES_ROOT\.ape\ShellEx" />
+          <RegExist Key="HKEY_CLASSES_ROOT\.mp3\ShellEx" />
+          <RegExist Key="HKEY_CLASSES_ROOT\.flac\ShellEx" />
+          <RegExist Key="HKEY_CLASSES_ROOT\.ape\-ShellEx" />
+          <RegExist Key="HKEY_CLASSES_ROOT\.mp3\-ShellEx" />
+          <RegExist Key="HKEY_CLASSES_ROOT\.flac\-ShellEx" />
+        </Or>
+      </when>
+      <System>
+        <test yes="关闭" no="开启">
+          <Not>
+            <Or>
+              <RegExist Key="HKEY_CLASSES_ROOT\.ape\ShellEx" />
+              <RegExist Key="HKEY_CLASSES_ROOT\.mp3\ShellEx" />
+              <RegExist Key="HKEY_CLASSES_ROOT\.flac\ShellEx" />
+            </Or>
+          </Not>
+        </test>
+      </System>
+    </rule>
+    <rule id="D055" title="快速访问常用文件夹" note="隐藏入口不会删除文件夹。" scope="Current Default">
+      <when>
+        <OSVersion Compare="&gt;=">10.0</OSVersion>
+      </when>
+      <Current>
+        <test yes="隐藏" no="显示">
+          <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer" Value="ShowFrequent" Type="REG_DWORD" Data="0" />
+        </test>
+      </Current>
+    </rule>
+    <rule id="D056" title="快速访问最近文件" note="影响最近项目显示，不删除文件。" scope="Current Default">
+      <when>
+        <OSVersion Compare="&gt;=">10.0</OSVersion>
+      </when>
+      <Current>
+        <test yes="隐藏" no="显示">
+          <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer" Value="ShowRecent" Type="REG_DWORD" Data="0" />
+        </test>
+      </Current>
+    </rule>
+    <rule id="D057" title="语言栏停靠任务栏" scope="Current Default">
+      <when />
+      <Current>
+        <test yes="开启" no="关闭">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\CTF\LangBar" Value="ShowStatus" Type="REG_DWORD" Data="4" />
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\CTF\LangBar" Value="ExtraIconsOnMinimized" Type="REG_DWORD" Data="0" />
+        </test>
+      </Current>
+    </rule>
+    <rule id="D058" title="语言栏帮助按钮" scope="Current Default">
+      <when />
+      <Current>
+        <test yes="隐藏" no="显示">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\CTF\LangBar\ItemState\{ED9D5450-EBE6-4255-8289-F8A31E687228}" Value="DemoteLevel" Type="REG_DWORD" Data="3" />
+        </test>
+      </Current>
+    </rule>
+  </section>
+  <section id="D06" name="经典 Windows 体验" about="历史兼容项。旧版外观在当前 Windows 上可能已失效。">
+    <rule id="D059" title="经典显示设置入口" scope="System">
+      <when>
+        <OSVersion Compare="&gt;=">10.0</OSVersion>
+        <OSVersion Compare="&lt;=">10.0.10586</OSVersion>
+        <Or>
+          <RegExist Key="HKEY_CLASSES_ROOT\DesktopBackground\Shell\Display\command" Value="DelegateExecute" Type="REG_SZ" Data="{06622D85-6856-4460-8DE1-A81921B41C4B}" />
+          <RegExist Key="HKEY_CLASSES_ROOT\DesktopBackground\Shell\Display\command" Value="DelegateExecute" Type="REG_SZ" Data="{556FF0D6-A1EE-49E5-9FA4-90AE116AD744}" />
+        </Or>
+      </when>
+      <System>
+        <test yes="开启" no="关闭">
+          <RegExist Key="HKEY_CLASSES_ROOT\DesktopBackground\Shell\Display\command" Value="DelegateExecute" Type="REG_SZ" Data="{06622D85-6856-4460-8DE1-A81921B41C4B}" />
+        </test>
+      </System>
+    </rule>
+    <rule id="D060" title="经典个性化入口" scope="System">
+      <when>
+        <OSVersion Compare="&gt;=">10.0</OSVersion>
+        <OSVersion Compare="&lt;=">10.0.14393</OSVersion>
+        <Or>
+          <RegExist Key="HKEY_CLASSES_ROOT\DesktopBackground\Shell\Personalize\command" Value="DelegateExecute" Type="REG_SZ" Data="{06622D85-6856-4460-8DE1-A81921B41C4B}" />
+          <RegExist Key="HKEY_CLASSES_ROOT\DesktopBackground\Shell\Personalize\command" Value="DelegateExecute" Type="REG_SZ" Data="{556FF0D6-A1EE-49E5-9FA4-90AE116AD744}" />
+        </Or>
+      </when>
+      <System>
+        <test yes="开启" no="关闭">
+          <RegExist Key="HKEY_CLASSES_ROOT\DesktopBackground\Shell\Personalize\command" Value="DelegateExecute" Type="REG_SZ" Data="{06622D85-6856-4460-8DE1-A81921B41C4B}" />
+        </test>
+      </System>
+    </rule>
+    <rule id="D061" title="经典音量面板" scope="System">
+      <when>
+        <OSVersion Compare="&gt;=">10.0</OSVersion>
+      </when>
+      <System>
+        <test yes="开启" no="关闭">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion\MTCUVC" Value="EnableMtcUvc" Type="REG_DWORD" Data="0" />
+        </test>
+      </System>
+    </rule>
+    <rule id="D062" title="经典快捷菜单样式" scope="System">
+      <when>
+        <OSVersion Compare="&gt;=">10.0</OSVersion>
+        <OSVersion Compare="&gt;=">10.0.14393</OSVersion>
+      </when>
+      <System>
+        <test yes="开启" no="关闭">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\FlightedFeatures" Value="ImmersiveContextMenu" Type="REG_DWORD" Data="0" />
+        </test>
+      </System>
+    </rule>
+  </section>
+  <section id="D07" name="桌面图标" about="只涉及桌面入口可见性。当前用户选择可能覆盖系统偏好。">
+    <rule id="D063" title="此电脑" note="控制桌面的计算机入口，文件与驱动器不会改变。" scope="Current Default System">
+      <when />
+      <Current>
+        <case label="跟随系统" missing="true">
+          <Not>
+            <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel" Value="{20D04FE0-3AEA-1069-A2D8-08002B30309D}" />
+          </Not>
+        </case>
+        <case label="显示">
+          <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel" Value="{20D04FE0-3AEA-1069-A2D8-08002B30309D}" Type="REG_DWORD" Data="0" />
+        </case>
+        <case label="隐藏">
+          <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel" Value="{20D04FE0-3AEA-1069-A2D8-08002B30309D}" Type="REG_DWORD" Data="1" />
+        </case>
+      </Current>
+      <System>
+        <case label="显示">
+          <Not>
+            <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel" Value="{20D04FE0-3AEA-1069-A2D8-08002B30309D}" Type="REG_DWORD" Data="1" />
+          </Not>
+        </case>
+        <case label="隐藏">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel" Value="{20D04FE0-3AEA-1069-A2D8-08002B30309D}" Type="REG_DWORD" Data="1" />
+        </case>
+      </System>
+    </rule>
+    <rule id="D064" title="回收站" note="隐藏图标不会清空回收站。" scope="Current Default System">
+      <when />
+      <Current>
+        <case label="跟随系统" missing="true">
+          <Not>
+            <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel" Value="{645FF040-5081-101B-9F08-00AA002F954E}" />
+          </Not>
+        </case>
+        <case label="显示">
+          <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel" Value="{645FF040-5081-101B-9F08-00AA002F954E}" Type="REG_DWORD" Data="0" />
+        </case>
+        <case label="隐藏">
+          <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel" Value="{645FF040-5081-101B-9F08-00AA002F954E}" Type="REG_DWORD" Data="1" />
+        </case>
+      </Current>
+      <System>
+        <case label="显示">
+          <Not>
+            <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel" Value="{645FF040-5081-101B-9F08-00AA002F954E}" Type="REG_DWORD" Data="1" />
+          </Not>
+        </case>
+        <case label="隐藏">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel" Value="{645FF040-5081-101B-9F08-00AA002F954E}" Type="REG_DWORD" Data="1" />
+        </case>
+      </System>
+    </rule>
+    <rule id="D065" title="控制面板" scope="Current Default System">
+      <when />
+      <Current>
+        <case label="跟随系统" missing="true">
+          <Not>
+            <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel" Value="{5399E694-6CE5-4D6C-8FCE-1D8870FDCBA0}" />
+          </Not>
+        </case>
+        <case label="显示">
+          <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel" Value="{5399E694-6CE5-4D6C-8FCE-1D8870FDCBA0}" Type="REG_DWORD" Data="0" />
+        </case>
+        <case label="隐藏">
+          <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel" Value="{5399E694-6CE5-4D6C-8FCE-1D8870FDCBA0}" Type="REG_DWORD" Data="1" />
+        </case>
+      </Current>
+      <System>
+        <case label="显示">
+          <Not>
+            <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel" Value="{5399E694-6CE5-4D6C-8FCE-1D8870FDCBA0}" Type="REG_DWORD" Data="1" />
+          </Not>
+        </case>
+        <case label="隐藏">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel" Value="{5399E694-6CE5-4D6C-8FCE-1D8870FDCBA0}" Type="REG_DWORD" Data="1" />
+        </case>
+      </System>
+    </rule>
+    <rule id="D066" title="用户文件夹" scope="Current Default System">
+      <when />
+      <Current>
+        <case label="跟随系统" missing="true">
+          <Not>
+            <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel" Value="{59031a47-3f72-44a7-89c5-5595fe6b30ee}" />
+          </Not>
+        </case>
+        <case label="显示">
+          <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel" Value="{59031a47-3f72-44a7-89c5-5595fe6b30ee}" Type="REG_DWORD" Data="0" />
+        </case>
+        <case label="隐藏">
+          <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel" Value="{59031a47-3f72-44a7-89c5-5595fe6b30ee}" Type="REG_DWORD" Data="1" />
+        </case>
+      </Current>
+      <System>
+        <case label="显示">
+          <Not>
+            <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel" Value="{59031a47-3f72-44a7-89c5-5595fe6b30ee}" Type="REG_DWORD" Data="1" />
+          </Not>
+        </case>
+        <case label="隐藏">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel" Value="{59031a47-3f72-44a7-89c5-5595fe6b30ee}" Type="REG_DWORD" Data="1" />
+        </case>
+      </System>
+    </rule>
+    <rule id="D067" title="网络" scope="Current Default System">
+      <when />
+      <Current>
+        <case label="跟随系统" missing="true">
+          <Not>
+            <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel" Value="{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}" />
+          </Not>
+        </case>
+        <case label="显示">
+          <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel" Value="{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}" Type="REG_DWORD" Data="0" />
+        </case>
+        <case label="隐藏">
+          <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel" Value="{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}" Type="REG_DWORD" Data="1" />
+        </case>
+      </Current>
+      <System>
+        <case label="显示">
+          <Not>
+            <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel" Value="{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}" Type="REG_DWORD" Data="1" />
+          </Not>
+        </case>
+        <case label="隐藏">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel" Value="{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}" Type="REG_DWORD" Data="1" />
+        </case>
+      </System>
+    </rule>
+    <rule id="D068" title="库" scope="Current Default System" note="显示或隐藏桌面入口不会更改库中的文件。">
+      <when />
+      <Current>
+        <case label="跟随系统" missing="true">
+          <Not>
+            <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel" Value="{031E4825-7B94-4dc3-B131-E946B44C8DD5}" />
+          </Not>
+        </case>
+        <case label="显示">
+          <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel" Value="{031E4825-7B94-4dc3-B131-E946B44C8DD5}" Type="REG_DWORD" Data="0" />
+        </case>
+        <case label="隐藏">
+          <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel" Value="{031E4825-7B94-4dc3-B131-E946B44C8DD5}" Type="REG_DWORD" Data="1" />
+        </case>
+      </Current>
+      <System>
+        <case label="显示">
+          <Not>
+            <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel" Value="{031E4825-7B94-4dc3-B131-E946B44C8DD5}" Type="REG_DWORD" Data="1" />
+          </Not>
+        </case>
+        <case label="隐藏">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel" Value="{031E4825-7B94-4dc3-B131-E946B44C8DD5}" Type="REG_DWORD" Data="1" />
+        </case>
+      </System>
+    </rule>
+  </section>
+  <section id="D08" name="导航窗格" about="改变文件夹左侧的入口，不代表删除原数据或卸载组件。">
+    <rule id="D069" title="库" scope="System">
+      <when>
+        <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{031E4825-7B94-4dc3-B131-E946B44C8DD5}\ShellFolder" Value="Attributes" Type="REG_DWORD" />
+      </when>
+      <System>
+        <test yes="隐藏" no="显示">
+          <And>
+            <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{031E4825-7B94-4dc3-B131-E946B44C8DD5}\ShellFolder" Value="Attributes" Type="REG_DWORD" Compare="&amp;" Data="100000" />
+            <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{031E4825-7B94-4dc3-B131-E946B44C8DD5}\ShellFolder" Value="Attributes" Type="REG_DWORD" Compare="&amp;" Data="100000" Wow64="True" />
+          </And>
+        </test>
+      </System>
+    </rule>
+    <rule id="D070" title="收藏夹" scope="System">
+      <when>
+        <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{323CA680-C24D-4099-B94D-446DD2D7249E}\ShellFolder" Value="Attributes" Type="REG_DWORD" />
+      </when>
+      <System>
+        <test yes="隐藏" no="显示">
+          <And>
+            <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{323CA680-C24D-4099-B94D-446DD2D7249E}\ShellFolder" Value="Attributes" Type="REG_DWORD" Compare="&amp;" Data="400000" />
+            <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{323CA680-C24D-4099-B94D-446DD2D7249E}\ShellFolder" Value="Attributes" Type="REG_DWORD" Compare="&amp;" Data="400000" Wow64="True" />
+          </And>
+        </test>
+      </System>
+    </rule>
+    <rule id="D071" title="家庭组" scope="System" note="需要旧版家庭组入口，部分系统已无该组件。">
+      <when>
+        <FileExist FilePath="%SystemRoot%\System32\provsvc.dll" />
+        <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{B4FB3F98-C1EA-428d-A78A-D1F5659CBA93}\ShellFolder" Value="Attributes" Type="REG_DWORD" />
+      </when>
+      <System>
+        <test yes="隐藏" no="显示">
+          <And>
+            <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{B4FB3F98-C1EA-428d-A78A-D1F5659CBA93}\ShellFolder" Value="Attributes" Type="REG_DWORD" Compare="&amp;" Data="100000" />
+            <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{B4FB3F98-C1EA-428d-A78A-D1F5659CBA93}\ShellFolder" Value="Attributes" Type="REG_DWORD" Compare="&amp;" Data="100000" Wow64="True" />
+          </And>
+        </test>
+      </System>
+    </rule>
+    <rule id="D072" title="网络" scope="System">
+      <when>
+        <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}\ShellFolder" Value="Attributes" Type="REG_DWORD" />
+      </when>
+      <System>
+        <test yes="隐藏" no="显示">
+          <And>
+            <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}\ShellFolder" Value="Attributes" Type="REG_DWORD" Compare="&amp;" Data="100000" />
+            <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}\ShellFolder" Value="Attributes" Type="REG_DWORD" Compare="&amp;" Data="100000" Wow64="True" />
+          </And>
+        </test>
+      </System>
+    </rule>
+    <rule id="D073" title="可移动设备" scope="System">
+      <when>
+        <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{F5FB2C77-0E2F-4A16-A381-3E560C68BC83}\ShellFolder" Value="Attributes" Type="REG_DWORD" />
+      </when>
+      <System>
+        <test yes="隐藏" no="显示">
+          <And>
+            <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{F5FB2C77-0E2F-4A16-A381-3E560C68BC83}\ShellFolder" Value="Attributes" Type="REG_DWORD" Compare="&amp;" Data="100000" />
+            <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{F5FB2C77-0E2F-4A16-A381-3E560C68BC83}\ShellFolder" Value="Attributes" Type="REG_DWORD" Compare="&amp;" Data="100000" Wow64="True" />
+          </And>
+        </test>
+      </System>
+    </rule>
+    <rule id="D074" title="OneDrive" scope="System">
+      <when>
+        <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}\ShellFolder" Value="Attributes" Type="REG_DWORD" />
+      </when>
+      <System>
+        <test yes="隐藏" no="显示">
+          <And>
+            <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}\ShellFolder" Value="Attributes" Type="REG_DWORD" Compare="&amp;" Data="100000" />
+            <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}\ShellFolder" Value="Attributes" Type="REG_DWORD" Compare="&amp;" Data="100000" Wow64="True" />
+          </And>
+        </test>
+      </System>
+    </rule>
+    <rule id="D075" title="快速访问" scope="System">
+      <when>
+        <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{679f85cb-0220-4080-b29b-5540cc05aab6}\ShellFolder" Value="Attributes" Type="REG_DWORD" />
+      </when>
+      <System>
+        <test yes="隐藏" no="显示">
+          <And>
+            <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{679f85cb-0220-4080-b29b-5540cc05aab6}\ShellFolder" Value="Attributes" Type="REG_DWORD" Compare="&amp;" Data="400000" />
+            <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{679f85cb-0220-4080-b29b-5540cc05aab6}\ShellFolder" Value="Attributes" Type="REG_DWORD" Compare="&amp;" Data="400000" Wow64="True" />
+          </And>
+        </test>
+      </System>
+    </rule>
+  </section>
+  <section id="D09" name="右键菜单" about="改变菜单入口可见性。部分入口依赖应用注册和文件类型。">
+    <rule id="D076" title="Intel 显卡菜单" scope="System">
+      <when>
+        <Or>
+          <RegExist Key="HKEY_CLASSES_ROOT\Directory\Background\ShellEx\ContextMenuHandlers\igfxDTCM" />
+          <RegExist Key="HKEY_CLASSES_ROOT\Directory\Background\ShellEx\ContextMenuHandlers\igfxOSP" />
+          <RegExist Key="HKEY_CLASSES_ROOT\Directory\Background\ShellEx\ContextMenuHandlers\igfxcui" />
+          <RegExist Key="HKEY_CLASSES_ROOT\Directory\Background\ShellEx\-ContextMenuHandlers\igfxDTCM" />
+          <RegExist Key="HKEY_CLASSES_ROOT\Directory\Background\ShellEx\-ContextMenuHandlers\igfxOSP" />
+          <RegExist Key="HKEY_CLASSES_ROOT\Directory\Background\ShellEx\-ContextMenuHandlers\igfxcui" />
+        </Or>
+      </when>
+      <System>
+        <test yes="隐藏" no="显示">
+          <Not>
+            <Or>
+              <RegExist Key="HKEY_CLASSES_ROOT\Directory\Background\ShellEx\ContextMenuHandlers\igfxDTCM" />
+              <RegExist Key="HKEY_CLASSES_ROOT\Directory\Background\ShellEx\ContextMenuHandlers\igfxOSP" />
+              <RegExist Key="HKEY_CLASSES_ROOT\Directory\Background\ShellEx\ContextMenuHandlers\igfxcui" />
+            </Or>
+          </Not>
+        </test>
+      </System>
+    </rule>
+    <rule id="D077" title="程序兼容性疑难解答" scope="System" note="对应特定程序类型，其他文件的菜单可能不同。">
+      <when>
+        <Or>
+          <RegExist Key="HKEY_CLASSES_ROOT\exefile\shellex\ContextMenuHandlers\Compatibility" />
+          <RegExist Key="HKEY_CLASSES_ROOT\Msi.Package\ShellEx\ContextMenuHandlers\Compatibility" />
+          <RegExist Key="HKEY_CLASSES_ROOT\lnkfile\shellex\ContextMenuHandlers\Compatibility" />
+          <RegExist Key="HKEY_CLASSES_ROOT\batfile\ShellEx\ContextMenuHandlers\Compatibility" />
+          <RegExist Key="HKEY_CLASSES_ROOT\cmdfile\ShellEx\ContextMenuHandlers\Compatibility" />
+          <RegExist Key="HKEY_CLASSES_ROOT\exefile\shellex\-ContextMenuHandlers\Compatibility" />
+          <RegExist Key="HKEY_CLASSES_ROOT\Msi.Package\ShellEx\-ContextMenuHandlers\Compatibility" />
+          <RegExist Key="HKEY_CLASSES_ROOT\lnkfile\shellex\-ContextMenuHandlers\Compatibility" />
+          <RegExist Key="HKEY_CLASSES_ROOT\batfile\ShellEx\-ContextMenuHandlers\Compatibility" />
+          <RegExist Key="HKEY_CLASSES_ROOT\cmdfile\ShellEx\-ContextMenuHandlers\Compatibility" />
+        </Or>
+      </when>
+      <System>
+        <test yes="隐藏" no="显示">
+          <Not>
+            <Or>
+              <RegExist Key="HKEY_CLASSES_ROOT\exefile\shellex\ContextMenuHandlers\Compatibility" />
+              <RegExist Key="HKEY_CLASSES_ROOT\Msi.Package\ShellEx\ContextMenuHandlers\Compatibility" />
+              <RegExist Key="HKEY_CLASSES_ROOT\lnkfile\shellex\ContextMenuHandlers\Compatibility" />
+              <RegExist Key="HKEY_CLASSES_ROOT\batfile\ShellEx\ContextMenuHandlers\Compatibility" />
+              <RegExist Key="HKEY_CLASSES_ROOT\cmdfile\ShellEx\ContextMenuHandlers\Compatibility" />
+            </Or>
+          </Not>
+        </test>
+      </System>
+    </rule>
+    <rule id="D078" title="Defender 扫描入口" mode="review" scope="System" />
+    <rule id="D079" title="BitLocker 管理入口" mode="review" scope="System" />
+    <rule id="D080" title="便携设备方式打开" scope="System">
+      <when>
+        <Or>
+          <RegExist Key="HKEY_CLASSES_ROOT\Drive\shellex\ContextMenuHandlers\{D6791A63-E7E2-4fee-BF52-5DED8E86E9B8}" />
+          <RegExist Key="HKEY_CLASSES_ROOT\Drive\shellex\-ContextMenuHandlers\{D6791A63-E7E2-4fee-BF52-5DED8E86E9B8}" />
+        </Or>
+      </when>
+      <System>
+        <test yes="隐藏" no="显示">
+          <Not>
+            <RegExist Key="HKEY_CLASSES_ROOT\Drive\shellex\ContextMenuHandlers\{D6791A63-E7E2-4fee-BF52-5DED8E86E9B8}" />
+          </Not>
+        </test>
+      </System>
+    </rule>
+    <rule id="D081" title="复制磁盘" scope="System">
+      <when>
+        <Or>
+          <RegExist Key="HKEY_CLASSES_ROOT\Drive\shellex\ContextMenuHandlers\{59099400-57FF-11CE-BD94-0020AF85B590}" />
+          <RegExist Key="HKEY_CLASSES_ROOT\Drive\shellex\-ContextMenuHandlers\{59099400-57FF-11CE-BD94-0020AF85B590}" />
+        </Or>
+      </when>
+      <System>
+        <test yes="隐藏" no="显示">
+          <Not>
+            <RegExist Key="HKEY_CLASSES_ROOT\Drive\shellex\ContextMenuHandlers\{59099400-57FF-11CE-BD94-0020AF85B590}" />
+          </Not>
+        </test>
+      </System>
+    </rule>
+    <rule id="D082" title="新建联系人" scope="System">
+      <when>
+        <Or>
+          <RegExist Key="HKEY_CLASSES_ROOT\.contact\ShellNew" />
+          <RegExist Key="HKEY_CLASSES_ROOT\.contact\-ShellNew" />
+        </Or>
+      </when>
+      <System>
+        <test yes="隐藏" no="显示">
+          <Not>
+            <RegExist Key="HKEY_CLASSES_ROOT\.contact\ShellNew" />
+          </Not>
+        </test>
+      </System>
+    </rule>
+    <rule id="D083" title="公文包" scope="System">
+      <when>
+        <Or>
+          <RegExist Key="HKEY_CLASSES_ROOT\Briefcase\ShellNew" />
+          <RegExist Key="HKEY_CLASSES_ROOT\*\shellex\ContextMenuHandlers\BriefcaseMenu" />
+          <RegExist Key="HKEY_CLASSES_ROOT\Folder\ShellEx\ContextMenuHandlers\BriefcaseMenu" />
+          <RegExist Key="HKEY_CLASSES_ROOT\Briefcase\-ShellNew" />
+          <RegExist Key="HKEY_CLASSES_ROOT\*\shellex\-ContextMenuHandlers\BriefcaseMenu" />
+          <RegExist Key="HKEY_CLASSES_ROOT\Folder\ShellEx\-ContextMenuHandlers\BriefcaseMenu" />
+        </Or>
+      </when>
+      <System>
+        <test yes="隐藏" no="显示">
+          <Not>
+            <Or>
+              <RegExist Key="HKEY_CLASSES_ROOT\Briefcase\ShellNew" />
+              <RegExist Key="HKEY_CLASSES_ROOT\*\shellex\ContextMenuHandlers\BriefcaseMenu" />
+              <RegExist Key="HKEY_CLASSES_ROOT\Folder\ShellEx\ContextMenuHandlers\BriefcaseMenu" />
+            </Or>
+          </Not>
+        </test>
+      </System>
+    </rule>
+    <rule id="D084" title="新建 ZIP 或 RAR 文件" scope="System">
+      <when>
+        <Or>
+          <RegExist Key="HKEY_CLASSES_ROOT\.rar\ShellNew" />
+          <RegExist Key="HKEY_CLASSES_ROOT\.zip\ShellNew" />
+          <RegExist Key="HKEY_CLASSES_ROOT\.rar\-ShellNew" />
+          <RegExist Key="HKEY_CLASSES_ROOT\.zip\-ShellNew" />
+        </Or>
+      </when>
+      <System>
+        <test yes="隐藏" no="显示">
+          <Not>
+            <Or>
+              <RegExist Key="HKEY_CLASSES_ROOT\.rar\ShellNew" />
+              <RegExist Key="HKEY_CLASSES_ROOT\.zip\ShellNew" />
+            </Or>
+          </Not>
+        </test>
+      </System>
+    </rule>
+    <rule id="D085" title="还原以前的版本" mode="review" scope="System" />
+    <rule id="D086" title="桌面小工具" scope="System">
+      <when>
+        <Or>
+          <RegExist Key="HKEY_CLASSES_ROOT\Directory\Background\shellex\ContextMenuHandlers\Gadgets" />
+          <RegExist Key="HKEY_CLASSES_ROOT\DesktopBackground\Shell\Gadgets" />
+          <RegExist Key="HKEY_CLASSES_ROOT\Directory\Background\shellex\-ContextMenuHandlers\Gadgets" />
+          <RegExist Key="HKEY_CLASSES_ROOT\DesktopBackground\-Shell\Gadgets" />
+        </Or>
+      </when>
+      <System>
+        <test yes="隐藏" no="显示">
+          <Not>
+            <RegExist Key="HKEY_CLASSES_ROOT\Directory\Background\shellex\ContextMenuHandlers\Gadgets" />
+            <RegExist Key="HKEY_CLASSES_ROOT\DesktopBackground\Shell\Gadgets" />
+          </Not>
+        </test>
+      </System>
+    </rule>
+    <rule id="D087" title="共享文件夹同步" scope="System">
+      <when>
+        <Or>
+          <RegExist Key="HKEY_CLASSES_ROOT\Directory\Background\shellex\ContextMenuHandlers\XXX Groove GFS Context Menu Handler XXX" />
+          <RegExist Key="HKEY_CLASSES_ROOT\*\shellex\ContextMenuHandlers\XXX Groove GFS Context Menu Handler XXX" />
+          <RegExist Key="HKEY_CLASSES_ROOT\Directory\shellex\ContextMenuHandlers\XXX Groove GFS Context Menu Handler XXX" />
+          <RegExist Key="HKEY_CLASSES_ROOT\Folder\ShellEx\ContextMenuHandlers\XXX Groove GFS Context Menu Handler XXX" />
+          <RegExist Key="HKEY_CLASSES_ROOT\AllFilesystemObjects\shellex\ContextMenuHandlers\XXX Groove GFS Context Menu Handler XXX" />
+          <RegExist Key="HKEY_CLASSES_ROOT\Directory\Background\shellex\-ContextMenuHandlers\XXX Groove GFS Context Menu Handler XXX" />
+          <RegExist Key="HKEY_CLASSES_ROOT\*\shellex\-ContextMenuHandlers\XXX Groove GFS Context Menu Handler XXX" />
+          <RegExist Key="HKEY_CLASSES_ROOT\Directory\shellex\-ContextMenuHandlers\XXX Groove GFS Context Menu Handler XXX" />
+          <RegExist Key="HKEY_CLASSES_ROOT\Folder\ShellEx\-ContextMenuHandlers\XXX Groove GFS Context Menu Handler XXX" />
+          <RegExist Key="HKEY_CLASSES_ROOT\AllFilesystemObjects\shellex\-ContextMenuHandlers\XXX Groove GFS Context Menu Handler XXX" />
+        </Or>
+      </when>
+      <System>
+        <test yes="隐藏" no="显示">
+          <Not>
+            <Or>
+              <RegExist Key="HKEY_CLASSES_ROOT\Directory\Background\shellex\ContextMenuHandlers\XXX Groove GFS Context Menu Handler XXX" />
+              <RegExist Key="HKEY_CLASSES_ROOT\*\shellex\ContextMenuHandlers\XXX Groove GFS Context Menu Handler XXX" />
+              <RegExist Key="HKEY_CLASSES_ROOT\Directory\shellex\ContextMenuHandlers\XXX Groove GFS Context Menu Handler XXX" />
+              <RegExist Key="HKEY_CLASSES_ROOT\Folder\ShellEx\ContextMenuHandlers\XXX Groove GFS Context Menu Handler XXX" />
+              <RegExist Key="HKEY_CLASSES_ROOT\AllFilesystemObjects\shellex\ContextMenuHandlers\XXX Groove GFS Context Menu Handler XXX" />
+            </Or>
+          </Not>
+        </test>
+      </System>
+    </rule>
+    <rule id="D088" title="刻录到光盘" scope="System">
+      <when>
+        <Or>
+          <RegExist Key="HKEY_CLASSES_ROOT\Drive\shellex\ContextMenuHandlers\{fbeb8a05-beee-4442-804e-409d6c4515e9}" />
+          <RegExist Key="HKEY_CLASSES_ROOT\Drive\shellex\-ContextMenuHandlers\{fbeb8a05-beee-4442-804e-409d6c4515e9}" />
+        </Or>
+      </when>
+      <System>
+        <test yes="隐藏" no="显示">
+          <Not>
+            <RegExist Key="HKEY_CLASSES_ROOT\Drive\shellex\ContextMenuHandlers\{fbeb8a05-beee-4442-804e-409d6c4515e9}" />
+          </Not>
+        </test>
+      </System>
+    </rule>
+    <rule id="D089" title="共享 · 所有对象" scope="System">
+      <when>
+        <Or>
+          <RegExist Key="HKEY_CLASSES_ROOT\*\shellex\ContextMenuHandlers\ModernSharing" />
+          <RegExist Key="HKEY_CLASSES_ROOT\*\shellex\-ContextMenuHandlers\ModernSharing" />
+        </Or>
+      </when>
+      <System>
+        <test yes="隐藏" no="显示">
+          <Not>
+            <RegExist Key="HKEY_CLASSES_ROOT\*\shellex\ContextMenuHandlers\ModernSharing" />
+          </Not>
+        </test>
+      </System>
+    </rule>
+    <rule id="D090" title="共享 · 文件与库" scope="System" note="涉及多个对象类型，需要逐项核对注册状态。">
+      <when>
+        <Not>
+          <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{e2bf9676-5f8f-435c-97eb-11607a5bedf7}" />
+        </Not>
+        <Or>
+          <RegExist Key="HKEY_CLASSES_ROOT\*\shellex\ContextMenuHandlers\Sharing" />
+          <RegExist Key="HKEY_CLASSES_ROOT\Directory\shellex\ContextMenuHandlers\Sharing" />
+          <RegExist Key="HKEY_CLASSES_ROOT\Directory\Background\shellex\ContextMenuHandlers\Sharing" />
+          <RegExist Key="HKEY_CLASSES_ROOT\Drive\shellex\ContextMenuHandlers\Sharing" />
+          <RegExist Key="HKEY_CLASSES_ROOT\LibraryFolder\background\shellex\ContextMenuHandlers\Sharing" />
+          <RegExist Key="HKEY_CLASSES_ROOT\*\shellex\-ContextMenuHandlers\Sharing" />
+          <RegExist Key="HKEY_CLASSES_ROOT\Directory\shellex\-ContextMenuHandlers\Sharing" />
+          <RegExist Key="HKEY_CLASSES_ROOT\Directory\Background\shellex\-ContextMenuHandlers\Sharing" />
+          <RegExist Key="HKEY_CLASSES_ROOT\Drive\shellex\-ContextMenuHandlers\Sharing" />
+          <RegExist Key="HKEY_CLASSES_ROOT\LibraryFolder\background\shellex\-ContextMenuHandlers\Sharing" />
+        </Or>
+      </when>
+      <System>
+        <test yes="隐藏" no="显示">
+          <Not>
+            <Or>
+              <RegExist Key="HKEY_CLASSES_ROOT\*\shellex\ContextMenuHandlers\Sharing" />
+              <RegExist Key="HKEY_CLASSES_ROOT\Directory\shellex\ContextMenuHandlers\Sharing" />
+              <RegExist Key="HKEY_CLASSES_ROOT\Directory\Background\shellex\ContextMenuHandlers\Sharing" />
+              <RegExist Key="HKEY_CLASSES_ROOT\Drive\shellex\ContextMenuHandlers\Sharing" />
+              <RegExist Key="HKEY_CLASSES_ROOT\LibraryFolder\background\shellex\ContextMenuHandlers\Sharing" />
+            </Or>
+          </Not>
+        </test>
+      </System>
+    </rule>
+    <rule id="D091" title="授予访问权限" scope="System" note="仅指右键菜单入口，不能据此判断实际共享权限。">
+      <when>
+        <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{e2bf9676-5f8f-435c-97eb-11607a5bedf7}" />
+        <Or>
+          <RegExist Key="HKEY_CLASSES_ROOT\*\shellex\ContextMenuHandlers\Sharing" />
+          <RegExist Key="HKEY_CLASSES_ROOT\Directory\shellex\ContextMenuHandlers\Sharing" />
+          <RegExist Key="HKEY_CLASSES_ROOT\Directory\Background\shellex\ContextMenuHandlers\Sharing" />
+          <RegExist Key="HKEY_CLASSES_ROOT\Drive\shellex\ContextMenuHandlers\Sharing" />
+          <RegExist Key="HKEY_CLASSES_ROOT\LibraryFolder\background\shellex\ContextMenuHandlers\Sharing" />
+          <RegExist Key="HKEY_CLASSES_ROOT\*\shellex\-ContextMenuHandlers\Sharing" />
+          <RegExist Key="HKEY_CLASSES_ROOT\Directory\shellex\-ContextMenuHandlers\Sharing" />
+          <RegExist Key="HKEY_CLASSES_ROOT\Directory\Background\shellex\-ContextMenuHandlers\Sharing" />
+          <RegExist Key="HKEY_CLASSES_ROOT\Drive\shellex\-ContextMenuHandlers\Sharing" />
+          <RegExist Key="HKEY_CLASSES_ROOT\LibraryFolder\background\shellex\-ContextMenuHandlers\Sharing" />
+        </Or>
+      </when>
+      <System>
+        <test yes="隐藏" no="显示">
+          <Not>
+            <Or>
+              <RegExist Key="HKEY_CLASSES_ROOT\*\shellex\ContextMenuHandlers\Sharing" />
+              <RegExist Key="HKEY_CLASSES_ROOT\Directory\shellex\ContextMenuHandlers\Sharing" />
+              <RegExist Key="HKEY_CLASSES_ROOT\Directory\Background\shellex\ContextMenuHandlers\Sharing" />
+              <RegExist Key="HKEY_CLASSES_ROOT\Drive\shellex\ContextMenuHandlers\Sharing" />
+              <RegExist Key="HKEY_CLASSES_ROOT\LibraryFolder\background\shellex\ContextMenuHandlers\Sharing" />
+            </Or>
+          </Not>
+        </test>
+      </System>
+    </rule>
+    <rule id="D092" title="始终脱机可用" scope="System" note="依赖脱机文件组件及资源管理器集成。">
+      <when>
+        <Or>
+          <RegExist Key="HKEY_CLASSES_ROOT\Directory\shellex\ContextMenuHandlers\Offline Files" />
+          <RegExist Key="HKEY_CLASSES_ROOT\Folder\ShellEx\ContextMenuHandlers\Offline Files" />
+          <RegExist Key="HKEY_CLASSES_ROOT\AllFilesystemObjects\shellex\ContextMenuHandlers\{474C98EE-CF3D-41f5-80E3-4AAB0AB04301}" />
+          <RegExist Key="HKEY_CLASSES_ROOT\Directory\shellex\-ContextMenuHandlers\Offline Files" />
+          <RegExist Key="HKEY_CLASSES_ROOT\Folder\ShellEx\-ContextMenuHandlers\Offline Files" />
+          <RegExist Key="HKEY_CLASSES_ROOT\AllFilesystemObjects\shellex\-ContextMenuHandlers\{474C98EE-CF3D-41f5-80E3-4AAB0AB04301}" />
+        </Or>
+      </when>
+      <System>
+        <test yes="隐藏" no="显示">
+          <Not>
+            <Or>
+              <RegExist Key="HKEY_CLASSES_ROOT\Directory\shellex\ContextMenuHandlers\Offline Files" />
+              <RegExist Key="HKEY_CLASSES_ROOT\Folder\ShellEx\ContextMenuHandlers\Offline Files" />
+              <RegExist Key="HKEY_CLASSES_ROOT\AllFilesystemObjects\shellex\ContextMenuHandlers\{474C98EE-CF3D-41f5-80E3-4AAB0AB04301}" />
+            </Or>
+          </Not>
+        </test>
+      </System>
+    </rule>
+    <rule id="D093" title="固定到快速访问" scope="System">
+      <when>
+        <Or>
+          <RegExist Key="HKEY_CLASSES_ROOT\Folder\shell\pintohome" />
+          <RegExist Key="HKEY_CLASSES_ROOT\Folder\-shell\pintohome" />
+        </Or>
+      </when>
+      <System>
+        <test yes="隐藏" no="显示">
+          <Not>
+            <RegExist Key="HKEY_CLASSES_ROOT\Folder\shell\pintohome" />
+          </Not>
+        </test>
+      </System>
+    </rule>
+    <rule id="D094" title="OneDrive 文件同步" scope="System">
+      <when>
+        <Or>
+          <RegExist Key="HKEY_CLASSES_ROOT\*\shellex\ContextMenuHandlers\ FileSyncEx" />
+          <RegExist Key="HKEY_CLASSES_ROOT\*\-shellex\ContextMenuHandlers\ FileSyncEx" />
+        </Or>
+      </when>
+      <System>
+        <test yes="隐藏" no="显示">
+          <Not>
+            <RegExist Key="HKEY_CLASSES_ROOT\*\shellex\ContextMenuHandlers\ FileSyncEx" />
+          </Not>
+        </test>
+      </System>
+    </rule>
+    <rule id="D095" title="工作文件夹" scope="System">
+      <when>
+        <Or>
+          <RegExist Key="HKEY_CLASSES_ROOT\*\shellex\ContextMenuHandlers\WorkFolders" />
+          <RegExist Key="HKEY_CLASSES_ROOT\Directory\shellex\ContextMenuHandlers\WorkFolders" />
+          <RegExist Key="HKEY_CLASSES_ROOT\Directory\background\shellex\ContextMenuHandlers\WorkFolders" />
+          <RegExist Key="HKEY_CLASSES_ROOT\AllFilesystemObjects\shell\LaunchWorkfoldersControl" />
+          <RegExist Key="HKEY_CLASSES_ROOT\*\-shellex\ContextMenuHandlers\WorkFolders" />
+          <RegExist Key="HKEY_CLASSES_ROOT\Directory\-shellex\ContextMenuHandlers\WorkFolders" />
+          <RegExist Key="HKEY_CLASSES_ROOT\Directory\background\-shellex\ContextMenuHandlers\WorkFolders" />
+          <RegExist Key="HKEY_CLASSES_ROOT\AllFilesystemObjects\-shell\LaunchWorkfoldersControl" />
+        </Or>
+      </when>
+      <System>
+        <test yes="隐藏" no="显示">
+          <Not>
+            <Or>
+              <RegExist Key="HKEY_CLASSES_ROOT\*\shellex\ContextMenuHandlers\WorkFolders" />
+              <RegExist Key="HKEY_CLASSES_ROOT\Directory\shellex\ContextMenuHandlers\WorkFolders" />
+              <RegExist Key="HKEY_CLASSES_ROOT\Directory\background\shellex\ContextMenuHandlers\WorkFolders" />
+              <RegExist Key="HKEY_CLASSES_ROOT\AllFilesystemObjects\shell\LaunchWorkfoldersControl" />
+            </Or>
+          </Not>
+        </test>
+      </System>
+    </rule>
+    <rule id="D096" title="3D 查看器" scope="System">
+      <when>
+        <Or>
+          <RegExist Key="HKEY_CLASSES_ROOT\SystemFileAssociations\.bmp\Shell\T3D Print" />
+          <RegExist Key="HKEY_CLASSES_ROOT\SystemFileAssociations\.jpg\Shell\T3D Print" />
+          <RegExist Key="HKEY_CLASSES_ROOT\SystemFileAssociations\.png\Shell\T3D Print" />
+          <RegExist Key="HKEY_CLASSES_ROOT\DismRegBackup\SystemFileAssociations\.bmp\Shell\T3D Print" />
+          <RegExist Key="HKEY_CLASSES_ROOT\DismRegBackup\SystemFileAssociations\.jpg\Shell\T3D Print" />
+          <RegExist Key="HKEY_CLASSES_ROOT\DismRegBackup\SystemFileAssociations\.png\Shell\T3D Print" />
+        </Or>
+      </when>
+      <System>
+        <test yes="隐藏" no="显示">
+          <Not>
+            <Or>
+              <RegExist Key="HKEY_CLASSES_ROOT\SystemFileAssociations\.bmp\Shell\T3D Print" />
+              <RegExist Key="HKEY_CLASSES_ROOT\SystemFileAssociations\.jpg\Shell\T3D Print" />
+              <RegExist Key="HKEY_CLASSES_ROOT\SystemFileAssociations\.png\Shell\T3D Print" />
+            </Or>
+          </Not>
+        </test>
+      </System>
+    </rule>
+    <rule id="D097" title="画图 3D" scope="System">
+      <when>
+        <Or>
+          <RegExist Key="HKEY_CLASSES_ROOT\SystemFileAssociations\.tiff\Shell\3D Edit" />
+          <RegExist Key="HKEY_CLASSES_ROOT\SystemFileAssociations\.tif\Shell\3D Edit" />
+          <RegExist Key="HKEY_CLASSES_ROOT\SystemFileAssociations\.png\Shell\3D Edit" />
+          <RegExist Key="HKEY_CLASSES_ROOT\SystemFileAssociations\.jpg\Shell\3D Edit" />
+          <RegExist Key="HKEY_CLASSES_ROOT\SystemFileAssociations\.jpeg\Shell\3D Edit" />
+          <RegExist Key="HKEY_CLASSES_ROOT\SystemFileAssociations\.jpe\Shell\3D Edit" />
+          <RegExist Key="HKEY_CLASSES_ROOT\SystemFileAssociations\.jfif\Shell\3D Edit" />
+          <RegExist Key="HKEY_CLASSES_ROOT\SystemFileAssociations\.gif\Shell\3D Edit" />
+          <RegExist Key="HKEY_CLASSES_ROOT\SystemFileAssociations\.fbx\Shell\3D Edit" />
+          <RegExist Key="HKEY_CLASSES_ROOT\SystemFileAssociations\.bmp\Shell\3D Edit" />
+          <RegExist Key="HKEY_CLASSES_ROOT\SystemFileAssociations\.3mf\Shell\3D Edit" />
+          <RegExist Key="HKEY_CLASSES_ROOT\DismRegBackup\SystemFileAssociations\.tiff\Shell\3D Edit" />
+          <RegExist Key="HKEY_CLASSES_ROOT\DismRegBackup\SystemFileAssociations\.tif\Shell\3D Edit" />
+          <RegExist Key="HKEY_CLASSES_ROOT\DismRegBackup\SystemFileAssociations\.png\Shell\3D Edit" />
+          <RegExist Key="HKEY_CLASSES_ROOT\DismRegBackup\SystemFileAssociations\.jpg\Shell\3D Edit" />
+          <RegExist Key="HKEY_CLASSES_ROOT\DismRegBackup\SystemFileAssociations\.jpeg\Shell\3D Edit" />
+          <RegExist Key="HKEY_CLASSES_ROOT\DismRegBackup\SystemFileAssociations\.jpe\Shell\3D Edit" />
+          <RegExist Key="HKEY_CLASSES_ROOT\DismRegBackup\SystemFileAssociations\.jfif\Shell\3D Edit" />
+          <RegExist Key="HKEY_CLASSES_ROOT\DismRegBackup\SystemFileAssociations\.gif\Shell\3D Edit" />
+          <RegExist Key="HKEY_CLASSES_ROOT\DismRegBackup\SystemFileAssociations\.fbx\Shell\3D Edit" />
+          <RegExist Key="HKEY_CLASSES_ROOT\DismRegBackup\SystemFileAssociations\.bmp\Shell\3D Edit" />
+          <RegExist Key="HKEY_CLASSES_ROOT\DismRegBackup\SystemFileAssociations\.3mf\Shell\3D Edit" />
+        </Or>
+      </when>
+      <System>
+        <test yes="隐藏" no="显示">
+          <Not>
+            <Or>
+              <RegExist Key="HKEY_CLASSES_ROOT\SystemFileAssociations\.tiff\Shell\3D Edit" />
+              <RegExist Key="HKEY_CLASSES_ROOT\SystemFileAssociations\.tif\Shell\3D Edit" />
+              <RegExist Key="HKEY_CLASSES_ROOT\SystemFileAssociations\.png\Shell\3D Edit" />
+              <RegExist Key="HKEY_CLASSES_ROOT\SystemFileAssociations\.jpg\Shell\3D Edit" />
+              <RegExist Key="HKEY_CLASSES_ROOT\SystemFileAssociations\.jpeg\Shell\3D Edit" />
+              <RegExist Key="HKEY_CLASSES_ROOT\SystemFileAssociations\.jpe\Shell\3D Edit" />
+              <RegExist Key="HKEY_CLASSES_ROOT\SystemFileAssociations\.jfif\Shell\3D Edit" />
+              <RegExist Key="HKEY_CLASSES_ROOT\SystemFileAssociations\.gif\Shell\3D Edit" />
+              <RegExist Key="HKEY_CLASSES_ROOT\SystemFileAssociations\.fbx\Shell\3D Edit" />
+              <RegExist Key="HKEY_CLASSES_ROOT\SystemFileAssociations\.bmp\Shell\3D Edit" />
+              <RegExist Key="HKEY_CLASSES_ROOT\SystemFileAssociations\.3mf\Shell\3D Edit" />
+            </Or>
+          </Not>
+        </test>
+      </System>
+    </rule>
+    <rule id="D098" title="包含到库" scope="System">
+      <when>
+        <Or>
+          <RegExist Key="HKEY_CLASSES_ROOT\Folder\shellex\ContextMenuHandlers\Library Location" />
+          <RegExist Key="HKEY_CLASSES_ROOT\Folder\shellex\-ContextMenuHandlers\Library Location" />
+        </Or>
+      </when>
+      <System>
+        <test yes="隐藏" no="显示">
+          <Not>
+            <RegExist Key="HKEY_CLASSES_ROOT\Folder\shellex\ContextMenuHandlers\Library Location" />
+          </Not>
+        </test>
+      </System>
+    </rule>
+    <rule id="D099" title="NVIDIA 控制面板入口" scope="System" note="只核对桌面菜单的入口，不能据此判断驱动是否可用。">
+      <when>
+        <Or>
+          <RegExist Key="HKEY_CLASSES_ROOT\Directory\Background\shellex\ContextMenuHandlers\NvCplDesktopContext" />
+          <RegExist Key="HKEY_CLASSES_ROOT\Directory\Background\shellex\-ContextMenuHandlers\NvCplDesktopContext" />
+        </Or>
+      </when>
+      <System>
+        <test yes="隐藏" no="显示">
+          <Not>
+            <RegExist Key="HKEY_CLASSES_ROOT\Directory\Background\shellex\ContextMenuHandlers\NvCplDesktopContext" />
+          </Not>
+        </test>
+      </System>
+    </rule>
+  </section>
+  <section id="D10" name="旧版 Microsoft Edge" about="适用旧版 Edge 组件，不推断 Chromium 版本状态。">
+    <rule id="D100" title="首次运行欢迎页" scope="System">
+      <when>
+        <OSVersion Compare="&gt;=">10.0</OSVersion>
+        <FileExist FilePath="%SystemRoot%\SystemApps\Microsoft.MicrosoftEdge_8wekyb3d8bbwe\AppxManifest.xml" />
+      </when>
+      <System>
+        <test yes="跳过" no="显示">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\MicrosoftEdge" Value="PreventFirstRunPage" Type="REG_DWORD" Data="0" />
+        </test>
+      </System>
+    </rule>
+    <rule id="D101" title="Flash 即点即用" mode="review" scope="System" />
+  </section>
+  <section id="D11" name="Internet Explorer" about="仅对旧版 IE 配置进行核对，不代表其他浏览器的状态。">
+    <rule id="D102" title="关闭多标签提示" scope="Current Default">
+      <when />
+      <Current>
+        <test yes="关闭" no="开启">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Internet Explorer\TabbedBrowsing" Value="WarnOnClose" Type="REG_DWORD" Data="0" />
+        </test>
+      </Current>
+    </rule>
+    <rule id="D103" title="自动切换到新标签" scope="Current Default">
+      <when />
+      <Current>
+        <test yes="开启" no="关闭">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Internet Explorer\TabbedBrowsing" Value="OpenInForeground" Type="REG_DWORD" Data="1" />
+        </test>
+      </Current>
+    </rule>
+    <rule id="D104" title="外部链接用新标签打开" scope="Current Default">
+      <when />
+      <Current>
+        <test yes="开启" no="关闭">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Internet Explorer\TabbedBrowsing" Value="ShortcutBehavior" Type="REG_DWORD" Data="1" />
+        </test>
+      </Current>
+    </rule>
+    <rule id="D105" title="全站兼容性视图" scope="Current Default">
+      <when />
+      <Current>
+        <test yes="开启" no="关闭">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Internet Explorer\BrowserEmulation" Value="AllSitesCompatibilityMode" Type="REG_DWORD" Data="1" />
+        </test>
+      </Current>
+    </rule>
+    <rule id="D106" title="表单自动完成" scope="Current Default">
+      <when />
+      <Current>
+        <test yes="开启" no="关闭">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Internet Explorer\Main" Value="Use FormSuggest" Type="REG_SZ" Data="yes" />
+        </test>
+      </Current>
+    </rule>
+    <rule id="D107" title="建议网站" scope="Current Default">
+      <when />
+      <Current>
+        <test yes="关闭" no="开启">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Internet Explorer\Suggested Sites" Value="Enabled" Type="REG_DWORD" Data="0" />
+        </test>
+      </Current>
+    </rule>
+    <rule id="D108" title="首次运行向导" scope="Current Default">
+      <when />
+      <Current>
+        <test yes="跳过" no="显示">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Internet Explorer\Main" Value="RunOnceHasShown" Type="REG_DWORD" Data="1" />
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Internet Explorer\Main" Value="RunOnceComplete" Type="REG_DWORD" Data="1" />
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Internet Explorer\Main" Value="DisableFirstRunCustomize" Type="REG_DWORD" Data="1" />
+        </test>
+      </Current>
+    </rule>
+    <rule id="D109" title="附件来源区域信息" mode="review" scope="Current Default" />
+    <rule id="D110" title="增强保护模式" mode="review" scope="Current Default" />
+    <rule id="D111" title="增强保护的 64 位进程" mode="review" scope="Current Default" />
+    <rule id="D112" title="锁定工具栏" scope="Current Default">
+      <when />
+      <Current>
+        <test yes="开启" no="关闭">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Internet Explorer\Toolbar" Value="Locked" Type="REG_DWORD" Data="1" />
+        </test>
+      </Current>
+    </rule>
+    <rule id="D113" title="并发下载数提高至 10" scope="Current Default" note="旧版浏览器连接参数不代表当前网络吞吐。">
+      <when />
+      <Current>
+        <test yes="开启" no="关闭">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Internet Settings" Value="MaxConnectionsPer1_0Server" Type="REG_DWORD" Data="A" />
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Internet Settings" Value="MaxConnectionsPerServer" Type="REG_DWORD" Data="A" />
+        </test>
+      </Current>
+    </rule>
+    <rule id="D114" title="弹窗使用新标签" scope="Current Default">
+      <when />
+      <Current>
+        <test yes="开启" no="关闭">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Internet Explorer\TabbedBrowsing" Value="PopupsUseNewWindow" Type="REG_DWORD" Data="2" />
+        </test>
+      </Current>
+    </rule>
+    <rule id="D115" title="浏览器自动更新" mode="review" scope="Current Default" note="旧浏览器更新渠道由当前系统及组织策略决定。" />
+    <rule id="D116" title="反馈按钮" scope="Current Default">
+      <when>
+        <OSVersion Compare="&gt;=">10.0</OSVersion>
+      </when>
+      <Current>
+        <test yes="隐藏" no="显示">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Policies\Microsoft\Internet Explorer\Restrictions" Value="NoHelpItemSendFeedback" Type="REG_DWORD" Data="1" />
+        </test>
+      </Current>
+    </rule>
+  </section>
+  <section id="D12" name="微软拼音" about="影响输入法初始模式和候选字行为。需要安装对应输入法。">
+    <rule id="D117" title="默认使用英语输入" scope="Current Default">
+      <when>
+        <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\InputMethod\Chs" />
+        <OSVersion Compare="&gt;=">6.4</OSVersion>
+      </when>
+      <Current>
+        <test yes="开启" no="关闭">
+          <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\InputMethod\Settings\CHS" Value="Default Mode" Type="REG_DWORD" Data="1" />
+        </test>
+      </Current>
+    </rule>
+    <rule id="D118" title="云候选" scope="Current Default">
+      <when>
+        <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\InputMethod\Chs" />
+      </when>
+      <Current>
+        <test yes="关闭" no="开启">
+          <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\InputMethod\Settings\CHS" Value="Enable Cloud Candidate" Type="REG_DWORD" Data="0" />
+        </test>
+      </Current>
+    </rule>
+    <rule id="D119" title="模糊音" scope="Current Default">
+      <when>
+        <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\InputMethod\Chs" />
+      </when>
+      <Current>
+        <test yes="开启" no="关闭">
+          <RegExist Key="HKEY_CURRENT_USER\SOFTWARE\Microsoft\InputMethod\Settings\CHS" Value="Enable Fuzzy Input" Type="REG_DWORD" Data="1" />
+        </test>
+      </Current>
+    </rule>
+  </section>
+  <section id="D13" name="微软注音" about="影响注音输入模式。需要安装对应输入法。">
+    <rule id="D120" title="默认输入模式" scope="Current">
+      <when>
+        <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\IME\15.0\IMETC" />
+        <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\IME\15.0\IMETC" />
+      </when>
+      <Current>
+        <case label="中文">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\IME\15.0\IMETC" Value="Default Input Mode" Type="REG_DWORD" Data="0" />
+        </case>
+        <case label="英数">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\IME\15.0\IMETC" Value="Default Input Mode" Type="REG_DWORD" Data="1" />
+        </case>
+      </Current>
+    </rule>
+  </section>
+  <section id="D14" name="Windows 更新" about="可能影响系统维护、重启和驱动更新。需要核对组织策略。">
+    <rule id="D121" title="无重启更新自动安装" scope="System">
+      <when />
+      <System>
+        <test yes="开启" no="关闭">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU" Value="AutoInstallMinorUpdates" Type="REG_DWORD" Data="1" />
+        </test>
+      </System>
+    </rule>
+    <rule id="D122" title="有用户登录时阻止自动重启" scope="System">
+      <when />
+      <System>
+        <test yes="开启" no="关闭">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU" Value="NoAutoRebootWithLoggedOnUsers" Type="REG_DWORD" Data="1" />
+        </test>
+      </System>
+    </rule>
+    <rule id="D123" title="更新包含驱动程序" note="排除驱动后需另行维护硬件驱动。" scope="System">
+      <when>
+        <OSVersion Compare="&gt;=">10.0.14328.1000</OSVersion>
+      </when>
+      <System>
+        <test yes="排除" no="包含">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate" Value="ExcludeWUDriversInQualityUpdate" Type="REG_DWORD" Data="1" />
+        </test>
+      </System>
+    </rule>
+    <rule id="D124" title="恶意软件删除工具更新" mode="review" scope="System" />
+    <rule id="D125" title="自动更新模式 · 旧版" mode="review" scope="System" note="仅识别历史配置，不修改系统更新方式。">
+      <when>
+        <OSVersion Compare="&lt;">6.4</OSVersion>
+        <Not>
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU" Value="AUOptions" Type="REG_DWORD" />
+        </Not>
+      </when>
+      <System>
+        <case label="不检查" missing="true">
+          <Or>
+            <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update" Value="AUOptions" Type="REG_DWORD" Data="1" />
+            <Not>
+              <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update" Value="AUOptions" Type="REG_DWORD" />
+            </Not>
+          </Or>
+        </case>
+        <case label="仅检查">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update" Value="AUOptions" Type="REG_DWORD" Data="2" />
+        </case>
+        <case label="检查并下载">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update" Value="AUOptions" Type="REG_DWORD" Data="3" />
+        </case>
+        <case label="自动安装">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update" Value="AUOptions" Type="REG_DWORD" Data="4" />
+        </case>
+      </System>
+    </rule>
+    <rule id="D126" title="自动更新模式 · 策略" mode="review" scope="System">
+      <when>
+        <Or>
+          <OSVersion Compare="&gt;=">6.4</OSVersion>
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU" Value="AUOptions" Type="REG_DWORD" />
+        </Or>
+      </when>
+      <System>
+        <case label="不检查">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU" Value="AUOptions" Type="REG_DWORD" Data="1" />
+        </case>
+        <case label="仅检查">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU" Value="AUOptions" Type="REG_DWORD" Data="2" />
+        </case>
+        <case label="检查并下载">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU" Value="AUOptions" Type="REG_DWORD" Data="3" />
+        </case>
+        <case label="自动安装" missing="true">
+          <Or>
+            <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU" Value="AUOptions" Type="REG_DWORD" Data="4" />
+            <Not>
+              <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU" Value="AUOptions" />
+            </Not>
+          </Or>
+        </case>
+      </System>
+    </rule>
+    <rule id="D127" title="IE 9 升级" mode="review" scope="System" />
+    <rule id="D128" title="IE 10 升级" mode="review" scope="System" />
+    <rule id="D129" title="IE 11 升级" mode="review" scope="System" />
+  </section>
+  <section id="D15" name="记事本" about="经典记事本偏好。新版应用可能另行保存配置。">
+    <rule id="D130" title="自动换行" scope="Current Default">
+      <when />
+      <Current>
+        <test yes="开启" no="关闭">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Notepad" Value="fWrap" Type="REG_DWORD" Data="1" />
+        </test>
+      </Current>
+    </rule>
+    <rule id="D131" title="状态栏" scope="Current Default">
+      <when />
+      <Current>
+        <test yes="显示" no="隐藏">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Notepad" Value="StatusBar" Type="REG_DWORD" Data="1" />
+        </test>
+      </Current>
+    </rule>
+  </section>
+  <section id="D16" name="网络与共享" about="会影响连接、共享和远程协助。仅供核对。">
+    <rule id="D132" title="默认共享" mode="review" scope="System" note="网络访问范围需结合共享、权限和网络配置文件判断。" />
+    <rule id="D133" title="Windows 防火墙" mode="review" scope="System" />
+    <rule id="D134" title="远程协助" mode="review" scope="System" />
+    <rule id="D135" title="SMB 1.0" mode="review" scope="System" />
+  </section>
+  <section id="D17" name="服务与维护" about="配置匹配不代表服务正在运行。需单独检查依赖与触发条件。">
+    <rule id="D136" title="程序兼容性助手" scope="System" note="检查服务启动配置。未运行不等于已禁用。">
+      <when>
+        <QueryServiceStart Name="PcaSvc" />
+      </when>
+      <System>
+        <test yes="禁用配置" no="其他配置">
+          <QueryServiceStart Name="PcaSvc" Type="4" />
+        </test>
+      </System>
+    </rule>
+    <rule id="D137" title="远程注册表" mode="review" scope="System" />
+    <rule id="D138" title="诊断策略服务" scope="System">
+      <when>
+        <QueryServiceStart Name="DPS" />
+      </when>
+      <System>
+        <test yes="禁用配置" no="其他配置">
+          <QueryServiceStart Name="DPS" Type="4" />
+        </test>
+      </System>
+    </rule>
+    <rule id="D139" title="IP 转换服务" scope="System">
+      <when>
+        <QueryServiceStart Name="iphlpsvc" />
+      </when>
+      <System>
+        <test yes="禁用配置" no="其他配置">
+          <QueryServiceStart Name="iphlpsvc" Type="4" />
+        </test>
+      </System>
+    </rule>
+    <rule id="D140" title="Windows 搜索服务" note="与搜索索引有关，启动类型不能证明此刻是否提供索引。" scope="System">
+      <when>
+        <QueryServiceStart Name="WSearch" />
+      </when>
+      <System>
+        <test yes="禁用配置" no="其他配置">
+          <QueryServiceStart Name="WSearch" Type="4" />
+        </test>
+      </System>
+    </rule>
+    <rule id="D141" title="Windows 错误报告" scope="System">
+      <when>
+        <QueryServiceStart Name="WerSvc" />
+      </when>
+      <System>
+        <test yes="禁用配置" no="其他配置">
+          <QueryServiceStart Name="WerSvc" Type="4" />
+        </test>
+      </System>
+    </rule>
+    <rule id="D142" title="家庭组提供程序" scope="System">
+      <when>
+        <FileExist FilePath="%SystemRoot%\System32\provsvc.dll" />
+        <QueryServiceStart Name="HomeGroupProvider" />
+      </when>
+      <System>
+        <test yes="禁用配置" no="其他配置">
+          <QueryServiceStart Name="HomeGroupProvider" Type="4" />
+        </test>
+      </System>
+    </rule>
+    <rule id="D143" title="客户体验改进计划" mode="review" scope="System" note="仅收录计划名称，不操作数据收集及服务。" />
+    <rule id="D144" title="NTFS 分布式链接跟踪" scope="System" note="源规则将手动与禁用两种配置合并。不能由此判定服务运行状态。">
+      <when>
+        <QueryServiceStart Name="TrkWks" />
+      </when>
+      <System>
+        <test yes="手动或禁用" no="其他配置">
+          <Or>
+            <QueryServiceStart Name="TrkWks" Type="3" />
+            <QueryServiceStart Name="TrkWks" Type="4" />
+          </Or>
+        </test>
+      </System>
+    </rule>
+    <rule id="D145" title="自动维护计划" scope="System">
+      <when />
+      <System>
+        <test yes="禁用配置" no="其他配置">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\ScheduledDiagnostics" Value="EnabledExecution" Type="REG_DWORD" Data="0" />
+        </test>
+      </System>
+    </rule>
+  </section>
+  <section id="D18" name="WinRAR" about="仅对已安装的 WinRAR 及其菜单集成有效。">
+    <rule id="D146" title="锁定工具栏" scope="Current Default">
+      <when>
+        <RegExist Key="HKEY_LOCAL_MACHINE\Software\WinRAR" Wow64="All" />
+      </when>
+      <Current>
+        <test yes="开启" no="关闭">
+          <RegExist Key="HKEY_CURRENT_USER\Software\WinRAR\General\Toolbar" Value="Lock" Type="REG_DWORD" Data="1" />
+        </test>
+      </Current>
+    </rule>
+    <rule id="D147" title="压缩并发送邮件菜单" scope="Current Default">
+      <when>
+        <RegExist Key="HKEY_LOCAL_MACHINE\Software\WinRAR" Wow64="All" />
+      </when>
+      <Current>
+        <test yes="隐藏" no="显示">
+          <RegExist Key="HKEY_CURRENT_USER\Software\WinRAR\Setup\MenuItems" Value="EmailArc" Type="REG_DWORD" Data="0" />
+          <RegExist Key="HKEY_CURRENT_USER\Software\WinRAR\Setup\MenuItems" Value="EmailOpt" Type="REG_DWORD" Data="0" />
+        </test>
+      </Current>
+    </rule>
+  </section>
+  <section id="D19" name="Windows Media Player" about="仅核对旧版媒体组件，不影响其他播放器。">
+    <rule id="D148" title="首次使用对话框" scope="System" note="不代表已设置默认播放器。">
+      <when />
+      <System>
+        <test yes="跳过" no="显示">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\WindowsMediaPlayer" Value="GroupPrivacyAcceptance" Type="REG_DWORD" Data="1" />
+        </test>
+      </System>
+    </rule>
+  </section>
+  <section id="D20" name="照片查看器" about="涉及图像关联，实际默认应用仍需单独确认。">
+    <rule id="D149" title="经典照片查看器关联" scope="System">
+      <when>
+        <And>
+          <OSVersion Compare="&gt;=">10.0</OSVersion>
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Classes\PhotoViewer.FileAssoc.Tiff" />
+        </And>
+      </when>
+      <System>
+        <test yes="开启" no="关闭">
+          <And>
+            <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows Photo Viewer\Capabilities\FileAssociations" Value=".jpg" Type="REG_SZ" Data="PhotoViewer.FileAssoc.Tiff" />
+            <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows Photo Viewer\Capabilities\FileAssociations" Value=".png" Type="REG_SZ" Data="PhotoViewer.FileAssoc.Tiff" />
+            <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows Photo Viewer\Capabilities\FileAssociations" Value=".jpeg" Type="REG_SZ" Data="PhotoViewer.FileAssoc.Tiff" />
+            <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows Photo Viewer\Capabilities\FileAssociations" Value=".bmp" Type="REG_SZ" Data="PhotoViewer.FileAssoc.Tiff" />
+            <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows Photo Viewer\Capabilities\FileAssociations" Value=".jpe" Type="REG_SZ" Data="PhotoViewer.FileAssoc.Tiff" />
+            <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows Photo Viewer\Capabilities\FileAssociations" Value=".jfif" Type="REG_SZ" Data="PhotoViewer.FileAssoc.Tiff" />
+            <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows Photo Viewer\Capabilities\FileAssociations" Value=".dib" Type="REG_SZ" Data="PhotoViewer.FileAssoc.Tiff" />
+            <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows Photo Viewer\Capabilities\FileAssociations" Value=".ico" Type="REG_SZ" Data="PhotoViewer.FileAssoc.Tiff" />
+            <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows Photo Viewer\Capabilities\FileAssociations" Value=".gif" Type="REG_SZ" Data="PhotoViewer.FileAssoc.Tiff" />
+            <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows Photo Viewer\Capabilities\FileAssociations" Value=".tga" Type="REG_SZ" Data="PhotoViewer.FileAssoc.Tiff" />
+          </And>
+        </test>
+      </System>
+    </rule>
+  </section>
+  <section id="D21" name="启动与诊断" about="可能涉及电源管理、启动或问题排查，部分项目仅供核对。">
+    <rule id="D150" title="旧版 Windows 升级助手" mode="review" scope="System" />
+    <rule id="D151" title="VHD 启动时扩展策略" mode="review" scope="System" note="涉及虚拟磁盘启动条件，普通系统无需调整。" />
+    <rule id="D152" title="系统崩溃后自动重启" scope="System">
+      <when />
+      <System>
+        <test yes="开启" no="关闭">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\CrashControl" Value="AutoReboot" Type="REG_DWORD" Data="1" />
+        </test>
+      </System>
+    </rule>
+    <rule id="D153" title="快速启动" note="影响关机与下次开机的路径，依赖休眠配置。" scope="System">
+      <when>
+        <OSVersion Compare="&gt;=">6.2</OSVersion>
+        <Not>
+          <Or>
+            <ImageFlags>40</ImageFlags>
+            <ImageFlags>10</ImageFlags>
+          </Or>
+        </Not>
+      </when>
+      <System>
+        <test yes="关闭" no="开启">
+          <Or>
+            <RegExist Key="HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Power" Value="HibernateEnabled" Type="REG_DWORD" Data="0" />
+            <RegExist Key="HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Session Manager\Power" Value="HiberbootEnabled" Type="REG_DWORD" Data="0" />
+          </Or>
+        </test>
+      </System>
+    </rule>
+    <rule id="D154" title="休眠" note="原规则依赖映像标志，当前无法完整判定适用性。" scope="System">
+      <when>
+        <Not>
+          <ImageFlags>40</ImageFlags>
+          <ImageFlags>10</ImageFlags>
+        </Not>
+      </when>
+      <System>
+        <test yes="关闭" no="开启">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Power" Value="HibernateEnabled" Type="REG_DWORD" Data="0" />
+        </test>
+      </System>
+    </rule>
+    <rule id="D155" title="组件维护日志" mode="review" scope="System" />
+    <rule id="D156" title="更新解包日志" mode="review" scope="System" />
+    <rule id="D157" title="系统事件记录" mode="review" scope="Current Default System" note="系统事件是诊断和审计依据，仅供识别。" />
+    <rule id="D158" title="组件维护文件备份" mode="review" scope="System" />
+    <rule id="D159" title="崩溃转储类型" note="决定故障时保留的调试信息范围，需考虑磁盘空间。" scope="System">
+      <when />
+      <System>
+        <case label="无">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\CrashControl" Value="CrashDumpEnabled" Type="REG_DWORD" Data="0" />
+        </case>
+        <case label="小型">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\CrashControl" Value="CrashDumpEnabled" Type="REG_DWORD" Data="3" />
+        </case>
+        <case label="内核">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\CrashControl" Value="CrashDumpEnabled" Type="REG_DWORD" Data="2" />
+        </case>
+      </System>
+    </rule>
+    <rule id="D160" title="账户登录诊断" mode="review" scope="System" />
+    <rule id="D161" title="网络筛选诊断记录" mode="review" scope="System" />
+  </section>
+  <section id="B01" name="基础与游戏" about="影响游戏界面、通知或后台活动。没有统一的性能增益保证。">
+    <rule id="B001" title="基础设置说明" topic="basic" scope="Current" mode="intro" />
+    <rule id="B002" title="鼠标指针加速" topic="basic/mouse-acceleration" scope="Current" alias="INPUT-01" note="共用常用设置的鼠标三元组。原始输入路径可能不受该偏好影响。" />
+    <rule id="B003" title="通知中心与横幅" topic="basic/windows-11-notifications" scope="Current" note="只核对用户通知偏好，专注模式和应用例外另计。">
+      <Current>
+        <case label="关闭">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\PushNotifications" Value="ToastEnabled" Type="REG_DWORD" Data="0" />
+        </case>
+        <case label="开启">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\PushNotifications" Value="ToastEnabled" Type="REG_DWORD" Data="1" />
+        </case>
+      </Current>
+    </rule>
+    <rule id="B004" title="全屏应用优化" topic="basic/global-fso" scope="Current" mode="draft" note="各游戏的兼容性可能不同，需按程序核对全屏行为。" choices="开启|关闭" />
+    <rule id="B005" title="游戏栏启动提示" topic="basic/game-bar" scope="Current" note="只核对游戏栏启动提示，不能确认录制功能状态。">
+      <Current>
+        <case label="关闭">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\GameBar" Value="ShowStartupPanel" Type="REG_DWORD" Data="0" />
+        </case>
+        <case label="开启">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\GameBar" Value="ShowStartupPanel" Type="REG_DWORD" Data="1" />
+        </case>
+      </Current>
+    </rule>
+    <rule id="B006" title="Windows 游戏模式" topic="basic/game-mode" scope="Current" note="游戏模式与游戏栏独立，配置值不能证明当前游戏已被识别。">
+      <Current>
+        <case label="关闭">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\GameBar" Value="AutoGameModeEnabled" Type="REG_DWORD" Data="0" />
+        </case>
+        <case label="开启">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\GameBar" Value="AutoGameModeEnabled" Type="REG_DWORD" Data="1" />
+        </case>
+      </Current>
+    </rule>
+    <rule id="B007" title="GPU 硬件调度" topic="basic/hags" scope="System" note="仅表示调度偏好，实际支持取决于显卡驱动与系统版本。">
+      <System>
+        <case label="关闭">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\GraphicsDrivers" Value="HwSchMode" Type="REG_DWORD" Data="1" />
+        </case>
+        <case label="开启">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\GraphicsDrivers" Value="HwSchMode" Type="REG_DWORD" Data="2" />
+        </case>
+      </System>
+    </rule>
+    <rule id="B008" title="Edge 关闭后继续运行" topic="basic/edge-background-mode" scope="Current" note="仅核对用户策略，未配置时浏览器可以自行决定。">
+      <Current>
+        <case label="关闭">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Policies\Microsoft\Edge" Value="BackgroundModeEnabled" Type="REG_DWORD" Data="0" />
+        </case>
+        <case label="开启">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Policies\Microsoft\Edge" Value="BackgroundModeEnabled" Type="REG_DWORD" Data="1" />
+        </case>
+      </Current>
+    </rule>
+    <rule id="B009" title="商店应用后台权限" topic="basic/uwp-background-apps" scope="Current" note="商店应用通知和同步可能受影响。桌面程序另计。">
+      <Current>
+        <case label="开启">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications" Value="GlobalUserDisabled" Type="REG_DWORD" Data="0" />
+        </case>
+        <case label="关闭">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications" Value="GlobalUserDisabled" Type="REG_DWORD" Data="1" />
+        </case>
+      </Current>
+    </rule>
+    <rule id="B010" title="搜索索引" topic="basic/windows-search-indexing" scope="Current" alias="D140" note="关联搜索服务的启动配置，不推断索引范围。" />
+    <rule id="B011" title="SysMain 与预取" topic="basic/sysmain" scope="System" note="只核对 SysMain 启动类型，不推断预取状态或实际运行情况。 启动方式与运行状态分开。">
+      <when>
+        <QueryServiceStart Name="SysMain" />
+      </when>
+      <System>
+        <case label="自动">
+          <QueryServiceStart Name="SysMain" Type="2" />
+        </case>
+        <case label="手动">
+          <QueryServiceStart Name="SysMain" Type="3" />
+        </case>
+        <case label="已禁用">
+          <QueryServiceStart Name="SysMain" Type="4" />
+        </case>
+      </System>
+    </rule>
+    <rule id="B012" title="系统打印支持" topic="basic/print-services" scope="System" note="打印队列涉及物理设备和虚拟打印机。这里只核对启动类型。 启动方式与运行状态分开。">
+      <when>
+        <QueryServiceStart Name="Spooler" />
+      </when>
+      <System>
+        <case label="自动">
+          <QueryServiceStart Name="Spooler" Type="2" />
+        </case>
+        <case label="手动">
+          <QueryServiceStart Name="Spooler" Type="3" />
+        </case>
+        <case label="已禁用">
+          <QueryServiceStart Name="Spooler" Type="4" />
+        </case>
+      </System>
+    </rule>
+    <rule id="B013" title="诊断驱动组件" topic="basic/diagnostic-drivers" scope="Current" mode="topic" note="取决于具体驱动版本及安装状态。" />
+    <rule id="B014" title="OneDrive 集成" topic="basic/onedrive" scope="Current" alias="D033" note="关联系统集成规则。云端占位文件和同步客户端另计。" />
+    <rule id="B015" title="从更新获取驱动" topic="basic/driver-updates" scope="Current" alias="D123" note="关联 Windows 更新中的驱动策略，不代表厂商更新器状态。" />
+    <rule id="B016" title="更新内容传递" topic="basic/delivery-optimization" scope="System" note="显示下载来源策略，实际分发还受网络和组织策略影响。">
+      <System>
+        <case label="仅 HTTP">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization" Value="DODownloadMode" Type="REG_DWORD" Data="0" />
+        </case>
+        <case label="局域网">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization" Value="DODownloadMode" Type="REG_DWORD" Data="1" />
+        </case>
+        <case label="组">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization" Value="DODownloadMode" Type="REG_DWORD" Data="2" />
+        </case>
+        <case label="互联网">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization" Value="DODownloadMode" Type="REG_DWORD" Data="3" />
+        </case>
+      </System>
+    </rule>
+    <rule id="B017" title="离线地图自动更新" topic="basic/offline-map-updates" scope="System" note="离线地图的更新可能消耗流量。">
+      <System>
+        <case label="关闭">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\Maps" Value="AutoDownloadAndUpdateMapData" Type="REG_DWORD" Data="0" />
+        </case>
+        <case label="开启">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\Maps" Value="AutoDownloadAndUpdateMapData" Type="REG_DWORD" Data="1" />
+        </case>
+      </System>
+    </rule>
+    <rule id="B018" title="商店应用更新" topic="basic/microsoft-store-app-updates" scope="System" note="更新策略与商店中的个人设置可能不同。">
+      <System>
+        <case label="手动">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\WindowsStore" Value="AutoDownload" Type="REG_DWORD" Data="2" />
+        </case>
+        <case label="自动">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\WindowsStore" Value="AutoDownload" Type="REG_DWORD" Data="4" />
+        </case>
+      </System>
+    </rule>
+    <rule id="B019" title="Windows 更新机制" topic="basic/windows-update" scope="Current" mode="topic" note="转到 Dism++ 的 Windows 更新组查看单项配置。" />
+    <rule id="B020" title="暂停系统更新" topic="basic/pause-windows-updates" scope="Current" mode="topic" note="暂停截止时间不能由当前更新状态推算。" />
+  </section>
+  <section id="B02" name="安全性" about="涉及安全保护或网络兼容性。仅作识别与风险提示，不提供关闭或绕过选项。">
+    <rule id="B034" title="安全设置说明" topic="security" scope="Current" mode="intro" />
+    <rule id="B035" title="自动设备加密" topic="security/automatic-device-encryption" scope="Current" mode="review" note="磁盘加密关系到离线数据保护，需区分硬件支持和当前加密状态。" />
+    <rule id="B036" title="系统防火墙" topic="security/windows-firewall" scope="Current" mode="review" note="不同网络配置文件可以有不同的防火墙策略。" />
+    <rule id="B037" title="用户账户控制" topic="security/user-account-control" scope="Current" mode="review" note="账户提升提示与实际权限分属不同的检查。" />
+    <rule id="B038" title="SmartScreen" topic="security/smartscreen" scope="Current" mode="review" note="下载来源与信誉检查受应用和组织策略影响。" />
+    <rule id="B039" title="AMSI" topic="security/amsi" scope="Current" mode="review" note="应用扫描接口是多组件协作能力，不能用单一开关代表覆盖程度。" />
+    <rule id="B040" title="Defender 防病毒" topic="security/windows-defender" scope="Current" mode="review" note="注册的防护提供程序与实时保护状态需要独立确认。" />
+    <rule id="B041" title="安全中心" topic="security/security-center" scope="Current" mode="review" note="安全中心负责汇总多种提供程序的健康状态。" />
+    <rule id="B042" title="安全提示" topic="security/security-notifications" scope="Current" mode="review" note="通知偏好与保护机制的运行状态相互独立。" />
+    <rule id="B043" title="基于虚拟化的安全" topic="security/vbs" scope="Current" mode="review" note="需要区分系统配置、虚拟化支持与实际运行状态。" />
+    <rule id="B044" title="内存完整性" topic="security/memory-integrity" scope="Current" mode="review" note="内存完整性涉及内核代码验证与驱动兼容性。" />
+    <rule id="B045" title="设备防护与虚拟化安全" topic="security/vbs-windows-11" scope="Current" mode="review" note="设备防护是组合状态，不能把多个组件合为一个读数。" />
+    <rule id="B046" title="Spectre v2 缓解" topic="security/spectre-v2" scope="Current" mode="review" note="与处理器型号、微码和系统补丁有关。" />
+    <rule id="B047" title="Meltdown 缓解" topic="security/meltdown" scope="Current" mode="review" note="需结合硬件和补丁判断防护覆盖范围。" />
+    <rule id="B048" title="Downfall 缓解" topic="security/downfall" scope="Current" mode="review" note="处理器型号与固件决定此项是否适用。" />
+    <rule id="B049" title="HDCP" topic="security/hdcp" scope="Current" mode="review" note="显示链路的内容保护与应用播放要求有关。" />
+    <rule id="B050" title="本地名称解析" topic="security/llmnr-name-resolution" scope="Current" mode="review" note="局域网名称解析受接口及组策略约束。" />
+    <rule id="B190" title="WFP 流量筛选" topic="" scope="Current" mode="review" note="来自用户提供的优化页截图。涉及流量兼容性，保持只读。" />
+    <rule id="B191" title="代码完整性" topic="" scope="Current" mode="review" note="来自用户提供的优化页截图。安全设置不提供变更目标。" />
+  </section>
+  <section id="B03" name="自定义" about="涉及外壳、菜单和交互体验，依赖操作系统与应用版本。">
+    <rule id="B092" title="个性化说明" topic="customization" scope="Current" mode="intro" />
+    <rule id="B093" title="活动时间线" topic="customization/activity-feed" scope="System">
+      <System>
+        <case label="关闭">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\System" Value="EnableActivityFeed" Type="REG_DWORD" Data="0" />
+        </case>
+        <case label="开启">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\System" Value="EnableActivityFeed" Type="REG_DWORD" Data="1" />
+        </case>
+      </System>
+    </rule>
+    <rule id="B094" title="移动中心" topic="customization/mobility-center" scope="Current">
+      <Current>
+        <case label="开启">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Policies\MobilityCenter" Value="NoMobilityCenter" Type="REG_DWORD" Data="0" />
+        </case>
+        <case label="关闭">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Policies\MobilityCenter" Value="NoMobilityCenter" Type="REG_DWORD" Data="1" />
+        </case>
+      </Current>
+    </rule>
+    <rule id="B095" title="Microsoft 账户同步" topic="customization/microsoft-account-sync" scope="Current" mode="draft" choices="开启|关闭" />
+    <rule id="B096" title="问题步骤记录" topic="customization/steps-recorder" scope="Current" mode="draft" choices="开启|关闭" />
+    <rule id="B097" title="网站语言偏好" topic="customization/website-language-list" scope="Current">
+      <Current>
+        <case label="开启">
+          <RegExist Key="HKEY_CURRENT_USER\Control Panel\International\User Profile" Value="HttpAcceptLanguageOptOut" Type="REG_DWORD" Data="0" />
+        </case>
+        <case label="关闭">
+          <RegExist Key="HKEY_CURRENT_USER\Control Panel\International\User Profile" Value="HttpAcceptLanguageOptOut" Type="REG_DWORD" Data="1" />
+        </case>
+      </Current>
+    </rule>
+    <rule id="B098" title="无线网络感知" topic="customization/wi-fi-sense" scope="Current" mode="draft" choices="开启|关闭" />
+    <rule id="B099" title="登录后启动等待" topic="customization/startup-delay" scope="Current">
+      <Current>
+        <case label="不等待">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize" Value="StartupDelayInMSec" Type="REG_DWORD" Data="0" />
+        </case>
+      </Current>
+    </rule>
+    <rule id="B100" title="菜单展开延迟" topic="customization/context-menu-delay" scope="Current" note="读取菜单弹出等待时间，仅列出常见档位。">
+      <Current>
+        <case label="即时">
+          <RegExist Key="HKEY_CURRENT_USER\Control Panel\Desktop" Value="MenuShowDelay" Type="REG_SZ" Data="0" />
+        </case>
+        <case label="100 ms">
+          <RegExist Key="HKEY_CURRENT_USER\Control Panel\Desktop" Value="MenuShowDelay" Type="REG_SZ" Data="100" />
+        </case>
+        <case label="200 ms">
+          <RegExist Key="HKEY_CURRENT_USER\Control Panel\Desktop" Value="MenuShowDelay" Type="REG_SZ" Data="200" />
+        </case>
+        <case label="400 ms">
+          <RegExist Key="HKEY_CURRENT_USER\Control Panel\Desktop" Value="MenuShowDelay" Type="REG_SZ" Data="400" />
+        </case>
+        <case label="500 ms">
+          <RegExist Key="HKEY_CURRENT_USER\Control Panel\Desktop" Value="MenuShowDelay" Type="REG_SZ" Data="500" />
+        </case>
+      </Current>
+    </rule>
+    <rule id="B101" title="锁屏" topic="customization/lock-screen" scope="System">
+      <System>
+        <case label="开启">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\Personalization" Value="NoLockScreen" Type="REG_DWORD" Data="0" />
+        </case>
+        <case label="关闭">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\Personalization" Value="NoLockScreen" Type="REG_DWORD" Data="1" />
+        </case>
+      </System>
+    </rule>
+    <rule id="B102" title="旧式电池面板" topic="customization/old-battery-flyout" scope="System">
+      <System>
+        <case label="关闭">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\ImmersiveShell" Value="UseWin32BatteryFlyout" Type="REG_DWORD" Data="0" />
+        </case>
+        <case label="开启">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\ImmersiveShell" Value="UseWin32BatteryFlyout" Type="REG_DWORD" Data="1" />
+        </case>
+      </System>
+    </rule>
+    <rule id="B103" title="经典右键菜单" topic="customization/old-context-menu" scope="Current" mode="draft" note="经典菜单和当前系统外壳可能并存。" choices="开启|关闭" />
+    <rule id="B104" title="传统照片查看器" topic="customization/old-photo-viewer" scope="Current" alias="D149" />
+    <rule id="B105" title="通知区全部图标" topic="customization/all-taskbar-icons" scope="Current" alias="D005" note="关联通知区域可见性，部分新版任务栏不采用此项。" />
+    <rule id="B106" title="任务栏时钟秒数" topic="customization/taskbar-clock-seconds" scope="Current" alias="D011" note="与任务栏时钟的秒数开关共用一个目标。" />
+    <rule id="B107" title="任务视图按钮" topic="customization/task-view-button" scope="Current" note="与任务栏分类共用同一目标。" alias="D002" />
+    <rule id="B108" title="任务栏结束任务入口" topic="customization/taskbar-end-task" scope="Current">
+      <Current>
+        <case label="关闭">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\TaskbarDeveloperSettings" Value="TaskbarEndTask" Type="REG_DWORD" Data="0" />
+        </case>
+        <case label="开启">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\TaskbarDeveloperSettings" Value="TaskbarEndTask" Type="REG_DWORD" Data="1" />
+        </case>
+      </Current>
+    </rule>
+    <rule id="B109" title="最近项目显示" topic="customization/recent-items-display" scope="Current" alias="D056" note="与快速访问中的最近文件设置共用目标。" />
+    <rule id="B110" title="近期文档历史" topic="customization/recent-documents-tracking" scope="Current">
+      <Current>
+        <case label="关闭">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" Value="Start_TrackDocs" Type="REG_DWORD" Data="0" />
+        </case>
+        <case label="开启">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" Value="Start_TrackDocs" Type="REG_DWORD" Data="1" />
+        </case>
+      </Current>
+    </rule>
+    <rule id="B111" title="Cortana" topic="customization/cortana" scope="Current" alias="D034" />
+    <rule id="B112" title="常用程序跟踪" topic="customization/hide-most-used-apps" scope="Current" note="读取常用程序跟踪偏好，不能据此确定列表内容。">
+      <Current>
+        <case label="关闭">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" Value="Start_TrackProgs" Type="REG_DWORD" Data="0" />
+        </case>
+        <case label="开启">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" Value="Start_TrackProgs" Type="REG_DWORD" Data="1" />
+        </case>
+      </Current>
+    </rule>
+    <rule id="B113" title="资讯与兴趣" topic="customization/news-and-interests" scope="Current">
+      <Current>
+        <case label="图标与文字">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Feeds" Value="ShellFeedsTaskbarViewMode" Type="REG_DWORD" Data="0" />
+        </case>
+        <case label="仅图标">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Feeds" Value="ShellFeedsTaskbarViewMode" Type="REG_DWORD" Data="1" />
+        </case>
+        <case label="隐藏">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Feeds" Value="ShellFeedsTaskbarViewMode" Type="REG_DWORD" Data="2" />
+        </case>
+      </Current>
+    </rule>
+    <rule id="B114" title="搜索 WebView2" topic="customization/search-webview2" scope="Current" mode="draft" choices="开启|关闭" />
+    <rule id="B115" title="聊天按钮" topic="customization/taskbar-chat" scope="Current">
+      <Current>
+        <case label="关闭">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" Value="TaskbarMn" Type="REG_DWORD" Data="0" />
+        </case>
+        <case label="开启">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" Value="TaskbarMn" Type="REG_DWORD" Data="1" />
+        </case>
+      </Current>
+    </rule>
+    <rule id="B116" title="Windows 聚焦" topic="customization/spotlight" scope="Current" note="仅核对锁屏轮换偏好。">
+      <Current>
+        <case label="关闭">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager" Value="RotatingLockScreenEnabled" Type="REG_DWORD" Data="0" />
+        </case>
+        <case label="开启">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager" Value="RotatingLockScreenEnabled" Type="REG_DWORD" Data="1" />
+        </case>
+      </Current>
+    </rule>
+    <rule id="B117" title="开始菜单推荐应用" topic="customization/start-suggested-apps" scope="Current" alias="D023" />
+    <rule id="B118" title="小组件" topic="customization/widgets" scope="Current" note="只核对任务栏按钮偏好，不能确定组件安装状态。">
+      <Current>
+        <case label="关闭">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" Value="TaskbarDa" Type="REG_DWORD" Data="0" />
+        </case>
+        <case label="开启">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" Value="TaskbarDa" Type="REG_DWORD" Data="1" />
+        </case>
+      </Current>
+    </rule>
+    <rule id="B119" title="网页搜索" topic="customization/web-search" scope="Current" note="仅核对搜索框建议策略，不能证明所有网页结果已关闭。">
+      <Current>
+        <case label="开启">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Policies\Microsoft\Windows\Explorer" Value="DisableSearchBoxSuggestions" Type="REG_DWORD" Data="0" />
+        </case>
+        <case label="关闭">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Policies\Microsoft\Windows\Explorer" Value="DisableSearchBoxSuggestions" Type="REG_DWORD" Data="1" />
+        </case>
+      </Current>
+    </rule>
+    <rule id="B120" title="欢迎体验" topic="customization/welcome-features" scope="Current" note="仅核对此用户的欢迎内容偏好。">
+      <Current>
+        <case label="关闭">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager" Value="SubscribedContent-310093Enabled" Type="REG_DWORD" Data="0" />
+        </case>
+        <case label="开启">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager" Value="SubscribedContent-310093Enabled" Type="REG_DWORD" Data="1" />
+        </case>
+      </Current>
+    </rule>
+    <rule id="B121" title="Copilot 入口" topic="customization/windows-copilot" scope="Current">
+      <Current>
+        <case label="关闭">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" Value="ShowCopilotButton" Type="REG_DWORD" Data="0" />
+        </case>
+        <case label="开启">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" Value="ShowCopilotButton" Type="REG_DWORD" Data="1" />
+        </case>
+      </Current>
+    </rule>
+    <rule id="B122" title="新建开发文件菜单" topic="customization/developer-files-menu" scope="Current" mode="draft" choices="开启|关闭" />
+    <rule id="B123" title="双系统启动菜单" topic="customization/dual-boot-menu" scope="Current" mode="draft" choices="开启|关闭" />
+    <rule id="B124" title="右键清理入口" topic="customization/junk-cleanup-menu" scope="Current" mode="topic" note="涉及外部处理程序，未导入菜单命令。" />
+    <rule id="B125" title="电源计划菜单" topic="customization/power-scheme-menu" scope="Current" mode="topic" />
+    <rule id="B126" title="内存缓存菜单" topic="customization/ram-cache-menu" scope="Current" mode="topic" note="菜单入口和内存工作集状态相互独立。" />
+    <rule id="B127" title="受信任安装程序入口" topic="customization/run-as-trustedinstaller" scope="Current" mode="review" />
+    <rule id="B128" title="文件所有权菜单" topic="customization/take-ownership" scope="Current" mode="review" />
+    <rule id="B129" title="设备动态灯效" topic="customization/dynamic-lighting" scope="Current">
+      <Current>
+        <case label="关闭">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Lighting" Value="AmbientLightingEnabled" Type="REG_DWORD" Data="0" />
+        </case>
+        <case label="开启">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Lighting" Value="AmbientLightingEnabled" Type="REG_DWORD" Data="1" />
+        </case>
+      </Current>
+    </rule>
+    <rule id="B130" title="减少界面动效" topic="customization/reduce-visual-effects" scope="Current" alias="UI-01" note="关联常用设置中的客户区动画，其他动画效果单独核对。" />
+    <rule id="B131" title="透明效果" topic="customization/transparency" scope="Current" alias="D013" note="关联 Windows 主题的透明效果。" />
+    <rule id="B132" title="视觉样式" topic="customization/visual-appearance" scope="Current" mode="topic" note="界面效果由多项偏好组合，可在常用设置中分别核对。" />
+    <rule id="B133" title="壁纸压缩" topic="customization/wallpaper-compression" scope="Current" alias="D016" note="与桌面壁纸质量共用同一档位。" />
+    <rule id="B134" title="键入反馈" topic="customization/typing-feedback" scope="Current">
+      <Current>
+        <case label="关闭">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\TabletTip\1.7" Value="EnableKeyAudioFeedback" Type="REG_DWORD" Data="0" />
+        </case>
+        <case label="开启">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\TabletTip\1.7" Value="EnableKeyAudioFeedback" Type="REG_DWORD" Data="1" />
+        </case>
+      </Current>
+    </rule>
+    <rule id="B135" title="粘滞键" topic="customization/sticky-keys" scope="Current" mode="draft" choices="开启|关闭" />
+    <rule id="B136" title="文本与手写改进" topic="customization/text-handwriting-collection" scope="Current" note="只核对文本采集偏好，不能代替手写偏好。">
+      <Current>
+        <case label="开启">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\InputPersonalization" Value="RestrictImplicitTextCollection" Type="REG_DWORD" Data="0" />
+        </case>
+        <case label="关闭">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\InputPersonalization" Value="RestrictImplicitTextCollection" Type="REG_DWORD" Data="1" />
+        </case>
+      </Current>
+    </rule>
+  </section>
+  <section id="B04" name="电源管理" about="取决于已有计划、固件和驱动。未安装的方案不会自动导入。">
+    <rule id="B150" title="电源管理说明" topic="power" scope="Current" mode="intro" />
+    <rule id="B151" title="休眠和快速启动" topic="power/hibernation-fast-startup" scope="Current" mode="topic" note="对应两个单独的系统规则，需分别核对休眠和快速启动。" />
+    <rule id="B152" title="平衡计划" topic="power/balanced" scope="Current" alias="POWER-01" plan="381b4222-f694-41f0-9685-ff5bb260df2e" />
+    <rule id="B153" title="高性能计划" topic="power/high-performance" scope="Current" alias="POWER-01" plan="8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c" />
+    <rule id="B154" title="卓越性能计划" topic="power/ultimate-performance" scope="Current" alias="POWER-01" plan="e9a42b02-d5df-448d-aa00-03f14749eb61" />
+    <rule id="B155" title="节能计划" topic="power/power-saver" scope="Current" alias="POWER-01" plan="a1841308-3541-4fab-bc81-f71556f20b4a" />
+    <rule id="B156" title="PowerX 第二代计划" topic="power/powerx-v2" scope="Current" mode="topic" note="厂商计划未随本程序提供，按 GUID 核对已安装计划。" />
+    <rule id="B157" title="PowerX 第三代计划" topic="power/powerx-v3" scope="Current" mode="topic" note="只识别本机已有电源计划，不下载外部计划。" />
+    <rule id="B158" title="NVIDIA 性能状态" topic="power/nvidia-p-states" scope="Current" mode="topic" />
+    <rule id="B159" title="外部电源计划文件" topic="power/pow-file-import" scope="Current" mode="topic" note="外部电源文件不作为规则或命令载入。" />
+  </section>
+  <section id="B05" name="应用与清理" about="组件依赖或文件删除可能不可逆。本页不卸载或清理。">
+    <rule id="B139" title="可选组件" topic="features" scope="Current" mode="topic" note="系统组件有依赖关系，未执行启用或移除。" />
+    <rule id="B148" title="应用程序移除" topic="debloat" scope="Current" mode="topic" note="卸载可能影响其他应用，目标备份不能恢复已删除的包。" />
+    <rule id="B149" title="空间清理" topic="cleanup" scope="Current" mode="topic" note="清理可能删除不可恢复的数据，本页不会扫描或删除文件。" />
+  </section>
+  <section id="B06" name="服务与后台" about="服务有依赖和触发条件。不会切换运行状态。">
+    <rule id="B140" title="服务分组" topic="services" scope="Current" mode="topic" note="启动配置可在 Dism++ 的服务与维护组核对。" />
+    <rule id="B141" title="服务管理" topic="services/manager" scope="Current" mode="topic" note="不改变服务状态或恢复类型。" />
+    <rule id="B143" title="后台进程" topic="background" scope="Current" mode="topic" note="后台进程与后台应用权限是两个不同维度。" />
+  </section>
+  <section id="B07" name="隐私" about="影响数据共享及个性化功能，需要区分用户偏好和组织策略。">
+    <rule id="B051" title="隐私设置说明" topic="privacy" scope="Current" mode="intro" />
+    <rule id="B052" title="系统定位提供程序" topic="privacy/windows-location-provider" scope="Current" mode="draft" choices="开启|关闭" />
+    <rule id="B053" title="设备传感器" topic="privacy/sensors" scope="Current" mode="draft" choices="开启|关闭" />
+    <rule id="B054" title="个性化广告" topic="privacy/targeted-ads" scope="Current">
+      <Current>
+        <case label="关闭">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo" Value="Enabled" Type="REG_DWORD" Data="0" />
+        </case>
+        <case label="开启">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo" Value="Enabled" Type="REG_DWORD" Data="1" />
+        </case>
+      </Current>
+    </rule>
+    <rule id="B055" title="云端设置同步" topic="privacy/cloud-sync" scope="Current" mode="draft" choices="开启|关闭" />
+    <rule id="B056" title="隐私授权体验" topic="privacy/windows-privacy-consent" scope="Current" mode="topic" />
+    <rule id="B057" title=".NET 使用情况数据" topic="privacy/dotnet-telemetry" scope="Current" mode="draft" choices="开启|关闭" />
+    <rule id="B058" title="PowerShell 诊断数据" topic="privacy/powershell-telemetry" scope="Current" mode="review" />
+    <rule id="B059" title="Visual Studio 使用数据" topic="privacy/visual-studio-telemetry" scope="Current" mode="draft" choices="开启|关闭" />
+    <rule id="B060" title="VS Code 使用数据" topic="privacy/vscode-telemetry" scope="Current" mode="draft" choices="开启|关闭" />
+    <rule id="B061" title="Windows 错误报告" topic="privacy/windows-error-reporting" scope="Current" alias="D141" note="关联错误报告服务启动配置，不能推断报告策略。" />
+    <rule id="B062" title="诊断数据服务" topic="privacy/telemetry-services" scope="Current" mode="topic" />
+    <rule id="B063" title="ETW 自动记录" topic="privacy/autologger-sessions" scope="Current" mode="review" />
+    <rule id="B064" title="诊断数据策略" topic="privacy/data-collection-policy" scope="Current" mode="topic" />
+    <rule id="B065" title="应用影响评估" topic="privacy/application-impact-telemetry" scope="Current" mode="topic" />
+    <rule id="B066" title="许可使用情况" topic="privacy/license-telemetry" scope="Current" mode="topic" />
+    <rule id="B067" title="用户体验调查" topic="privacy/ceip-sqm" scope="Current" mode="topic" />
+    <rule id="B068" title="软件清单收集" topic="privacy/inventory-collector" scope="Current" mode="topic" />
+    <rule id="B069" title="应用兼容性代理" topic="privacy/application-impact-telemetry-agent" scope="Current" mode="topic" />
+    <rule id="B070" title="应用兼容性评估" topic="privacy/compatibility-appraiser" scope="System" mode="tasks" note="只核对本系统的兼容性评估任务，不推断其他诊断组件。">
+      <System>
+        <ScheduledTask path="Application Experience\Microsoft Compatibility Appraiser Exp" />
+      </System>
+    </rule>
+    <rule id="B071" title="用户体验计划任务" topic="privacy/ceip-tasks" scope="System" mode="tasks" note="分别核对常规与 USB 体验计划任务。">
+      <System>
+        <ScheduledTask path="Customer Experience Improvement Program\Consolidator" />
+        <ScheduledTask path="Customer Experience Improvement Program\UsbCeip" />
+      </System>
+    </rule>
+    <rule id="B072" title="性能建议通知" topic="privacy/apps-performance-reminder" scope="Current" mode="topic" />
+    <rule id="B073" title="体验数据更新" topic="privacy/ceip-data-updater" scope="Current" mode="topic" />
+    <rule id="B074" title="反馈请求" topic="privacy/windows-feedback" scope="Current" mode="topic" />
+    <rule id="B075" title="摄像头使用数据" topic="privacy/webcam-telemetry" scope="Current" mode="topic" />
+  </section>
+  <section id="B08" name="应用权限" about="只查看当前用户保存的权限偏好，应用例外和设备策略可能改变最终效果。">
+    <rule id="B170" title="动作数据" topic="privacy/app-motion-data" scope="Current">
+      <Current>
+        <case label="允许">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\activity" Value="Value" Type="REG_SZ" Data="Allow" />
+        </case>
+        <case label="拒绝">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\activity" Value="Value" Type="REG_SZ" Data="Deny" />
+        </case>
+      </Current>
+    </rule>
+    <rule id="B171" title="应用诊断信息" topic="privacy/app-diagnostics" scope="Current">
+      <Current>
+        <case label="允许">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\appDiagnostics" Value="Value" Type="REG_SZ" Data="Allow" />
+        </case>
+        <case label="拒绝">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\appDiagnostics" Value="Value" Type="REG_SZ" Data="Deny" />
+        </case>
+      </Current>
+    </rule>
+    <rule id="B172" title="受信任设备" topic="privacy/app-trusted-devices" scope="Current">
+      <Current>
+        <case label="允许">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\trustedDevices" Value="Value" Type="REG_SZ" Data="Allow" />
+        </case>
+        <case label="拒绝">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\trustedDevices" Value="Value" Type="REG_SZ" Data="Deny" />
+        </case>
+      </Current>
+    </rule>
+    <rule id="B173" title="文件系统" topic="privacy/app-file-system" scope="Current">
+      <Current>
+        <case label="允许">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\broadFileSystemAccess" Value="Value" Type="REG_SZ" Data="Allow" />
+        </case>
+        <case label="拒绝">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\broadFileSystemAccess" Value="Value" Type="REG_SZ" Data="Deny" />
+        </case>
+      </Current>
+    </rule>
+    <rule id="B174" title="通话记录" topic="privacy/app-call-history" scope="Current">
+      <Current>
+        <case label="允许">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\phoneCallHistory" Value="Value" Type="REG_SZ" Data="Allow" />
+        </case>
+        <case label="拒绝">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\phoneCallHistory" Value="Value" Type="REG_SZ" Data="Deny" />
+        </case>
+      </Current>
+    </rule>
+    <rule id="B175" title="任务列表" topic="privacy/app-tasks" scope="Current">
+      <Current>
+        <case label="允许">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\userDataTasks" Value="Value" Type="REG_SZ" Data="Allow" />
+        </case>
+        <case label="拒绝">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\userDataTasks" Value="Value" Type="REG_SZ" Data="Deny" />
+        </case>
+      </Current>
+    </rule>
+    <rule id="B176" title="账户资料" topic="privacy/app-account-info" scope="Current">
+      <Current>
+        <case label="允许">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\userAccountInformation" Value="Value" Type="REG_SZ" Data="Allow" />
+        </case>
+        <case label="拒绝">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\userAccountInformation" Value="Value" Type="REG_SZ" Data="Deny" />
+        </case>
+      </Current>
+    </rule>
+    <rule id="B177" title="日历" topic="privacy/app-calendar" scope="Current">
+      <Current>
+        <case label="允许">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\appointments" Value="Value" Type="REG_SZ" Data="Allow" />
+        </case>
+        <case label="拒绝">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\appointments" Value="Value" Type="REG_SZ" Data="Deny" />
+        </case>
+      </Current>
+    </rule>
+    <rule id="B178" title="联系人" topic="privacy/app-contacts" scope="Current">
+      <Current>
+        <case label="允许">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\contacts" Value="Value" Type="REG_SZ" Data="Allow" />
+        </case>
+        <case label="拒绝">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\contacts" Value="Value" Type="REG_SZ" Data="Deny" />
+        </case>
+      </Current>
+    </rule>
+    <rule id="B179" title="位置" topic="privacy/app-location" scope="Current">
+      <Current>
+        <case label="允许">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\location" Value="Value" Type="REG_SZ" Data="Allow" />
+        </case>
+        <case label="拒绝">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\location" Value="Value" Type="REG_SZ" Data="Deny" />
+        </case>
+      </Current>
+    </rule>
+    <rule id="B180" title="视频库" topic="privacy/app-videos-folder" scope="Current">
+      <Current>
+        <case label="允许">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\videosLibrary" Value="Value" Type="REG_SZ" Data="Allow" />
+        </case>
+        <case label="拒绝">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\videosLibrary" Value="Value" Type="REG_SZ" Data="Deny" />
+        </case>
+      </Current>
+    </rule>
+    <rule id="B181" title="文档库" topic="privacy/app-documents-folder" scope="Current">
+      <Current>
+        <case label="允许">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\documentsLibrary" Value="Value" Type="REG_SZ" Data="Allow" />
+        </case>
+        <case label="拒绝">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\documentsLibrary" Value="Value" Type="REG_SZ" Data="Deny" />
+        </case>
+      </Current>
+    </rule>
+    <rule id="B182" title="图片库" topic="privacy/app-pictures-folder" scope="Current">
+      <Current>
+        <case label="允许">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\picturesLibrary" Value="Value" Type="REG_SZ" Data="Allow" />
+        </case>
+        <case label="拒绝">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\picturesLibrary" Value="Value" Type="REG_SZ" Data="Deny" />
+        </case>
+      </Current>
+    </rule>
+    <rule id="B183" title="无线电控制" topic="privacy/app-radios" scope="Current">
+      <Current>
+        <case label="允许">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\radios" Value="Value" Type="REG_SZ" Data="Allow" />
+        </case>
+        <case label="拒绝">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\radios" Value="Value" Type="REG_SZ" Data="Deny" />
+        </case>
+      </Current>
+    </rule>
+    <rule id="B184" title="设备同步" topic="privacy/app-device-sync" scope="Current" mode="draft" choices="允许|拒绝" />
+    <rule id="B185" title="消息" topic="privacy/app-messaging" scope="Current">
+      <Current>
+        <case label="允许">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\chat" Value="Value" Type="REG_SZ" Data="Allow" />
+        </case>
+        <case label="拒绝">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\chat" Value="Value" Type="REG_SZ" Data="Deny" />
+        </case>
+      </Current>
+    </rule>
+    <rule id="B186" title="电话" topic="privacy/app-phone" scope="Current">
+      <Current>
+        <case label="允许">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\phoneCall" Value="Value" Type="REG_SZ" Data="Allow" />
+        </case>
+        <case label="拒绝">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\phoneCall" Value="Value" Type="REG_SZ" Data="Deny" />
+        </case>
+      </Current>
+    </rule>
+    <rule id="B187" title="蓝牙设备" topic="privacy/app-bluetooth-devices" scope="Current" mode="draft" choices="允许|拒绝" />
+    <rule id="B188" title="电子邮件" topic="privacy/app-email" scope="Current">
+      <Current>
+        <case label="允许">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\email" Value="Value" Type="REG_SZ" Data="Allow" />
+        </case>
+        <case label="拒绝">
+          <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\email" Value="Value" Type="REG_SZ" Data="Deny" />
+        </case>
+      </Current>
+    </rule>
+    <rule id="B189" title="无线设备同步" topic="privacy/app-wireless-device-sync" scope="Current" mode="draft" choices="允许|拒绝" />
+  </section>
+  <section id="B09" name="计划任务" about="可能影响定期维护、同步和通知。未更改任务状态。">
+    <rule id="B076" title="计划任务说明" topic="tasks" scope="Current" mode="intro" />
+    <rule id="B077" title="系统分析 · 设备信息" topic="tasks/system-analysis" scope="System" mode="tasks" note="分别核对设备与用户设备任务。">
+      <System>
+        <ScheduledTask path="Device Information\Device" />
+        <ScheduledTask path="Device Information\Device User" />
+      </System>
+    </rule>
+    <rule id="B078" title="系统诊断 · 磁盘" topic="tasks/system-diagnostics" scope="System" mode="tasks" note="采集和故障处理是两个任务，实际启用状态可能不同。">
+      <System>
+        <ScheduledTask path="DiskDiagnostic\Microsoft-Windows-DiskDiagnosticDataCollector" />
+        <ScheduledTask path="DiskDiagnostic\Microsoft-Windows-DiskDiagnosticResolver" />
+      </System>
+    </rule>
+    <rule id="B079" title="代理自动发现" topic="tasks/proxy-autodetection" scope="Current" mode="topic" note="代理自动发现可能包含多条任务，未逐任务定位前仅列入核对清单。" />
+    <rule id="B080" title="Windows 评估工具" topic="tasks/winsat" scope="System" mode="tasks" note="只读取 WinSAT 计划状态，不运行性能测试。">
+      <System>
+        <ScheduledTask path="Maintenance\WinSAT" />
+      </System>
+    </rule>
+    <rule id="B081" title="计划清理" topic="tasks/cleanup" scope="System" mode="tasks" note="只检查系统清理计划，不扫描或删除文件。">
+      <System>
+        <ScheduledTask path="DiskCleanup\SilentCleanup" />
+      </System>
+    </rule>
+    <rule id="B082" title="磁盘维护" topic="tasks/hdd-maintenance" scope="System" mode="tasks" note="计划优化可能涉及 SSD 和机械硬盘，不能由任务状态判断磁盘健康。">
+      <System>
+        <ScheduledTask path="Defrag\ScheduledDefrag" />
+      </System>
+    </rule>
+    <rule id="B083" title="通知调度" topic="tasks/notifications" scope="Current" mode="topic" note="通知调度可能包含多条任务，未逐任务定位前仅列入核对清单。" />
+    <rule id="B084" title="预览体验计划" topic="tasks/windows-insider" scope="Current" mode="topic" note="预览体验计划可能包含多条任务，未逐任务定位前仅列入核对清单。" />
+    <rule id="B085" title="地图与位置" topic="tasks/maps-location" scope="System" mode="tasks" note="地图更新、交互提醒、位置提示分别核对，不推断设备定位授权。">
+      <System>
+        <ScheduledTask path="Maps\MapsUpdateTask" />
+        <ScheduledTask path="Maps\MapsToastTask" />
+        <ScheduledTask path="Location\WindowsActionDialog" />
+      </System>
+    </rule>
+    <rule id="B086" title="语言包维护" topic="tasks/languages" scope="System" mode="tasks" note="包括语言组件安装、资源协调及卸载任务。">
+      <System>
+        <ScheduledTask path="LanguageComponentsInstaller\Installation" />
+        <ScheduledTask path="LanguageComponentsInstaller\ReconcileLanguageResources" />
+        <ScheduledTask path="LanguageComponentsInstaller\Uninstallation" />
+      </System>
+    </rule>
+    <rule id="B087" title="账户同步 · 桌面主题" topic="tasks/microsoft-sync" scope="System" mode="tasks" note="只核对主题资源与同步图片任务，不代表账户的其他同步项目。">
+      <System>
+        <ScheduledTask path="Shell\ThemeAssetTask_SyncFODState" />
+        <ScheduledTask path="Shell\ThemesSyncedImageDownload" />
+      </System>
+    </rule>
+    <rule id="B088" title="应用商店维护" topic="tasks/microsoft-store" scope="System" mode="tasks" note="核对系统扫描、用户扫描和重试任务，不代表商店自动更新偏好。">
+      <System>
+        <ScheduledTask path="InstallService\ScanForUpdates" />
+        <ScheduledTask path="InstallService\ScanForUpdatesAsUser" />
+        <ScheduledTask path="InstallService\SmartRetry" />
+      </System>
+    </rule>
+    <rule id="B089" title="Xbox 关联任务" topic="tasks/xbox" scope="Current" mode="topic" note="Xbox 关联任务可能包含多条任务，未逐任务定位前仅列入核对清单。" />
+    <rule id="B090" title="策略更新任务" topic="tasks/policy-update" scope="Current" mode="topic" note="策略更新任务可能包含多条任务，未逐任务定位前仅列入核对清单。" />
+    <rule id="B091" title="远程管理任务" topic="tasks/remote-management" scope="Current" mode="topic" note="远程管理任务可能包含多条任务，未逐任务定位前仅列入核对清单。" />
+  </section>
+  <section id="B10" name="系统调整" about="部分选项取决于系统版本或程序兼容性，不能直接推断延迟。">
+    <rule id="B021" title="系统调整说明" topic="tweaks" scope="Current" mode="intro" />
+    <rule id="B022" title="前台程序调度优先级" topic="registry/win32-priority-separation" scope="System" note="只识别约定的两种调度配置，其余数值保留未知。">
+      <System>
+        <case label="前台响应">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\PriorityControl" Value="Win32PrioritySeparation" Type="REG_DWORD" Data="26" />
+        </case>
+        <case label="后台服务">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\PriorityControl" Value="Win32PrioritySeparation" Type="REG_DWORD" Data="18" />
+        </case>
+      </System>
+    </rule>
+    <rule id="B023" title="定期诊断" topic="registry/scheduled-diagnostics" scope="Current" mode="topic" />
+    <rule id="B024" title="跨设备接续" topic="registry/cross-device-resume" scope="System">
+      <System>
+        <case label="关闭">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\System" Value="EnableCdp" Type="REG_DWORD" Data="0" />
+        </case>
+        <case label="开启">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\System" Value="EnableCdp" Type="REG_DWORD" Data="1" />
+        </case>
+      </System>
+    </rule>
+    <rule id="B025" title="服务宿主分组" topic="registry/service-host-grouping" scope="Current" mode="topic" />
+    <rule id="B026" title="系统预留空间" topic="registry/reserved-storage" scope="Current" mode="topic" />
+    <rule id="B027" title="NTFS 访问时间" topic="registry/ntfs-last-access" scope="System" note="按卷及系统托管编码未判定。">
+      <System>
+        <case label="启用">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\FileSystem" Value="NtfsDisableLastAccessUpdate" Type="REG_DWORD" Data="0" />
+        </case>
+        <case label="关闭">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\FileSystem" Value="NtfsDisableLastAccessUpdate" Type="REG_DWORD" Data="1" />
+        </case>
+      </System>
+    </rule>
+    <rule id="B028" title="短文件名兼容性" topic="registry/ntfs-8dot3-names" scope="System">
+      <System>
+        <case label="启用">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\FileSystem" Value="NtfsDisable8dot3NameCreation" Type="REG_DWORD" Data="0" />
+        </case>
+        <case label="关闭">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\FileSystem" Value="NtfsDisable8dot3NameCreation" Type="REG_DWORD" Data="1" />
+        </case>
+        <case label="按卷">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\FileSystem" Value="NtfsDisable8dot3NameCreation" Type="REG_DWORD" Data="2" />
+        </case>
+        <case label="仅系统卷">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\FileSystem" Value="NtfsDisable8dot3NameCreation" Type="REG_DWORD" Data="3" />
+        </case>
+      </System>
+    </rule>
+    <rule id="B029" title="诊断事件" topic="registry/diagnostic-events" scope="Current" mode="review" />
+    <rule id="B030" title="程序兼容性" topic="registry/application-compatibility" scope="Current" alias="D136" note="关联程序兼容性助手的启动配置。" />
+    <rule id="B031" title="自动维护计划" topic="registry/automatic-maintenance" scope="Current" alias="D145" />
+    <rule id="B032" title="用户选择保护" topic="registry/ucpd" scope="Current" mode="review" />
+    <rule id="B033" title="后台原始输入监听" topic="registry/background-raw-input-listeners" scope="Current" mode="topic" />
+    <rule id="B137" title="个性化调整集合" topic="my-tweaks" scope="Current" mode="topic" />
+    <rule id="B138" title="自定义规则说明" topic="my-tweaks/add" scope="Current" mode="topic" />
+  </section>
+  <section id="B11" name="自启动与设备" about="每台机器的设备、启动项与驱动选项不同，需按设备单独核对。">
+    <rule id="B142" title="登录启动项" topic="startup" scope="Current" mode="topic" note="自启动条目取决于当前用户与已安装应用。" />
+    <rule id="B144" title="硬件设备" topic="devices" scope="Current" mode="topic" note="需按设备实例核对支持的功能。" />
+    <rule id="B145" title="网络适配器" topic="network-adapters" scope="Current" mode="topic" note="网卡驱动能力随设备型号、驱动版本和连接方式而异。" />
+    <rule id="B146" title="音频设备" topic="audio" scope="Current" mode="topic" note="音频选项依赖实际输出端点和驱动。" />
+    <rule id="B147" title="NVIDIA 图形配置" topic="nvidia" scope="Current" mode="topic" note="设备配置依赖驱动和应用档案，GPU 遥测不能代替设置。" />
+    <rule id="B160" title="中断路由" topic="interrupts/interrupt-routing-lock" scope="Current" mode="topic" note="中断设置依赖具体设备，不以统一策略替代实机核对。" />
+  </section>
+  <section id="B12" name="旧版项目" about="历史设置的适用条件和实际效果尚未验证。">
+    <rule id="B161" title="旧版规则说明" topic="deprecated" scope="Current" mode="intro" />
+    <rule id="B162" title="系统响应资源分配" topic="registry/system-responsiveness" scope="Current" mode="topic" />
+    <rule id="B163" title="键盘事件队列" topic="deprecated/keyboard-data-queue" scope="Current" mode="topic" />
+    <rule id="B164" title="文件缓存策略" topic="deprecated/large-system-cache" scope="System" note="旧版系统缓存偏好，不能据此判断系统实际缓存占用。">
+      <System>
+        <case label="关闭">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management" Value="LargeSystemCache" Type="REG_DWORD" Data="0" />
+        </case>
+        <case label="开启">
+          <RegExist Key="HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management" Value="LargeSystemCache" Type="REG_DWORD" Data="1" />
+        </case>
+      </System>
+    </rule>
+    <rule id="B165" title="鼠标事件队列" topic="deprecated/mouse-data-queue" scope="Current" mode="topic" />
+    <rule id="B166" title="多媒体网络节流" topic="deprecated/network-throttling" scope="Current" mode="topic" />
+    <rule id="B167" title="后台功耗节流" topic="deprecated/power-throttling" scope="Current" mode="topic" />
+    <rule id="B168" title="TSX" topic="deprecated/tsx" scope="Current" mode="review" />
+    <rule id="B169" title="固件平台二进制表" topic="deprecated/wpbt" scope="Current" mode="review" />
+  </section>
+</catalog>

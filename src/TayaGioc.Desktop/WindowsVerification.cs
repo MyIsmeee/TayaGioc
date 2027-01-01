@@ -37,6 +37,7 @@ public partial class WindowsPage
             throw new InvalidDataException("设置来源或采集失败。" + Message.Text);
         var report = Draft.Backup();
         report.Validate();
+        await VerifyCatalogAsync(live, folder, draw);
         _search.Text = "Input-";
         if (_view != Search || Matches().Length != 4) throw new InvalidDataException("规则编号查找失败。");
         if (live) draw("windows-search", false);
@@ -62,7 +63,7 @@ public partial class WindowsPage
             draw(prefix + i + "-compact", true);
         }
         SelectView(0);
-        if (live) return;
+        if (live) { SelectSection(WindowsCatalog.Sections[0]); return; }
         var scratch = Directory.CreateTempSubdirectory("TayaGioc-Windows-");
         var path = Path.Combine(scratch.FullName, "模拟方案.winplan.json");
         try
@@ -134,6 +135,63 @@ public partial class WindowsPage
             Notice("");
         }
         finally { File.Delete(path); scratch.Delete(); }
+    }
+
+    private async Task VerifyCatalogAsync(bool live, string? folder, Action<string, bool> draw)
+    {
+        var prefix = live ? "catalog-" : "catalog-demo-";
+        foreach (var section in WindowsCatalog.Sections)
+        {
+            SelectSection(section);
+            if (_view != Catalog || Rows.Children.Count != section.Rules.Length || FixedHeader.Children.Count != 2)
+                throw new InvalidDataException("分类项目数量不符。" + section.Name);
+            if (section.Id is "D01" or "D07" or "D09" or "B01" or "B02" or "B08")
+                draw(prefix + section.Id, false);
+            if (live && section.Id is "D01" or "B01")
+            {
+                var toggle = ((DockPanel)FixedHeader.Children[0]).Children.OfType<Button>().Single();
+                toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                int count = section.Rules.Count(HasValue);
+                if (!_onlyValues || Rows.Children.Count != Math.Max(1, count))
+                    throw new InvalidDataException("读数筛选不符。");
+                draw(prefix + section.Id + "-filtered", true);
+                _onlyValues = false;
+            }
+        }
+        LocateRule(WindowsCatalog.Rules["D006"]);
+        draw(prefix + "choices", true);
+        LocateRule(WindowsCatalog.Rules["B006"]);
+        draw(prefix + "game", false);
+        _search.Text = "秒";
+        if (!CatalogMatches().Any(r => r.Id == "D011") || !CatalogMatches().Any(r => r.Id == "B106"))
+            throw new InvalidDataException("未匹配跨来源条目。");
+        draw(prefix + "search", true);
+        ClearSearch();
+        if (live)
+        {
+            if (folder != null)
+                await File.WriteAllTextAsync(Path.Combine(folder, "catalog.json"),
+                    System.Text.Json.JsonSerializer.Serialize(Draft.Catalog.Values,
+                        new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+        }
+        else
+        {
+            LocateRule(WindowsCatalog.Rules["D006"]);
+            var detail = Rows.Children.OfType<Border>().Single(b => b.Child is StackPanel);
+            var choices = ((StackPanel)detail.Child).Children.OfType<WrapPanel>().First();
+            choices.Children.OfType<Button>().Last().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Draft.Catalog.Select("B006", "Current", "开启");
+            Draft.Catalog.Select("B147", "Current", "加入核对");
+            if (Draft.Count != 3 || Draft.Catalog.Target("D006", "Current") != "从不合并") throw new InvalidDataException();
+            SelectView(Preview);
+            draw(prefix + "preview", false);
+            _archive = PreferenceBackup.Decode(Draft.Backup().Encode());
+            SelectView(Restore);
+            draw(prefix + "restore", true);
+            Draft.Clear();
+            _archive = null;
+        }
+        SelectView(0);
     }
 
     internal async Task VerifyCancellationAsync()

@@ -46,14 +46,15 @@ public partial class WindowsPage
         if (!Reader.Wait(0)) throw new InvalidOperationException("上次读取尚未完成，稍后再试。");
         var query = Task.Run(() =>
         {
-            try { return WindowsPreferenceReader.Capture(token); }
+            try { return (WindowsPreferenceReader.Capture(token), CatalogReader.Capture(token)); }
             finally { Reader.Release(); }
         });
-        var result = await query.WaitAsync(TimeSpan.FromSeconds(10), token);
+        var (result, rules) = await query.WaitAsync(TimeSpan.FromSeconds(10), token);
         token.ThrowIfCancellationRequested();
         new PreferenceBackup(1, PreferenceBackup.Format, result, []).Validate();
         if (_draft == null) _draft = new(result);
         else Draft.Refresh(result);
+        Draft.Catalog.Refresh(rules);
         _stale = false;
         Notice(Draft.HasConflict ? "原值或计划已变化，清除冲突项后才能重新选择和备份。" : "", Draft.HasConflict);
     });

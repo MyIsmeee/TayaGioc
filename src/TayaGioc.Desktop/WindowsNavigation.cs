@@ -24,9 +24,12 @@ public partial class WindowsPage
 
     private void BuildNavigation()
     {
-        var caption = Text("优化规则", "Quiet", 12);
-        caption.Margin = new Thickness(11, 2, 0, 8);
-        Sidebar.Children.Add(caption);
+        foreach (var (i, name) in new[] { "常用  12", "Dism++  161", "BoosterX  191" }.Index())
+        {
+            var select = ActionButton(name, () => ChangeProvider(i));
+            select.Margin = new Thickness(0, 0, 6, 0);
+            Providers.Children.Add(select);
+        }
         foreach (int index in new[] { Preview, 0, 1, 2, 3, Restore })
         {
             var button = ActionButton("", () => SelectView(index));
@@ -35,7 +38,6 @@ public partial class WindowsPage
             button.Padding = new Thickness(12, 0, 12, 0);
             button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
             _categories.Add(index, button);
-            Sidebar.Children.Add(button);
             UpdateCategory(index, "");
         }
         SearchBar.Children.Add(Text("查找规则    ", "Quiet"));
@@ -56,12 +58,21 @@ public partial class WindowsPage
             _view = _search.Text.Trim().Length > 0 ? Search : _beforeSearch;
             _selected = "";
             Render();
-            BringIntoView(new Rect(0, 0, 1, 1));
+            PageScroll.ScrollToTop();
         };
         _search.KeyDown += (_, e) =>
         {
             if (e.Key == Key.Escape) _search.Clear();
-            if (e.Key == Key.Enter && _view == Search && Matches() is [var match]) Locate(match);
+            if (e.Key == Key.Enter && _view == Search)
+            {
+                var standard = Matches();
+                var others = CatalogMatches();
+                if (standard.Length + others.Length == 1)
+                {
+                    if (standard.Length == 1) Locate(standard[0]);
+                    else LocateRule(others[0]);
+                }
+            }
         };
     }
 
@@ -106,13 +117,14 @@ public partial class WindowsPage
     {
         SelectView((int)rule.Group);
         ShowDetails(rule.Id);
-        BringIntoView(new Rect(0, 0, 1, 1));
+        PageScroll.ScrollToTop();
     }
 
     private void RenderMatches()
     {
         var results = Matches();
-        ReviewTitle.Text = $"匹配 {results.Length} 项    ·    点击名称定位到所属分组";
+        var extra = CatalogMatches();
+        ReviewTitle.Text = $"匹配 {results.Length + extra.Length} 项    ·    点击名称定位到所属分组";
         Reset.Content = "退出查找";
         Reset.IsEnabled = true;
         Row(true, (Text("  设置", "Quiet"), 1.55), (Text("分组", "Quiet"), 1.1), (Text("作用域", "Quiet"), 1.1),
@@ -126,6 +138,17 @@ public partial class WindowsPage
                 (Text(Data.Describe(rule, Data.Get(rule.Id).Current), "Cyan"), 1),
                 (Text(target == null ? "保持" : Data.Describe(rule, target), target == null ? "Quiet" : "Accent"), 1));
         }
-        if (results.Length == 0) Rows.Children.Add(Text("没有匹配的规则，请尝试设置名称、编号或字段名。", "Quiet"));
+        foreach (var rule in extra)
+        {
+            var section = SectionOf(rule);
+            var locate = ActionButton("", () => LocateRule(rule));
+            locate.Content = Text(rule.Title);
+            locate.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+            locate.Margin = new Thickness(0, 0, 8, 0);
+            var resolved = Resolve(rule);
+            Row(false, (locate, 1.55), (Text(section.Name), 1.1), (Text(section.Provider, "Quiet"), 1.1),
+                (Text(StateFor(rule, resolved.Scopes[0]), "Cyan"), 1), (Text(GoalLabel(rule), "Accent"), 1));
+        }
+        if (results.Length + extra.Length == 0) Rows.Children.Add(Text("没有匹配的规则，请尝试设置名称、编号或字段名。", "Quiet"));
     }
 }

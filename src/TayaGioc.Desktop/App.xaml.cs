@@ -352,6 +352,11 @@ public partial class App : Application
             root.UpdateLayout();
             window.Scroll.ScrollToVerticalOffset(bottom ? window.Scroll.ScrollableHeight : 0);
             root.UpdateLayout();
+            if (page == 7 && window.OptimizationBody.Content is WindowsPage settings)
+            {
+                settings.RevealDetails();
+                root.UpdateLayout();
+            }
             if (focus || power)
             {
                 window.ScrollToPlatform(power);

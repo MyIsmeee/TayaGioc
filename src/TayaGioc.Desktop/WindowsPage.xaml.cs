@@ -8,14 +8,14 @@ namespace TayaGioc.Desktop;
 
 public partial class WindowsPage : UserControl
 {
-    private const int Preview = 4, Restore = 5, Search = 6;
+    private const int Preview = 4, Restore = 5, Search = 6, Catalog = 7;
     private static readonly string[] GroupsText = ["资源管理器", "鼠标与键盘", "视觉效果", "电源计划", "我的调整", "恢复核对"];
     private readonly bool _live;
     private PreferenceDraft? _draft;
     private PreferenceDraft Draft => _draft ?? throw new InvalidOperationException();
     private PreferenceSnapshot Data => Draft.Snapshot;
     private PreferenceBackup? _archive;
-    private int _view;
+    private int _view = Catalog;
     private string _selected = "";
     private bool _invalid;
     private readonly Dictionary<string, Button> _titles = [];
@@ -33,7 +33,6 @@ public partial class WindowsPage : UserControl
             int index = i;
             var button = ActionButton(GroupsText[i], () => SelectView(index));
             button.Margin = new Thickness(0, 0, 5, 3);
-            Groups.Children.Add(button);
             _groups.Add(button);
         }
         if (live) Ready = ReadAsync();
@@ -77,7 +76,12 @@ public partial class WindowsPage : UserControl
         }
         var line = new Border { Child = grid, BorderThickness = new Thickness(0, header ? 0 : 1, 0, 0) };
         line.SetResourceReference(Border.BorderBrushProperty, "Stroke");
-        Rows.Children.Add(line);
+        if (header && _view == Catalog)
+        {
+            line.Margin = new Thickness(18, 0, 18, 2);
+            FixedHeader.Children.Add(line);
+        }
+        else Rows.Children.Add(line);
     }
 
     protected override Size MeasureOverride(Size constraint)
@@ -91,22 +95,26 @@ public partial class WindowsPage : UserControl
     {
         if (_invalid || _draft == null || _pending != null) return;
         ClearSearch();
+        if (index < Preview) _provider = 0;
         _view = index;
         _selected = "";
         Render();
+        PageScroll.ScrollToTop();
     }
 
     private void Render()
     {
         Rows.Children.Clear();
+        FixedHeader.Children.Clear();
         _titles.Clear();
         ListPanel.Visibility = _draft == null ? Visibility.Collapsed : Visibility.Visible;
         Details.Visibility = Visibility.Collapsed;
         Difference.Visibility = ShowAll.Visibility = Visibility.Collapsed;
-        ReviewHeader.Visibility = _view >= Preview ? Visibility.Visible : Visibility.Collapsed;
+        ReviewHeader.Visibility = _view is Preview or Restore or Search ? Visibility.Visible : Visibility.Collapsed;
         if (_draft != null)
         {
-            if (_view == Search) RenderMatches();
+            if (_view == Catalog) RenderCatalog();
+            else if (_view == Search) RenderMatches();
             else if (_view == Restore) RenderRecovery();
             else if (_view == Preview) RenderPreview();
             else if (_view == (int)PreferenceGroup.Power) RenderPower();
@@ -123,6 +131,7 @@ public partial class WindowsPage : UserControl
         Open.IsEnabled = _draft != null && !_invalid;
         Refresh.IsEnabled = !_invalid;
         Groups.IsEnabled = _draft != null && !_invalid;
+        Providers.IsEnabled = Groups.IsEnabled;
         Sidebar.IsEnabled = SearchBar.IsEnabled = Groups.IsEnabled && _pending == null && !_ended;
         if (_draft == null)
         {
@@ -139,9 +148,15 @@ public partial class WindowsPage : UserControl
             _ => "当前用户与本机电源计划"
         };
         Origin.Text = $"{Data.ContextLabel}  ·  Build {Data.Build}{stamp}  ·  {note}  ·  仅预览，不写入系统";
+        SectionName.Text = _view switch
+        {
+            Catalog => _onlyValues ? $"{_section.Name}    {_section.Rules.Count(HasValue)} / {_section.Rules.Length}" :
+                $"{_section.Name}    {_section.Rules.Length} 项",
+            Search => "全部规则搜索", _ => GroupsText[_view]
+        };
         int valid = Data.Readings.Count(r => r.Current != null);
         Summary.Text = _stale ? "上次读数 · 请重读后再保存" : _invalid ? "请修正鼠标参数或点「保持」" :
-            $"已读取 {valid} / {Data.Readings.Length} 项    ·    目标 {Draft.Count} 项" +
+            (_view < Preview ? $"常用读数 {valid} / {Data.Readings.Length}    ·    " : "") + $"我的调整  {Draft.Count}" +
             (Draft.HasConflict ? "    ·    存在冲突" : Draft.Dirty ? "    ·    未保存" : "");
         Summary.SetResourceReference(TextBlock.ForegroundProperty, Draft.HasConflict || _invalid || _stale ? "Thermal" : "Ink");
         for (int i = 0; i < _groups.Count; i++)
@@ -154,6 +169,7 @@ public partial class WindowsPage : UserControl
             SelectButton(_groups[i], _view == i);
             UpdateCategory(i, count);
         }
+        UpdateNavigation();
     }
 
     private Button ItemTitle(PreferenceRule rule)

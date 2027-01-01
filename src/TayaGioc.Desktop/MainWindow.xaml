@@ -43,6 +43,7 @@
                         Visibility="Collapsed" Focusable="False"/>
           <StackPanel Grid.Row="1">
             <Border BorderBrush="{DynamicResource Stroke}" BorderThickness="0,1,0,0" Margin="5,6,5,4"/>
+            <Button x:Name="ToggleSources" Content="切换数据来源  ▾" Click="ToggleSourcesClick" Visibility="Collapsed" Height="29"/>
             <TextBlock Text="数据来源" x:Name="SourceHeading" Foreground="{DynamicResource Quiet}" FontSize="12" Margin="12,6,0,5"/>
             <StackPanel x:Name="Sources"/>
           </StackPanel>
@@ -83,6 +84,8 @@
         <ScrollViewer Grid.Row="2" x:Name="Scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
           <StackPanel x:Name="Body"/>
         </ScrollViewer>
+        <ContentControl Grid.Row="2" x:Name="OptimizationBody" Visibility="Collapsed"
+                        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
       </Grid>
     </Grid>
     <Border Grid.Row="3" Background="{DynamicResource Chrome}" BorderBrush="{DynamicResource Stroke}" BorderThickness="0,1,0,0" Padding="16,7">

@@ -56,6 +56,7 @@ Reject(() => SnapshotCodec.Serialize(sample with { Dimms = [sample.Dimms[0] with
 Console.WriteLine($"Snapshot checks passed: {checks}");
 var beforePreferences = checks;
 WindowsPreferenceTests.Run(Check, Reject);
+WindowsCatalogTests.Run(Check, Reject);
 Console.WriteLine($"Windows preference checks passed: {checks - beforePreferences}");
 
 var beforeWhea = checks;

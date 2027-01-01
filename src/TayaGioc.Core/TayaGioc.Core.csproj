@@ -2,4 +2,7 @@
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
   </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="WindowsCatalog.xml" LogicalName="TayaGioc.WindowsCatalog" />
+  </ItemGroup>
 </Project>
