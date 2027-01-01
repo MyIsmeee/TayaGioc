@@ -75,6 +75,18 @@ internal static class FieldReviewTests
         check(new FieldReview(original, current with { Session = 2 }).Rows.All(r =>
             r.RequiresReview && r.Difference == FieldDifference.OtherContext), "Unknown context blocks field conclusions");
         using var report = JsonDocument.Parse(original.DifferenceReport(current));
+        static bool NamedDifferences(JsonDocument document, FieldReview expected)
+        {
+            var named = expected.Rows.ToDictionary(row => row.FieldId, row => row.Difference.ToString());
+            var fields = document.RootElement.GetProperty("fields");
+            return fields.GetArrayLength() == named.Count && fields.EnumerateArray().All(item =>
+                item.GetProperty("difference") is { ValueKind: JsonValueKind.String } value &&
+                value.GetString() == named[item.GetProperty("id").GetString()!]);
+        }
+        check(NamedDifferences(report, review), "v1 difference report preserves Same, Changed and Unknown names");
+        var another = current with { Session = 2 };
+        using var contextReport = JsonDocument.Parse(original.DifferenceReport(another));
+        check(NamedDifferences(contextReport, new FieldReview(original, another)), "v1 preserves OtherContext name");
         var groups = review.Rows.GroupBy(r => WindowsCatalog.Key(r.Id, r.Scope)).ToDictionary(g => g.Key);
         var exported = report.RootElement.GetProperty("groups");
         check(exported.GetArrayLength() == groups.Count && exported.EnumerateArray().All(item =>

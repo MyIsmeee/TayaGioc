@@ -80,7 +80,7 @@ public sealed record FieldSnapshot(string Kind, int Version, DateTimeOffset Capt
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true, MaxDepth = 6,
         RespectNullableAnnotations = true, RespectRequiredConstructorParameters = true,
         AllowDuplicateProperties = false, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
-        Converters = { new FieldEnum<FieldKind>(), new FieldEnum<FieldIssue>() }
+        Converters = { new FieldEnum<FieldKind>(), new FieldEnum<FieldIssue>(), new FieldEnum<FieldDifference>() }
     };
 
     // Only individual names written by v1 are valid. Enum parsing also accepts
